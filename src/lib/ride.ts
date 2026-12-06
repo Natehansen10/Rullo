@@ -1656,14 +1656,17 @@ export class RideController {
 
   // --- rider profile ---
 
-  /** `ftpSource` says where a new FTP came from, for the FTP history: typed unless told otherwise. */
-  setProfile = (p: Partial<Profile>, ftpSource: FtpSource = 'typed') => {
+  /**
+   * `ftpSource` says where a new FTP came from, for the FTP history: typed unless told otherwise.
+   * `null`: the profile came from the rider's account, with its FTP history already beside it: nothing is logged.
+   */
+  setProfile = (p: Partial<Profile>, ftpSource: FtpSource | null = 'typed') => {
     // Open until Start, like the setup: connected and waiting is not a ride yet.
     if (this.phase === 'riding') return
     const fromW = this.profile.ftpW
     this.profile = normalizeProfile({ ...this.profile, ...p })
     saveProfile(this.profile)
-    logFtpChange(fromW, this.profile.ftpW, ftpSource)
+    if (ftpSource) logFtpChange(fromW, this.profile.ftpW, ftpSource)
     this.speed.setRider(riderParams(this.profile))
     this.emit()
   }
@@ -1931,6 +1934,40 @@ export class RideController {
       console.error('Courses failed to load:', err)
     }
     await this.initWorkouts()
+  }
+
+  /**
+   * After the account sync brought changes from another device: the saved
+   * courses and workouts as they are now, edits and deletions included. Only
+   * between rides; during one only additions are listed (reloadLists), so
+   * nothing moves under the ride. Never sends anything to the trainer.
+   */
+  reloadFiles = async () => {
+    if (!this.canChoose()) return this.reloadLists()
+    try {
+      const all = await loadCourses()
+      // An imported course never changes once saved: keep the objects already held.
+      this.courses = all.map((c) => this.courses.find((x) => x.id === c.id) ?? c)
+      if (this.stagedCourse && !this.courses.some((c) => c.id === this.stagedCourse?.id)) await this.stageCourse(null)
+      if (this.course && !this.courses.some((c) => c.id === this.course?.id)) {
+        this.course = null
+        this.startOffsetM = 0
+        this.lastEndM = null
+        this.smoothGrade = 0
+        this.autoMode()
+      }
+    } catch (err) {
+      console.error('Courses failed to load:', err)
+    }
+    try {
+      // Built workouts can be edited on another device: take the list as saved.
+      this.workouts = await loadWorkouts(this.fake)
+    } catch (err) {
+      console.error('Workouts failed to load:', err)
+    }
+    this.refreshWorkoutOptions()
+    this.syncSetupToLists()
+    this.emit()
   }
 
   importCourse = async (file: File) => {

@@ -13,6 +13,7 @@ import { askToKeep, formatBytes, storageStatus, type StorageStatus } from '../li
 import { MAX_RIDER_NAME_CHARS, MAX_RIDERS, type Riders } from '../lib/rider'
 import type { CourseOption, WorkoutOption } from '../lib/ride'
 import { formatDuration } from '../lib/workout'
+import { useAccount, useSync } from '../hooks/useAccount'
 import { Button } from './Button'
 import { SegmentedControl } from './SegmentedControl'
 import { Stat } from './Stat'
@@ -54,6 +55,8 @@ interface ProfilePageProps {
   riderNote: string | null
   /** The Strava block (connect, who is connected, disconnect), the last block on the page. */
   strava?: ReactNode
+  /** The Account section's block: sign in, sync, sign out, delete account. */
+  accountBlock?: ReactNode
   /** Download one file with everything saved in this browser. */
   onBackup: () => void
   /** Add what a backup file holds and this browser does not. */
@@ -181,6 +184,7 @@ const SOUND_OPTIONS = ['off', 'on'] as const
 
 const SECTION_LABEL: Record<ProfileSection, string> = {
   numbers: 'Your numbers',
+  account: 'Account',
   riders: 'Riders',
   files: 'Your files',
   data: 'Data and connections',
@@ -338,11 +342,16 @@ export function ProfilePage({
   onRemoveRider,
   riderNote,
   strava,
+  accountBlock,
   onBackup,
   onRestore,
   backupNote,
 }: ProfilePageProps) {
   const restoreRef = useRef<HTMLInputElement>(null)
+  const acct = useAccount()
+  /** Goes up when a sync brought rides, files or settings from the account: read them again. */
+  const { version: synced } = useSync()
+  const signedIn = !!acct.user
   const params = riderParams(profile)
   const flatMph = steadySpeedMps(params, PREVIEW_W) * MPS_TO_MPH
   const climbMph = steadySpeedMps(params, PREVIEW_W, PREVIEW_GRADE) * MPS_TO_MPH
@@ -359,8 +368,8 @@ export function ProfilePage({
     return () => {
       live = false
     }
-    // Again after a ride starts or ends, and after a restore, which can add rides.
-  }, [ridePhase, backupNote])
+    // Again after a ride starts or ends, and after a restore or a sync, which can add rides.
+  }, [ridePhase, backupNote, synced])
 
   // Read again after a back up, a restore or a change to the numbers: each can change the answer.
   const backedUpAt = useMemo(() => lastBackupAt(), [backupNote])
@@ -403,12 +412,12 @@ export function ProfilePage({
     setLook(v)
   }
   // A restore can bring the setting with it.
-  useEffect(() => setLook(appearance()), [backupNote])
+  useEffect(() => setLook(appearance()), [backupNote, synced])
 
-  const starting = useMemo(() => !hasSavedProfile(), [profile, backupNote])
+  const starting = useMemo(() => !hasSavedProfile(), [profile, backupNote, synced])
 
   /** Oldest first. Read again when the FTP changes, and after a restore, which can bring a history with it. */
-  const ftpChanges = useMemo(() => loadFtpHistory(), [profile.ftpW, backupNote])
+  const ftpChanges = useMemo(() => loadFtpHistory(), [profile.ftpW, backupNote, synced])
   const lastChange = ftpChanges[ftpChanges.length - 1]
   const [allChanges, setAllChanges] = useState(false)
   /** Bumped by Not now, so the suggestion is worked out again. */
@@ -442,9 +451,14 @@ export function ProfilePage({
               <Fact label="Rides" value={rides ? String(rides.length) : EMPTY} dim={!rides} />
               <Fact label="Last ride" value={rides ? (rides[0] ? day(rides[0].startedAt) : 'None yet') : EMPTY} dim={!rides?.[0]} />
               <Fact label="Riding since" value={since !== null ? day(since) : EMPTY} dim={since === null} />
-              <Fact label="Last backup" value={backedUpAt !== null ? day(backedUpAt) : 'Never'} dim={backedUpAt === null} />
+              {acct.setup === 'on' ? (
+                <Fact label="Account" value={signedIn ? 'Signed in' : 'Not signed in'} dim={!signedIn} />
+              ) : (
+                <Fact label="Last backup" value={backedUpAt !== null ? day(backedUpAt) : 'Never'} dim={backedUpAt === null} />
+              )}
             </dl>
-            {unsaved >= BACKUP_NUDGE_RIDES && (
+            {/* Signed in, every ride goes to the account: no nudge. */}
+            {!signedIn && unsaved >= BACKUP_NUDGE_RIDES && (
               <p className="border-t border-line px-6 py-3 text-fg">
                 {unsaved} rides are not in a backup.{' '}
                 <a className="ww-link" href={profileHref('data')}>
@@ -626,6 +640,16 @@ export function ProfilePage({
             </>
           )}
 
+          {section === 'account' && (
+            <>
+              <SectionHead
+                title="Account"
+                help="Optional. Sign in to keep your rides, files and settings in your account and ride on any browser. Rullo works the same without one."
+              />
+              {accountBlock}
+            </>
+          )}
+
           {section === 'riders' && (
             <>
               <SectionHead title="Riders" help="For a shared trainer. Each rider has their own profile, rides, courses and workouts on this browser. No passwords." />
@@ -726,7 +750,11 @@ export function ProfilePage({
             <>
               <SectionHead
                 title="Back up and restore"
-                help="Everything here lives in this browser only, and clearing site data wipes it. Keep a backup file somewhere safe."
+                help={
+                  signedIn
+                    ? 'Your rides sync to your account. A backup file is still yours to keep, in one file you can open anywhere.'
+                    : 'Everything here lives in this browser only, and clearing site data wipes it. Sign in under Account, or keep a backup file somewhere safe.'
+                }
               />
               <section aria-label="Back up and restore" className="rounded-lg border border-line bg-surface">
                 <Row

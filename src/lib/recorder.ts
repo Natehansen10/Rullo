@@ -207,6 +207,69 @@ const mine =
   (row: Owned): boolean =>
     row.riderId === undefined || row.riderId === riderId
 
+// --- what changed, for the account sync (sync.ts) ---
+
+/** The kinds of the rider's own files. A file's sync key is its kind and its id. */
+export type FileKind = 'course' | 'workout' | 'custom'
+
+/**
+ * Rides and files the rider deleted, so a signed-in sync deletes the copy in
+ * their account instead of bringing it back. Kept whether or not they are
+ * signed in: a ride deleted while signed out must stay deleted after the next
+ * sign-in. Per rider: `ww.sync.deleted` is in `RIDER_KEYS`.
+ */
+export interface Deletions {
+  /** Ride start times (ms): a ride's key across devices. */
+  rides: number[]
+  /** `kind:id` */
+  files: string[]
+}
+const DELETIONS_KEY = 'ww.sync.deleted'
+const MAX_DELETIONS = 5000
+
+export function readDeletions(): Deletions {
+  try {
+    const v = JSON.parse(localStorage.getItem(DELETIONS_KEY) ?? 'null') as Partial<Deletions> | null
+    return {
+      rides: Array.isArray(v?.rides) ? v.rides.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)) : [],
+      files: Array.isArray(v?.files) ? v.files.filter((x): x is string => typeof x === 'string' && x.length <= 220) : [],
+    }
+  } catch {
+    return { rides: [], files: [] }
+  }
+}
+
+function writeDeletions(d: Deletions): void {
+  try {
+    localStorage.setItem(DELETIONS_KEY, JSON.stringify({ rides: d.rides.slice(-MAX_DELETIONS), files: d.files.slice(-MAX_DELETIONS) }))
+  } catch {
+    // storage unavailable: a deleted copy in the account may come back on the next sign-in
+  }
+}
+
+function noteDeleted(p: { ride?: number; file?: string }): void {
+  const d = readDeletions()
+  if (p.ride !== undefined && !d.rides.includes(p.ride)) d.rides.push(p.ride)
+  if (p.file !== undefined && !d.files.includes(p.file)) d.files.push(p.file)
+  writeDeletions(d)
+}
+
+/** The sync has passed these deletions on to the account: forget them. */
+export function forgetDeletions(done: Deletions): void {
+  const d = readDeletions()
+  writeDeletions({ rides: d.rides.filter((x) => !done.rides.includes(x)), files: d.files.filter((x) => !done.files.includes(x)) })
+}
+
+const changeListeners = new Set<() => void>()
+/** Call `fn` after a finished ride or one of the rider's files is saved or deleted. Returns the way to stop listening. */
+export function onSavedChange(fn: () => void): () => void {
+  changeListeners.add(fn)
+  return () => changeListeners.delete(fn)
+}
+function changed(): void {
+  for (const fn of changeListeners) fn()
+}
+
 export async function startRide(
   startedAt: number,
   courseId?: string,
@@ -244,6 +307,7 @@ export async function lastPositionOn(courseId: string): Promise<number | null> {
 
 export async function saveImportedCourse(row: ImportedCourseRow): Promise<void> {
   await db.courses.put({ ...row, riderId: await owner })
+  changed()
 }
 
 export async function listImportedCourses(): Promise<ImportedCourseRow[]> {
@@ -253,10 +317,13 @@ export async function listImportedCourses(): Promise<ImportedCourseRow[]> {
 
 export async function deleteImportedCourse(id: string): Promise<void> {
   await db.courses.delete(id)
+  noteDeleted({ file: `course:${id}` })
+  changed()
 }
 
 export async function saveImportedWorkout(row: ImportedWorkoutRow): Promise<void> {
   await db.workouts.put({ ...row, riderId: await owner })
+  changed()
 }
 
 export async function listImportedWorkouts(): Promise<ImportedWorkoutRow[]> {
@@ -266,10 +333,13 @@ export async function listImportedWorkouts(): Promise<ImportedWorkoutRow[]> {
 
 export async function deleteImportedWorkout(id: string): Promise<void> {
   await db.workouts.delete(id)
+  noteDeleted({ file: `workout:${id}` })
+  changed()
 }
 
 export async function saveCustomWorkout(row: CustomWorkoutRow): Promise<void> {
   await db.customWorkouts.put({ ...row, riderId: await owner })
+  changed()
 }
 
 export async function getCustomWorkout(id: string): Promise<CustomWorkoutRow | undefined> {
@@ -285,6 +355,8 @@ export async function listCustomWorkouts(): Promise<CustomWorkoutRow[]> {
 
 export async function deleteCustomWorkout(id: string): Promise<void> {
   await db.customWorkouts.delete(id)
+  noteDeleted({ file: `custom:${id}` })
+  changed()
 }
 
 export async function recordSample(s: SampleRow): Promise<void> {
@@ -297,6 +369,7 @@ export async function recordSample(s: SampleRow): Promise<void> {
 
 export async function endRide(id: number, endedAt: number): Promise<void> {
   await db.rides.update(id, { endedAt, status: 'ended' })
+  changed()
 }
 
 /** Remember a ride's Strava upload on the ride itself. */
@@ -326,15 +399,47 @@ export async function listEndedRides(): Promise<RideRow[]> {
  * ended ride: a ride in progress or waiting to be recovered is never touched.
  * Returns false when there was nothing to delete.
  */
-export async function deleteEndedRide(id: number): Promise<boolean> {
+export async function deleteEndedRide(id: number, opts: { fromSync?: boolean } = {}): Promise<boolean> {
   const me = await owner
-  return db.transaction('rw', db.rides, db.samples, async () => {
+  const startedAt = await db.transaction('rw', db.rides, db.samples, async () => {
     const ride = await db.rides.get(id)
-    if (!ride || ride.status !== 'ended' || !mine(me)(ride)) return false
+    if (!ride || ride.status !== 'ended' || !mine(me)(ride)) return null
     await db.samples.where('[rideId+t]').between([id, Dexie.minKey], [id, Dexie.maxKey]).delete()
     await db.rides.delete(id)
-    return true
+    return ride.startedAt
   })
+  if (startedAt === null) return false
+  // A deletion the account asked for is already there: nothing to pass on.
+  if (!opts.fromSync) {
+    noteDeleted({ ride: startedAt })
+    changed()
+  }
+  return true
+}
+
+/** The rider's finished ride that started at this time, if any: a ride's key across devices. */
+export async function findEndedRideByStart(startedAt: number): Promise<RideRow | undefined> {
+  return (await listEndedRides()).find((r) => r.startedAt === startedAt)
+}
+
+/**
+ * A file the account has and this browser should take: a new one, or a newer
+ * edit of a built workout. Written as the account has it, stamped with the
+ * rider. Not passed back to the account.
+ */
+export async function putSyncedFile(kind: FileKind, row: ImportedCourseRow | ImportedWorkoutRow | CustomWorkoutRow): Promise<void> {
+  const riderId = await owner
+  if (kind === 'course') await db.courses.put({ ...(row as ImportedCourseRow), riderId })
+  else if (kind === 'workout') await db.workouts.put({ ...(row as ImportedWorkoutRow), riderId })
+  else await db.customWorkouts.put({ ...(row as CustomWorkoutRow), riderId })
+}
+
+/** A file deleted on another device. Only the rider's own; not passed back to the account. */
+export async function removeSyncedFile(kind: FileKind, id: string): Promise<void> {
+  const me = await owner
+  const table = (kind === 'course' ? db.courses : kind === 'workout' ? db.workouts : db.customWorkouts) as unknown as Table<Owned & { id: string }, string>
+  const row = await table.get(id)
+  if (row && mine(me)(row)) await table.delete(id)
 }
 
 /** True when the rider has nothing saved at all: no ride (finished or not), course or workout. */
@@ -396,7 +501,7 @@ export interface ImportCounts {
  * the current rider that id (the backup's own), for a browser with nothing
  * saved: the id is switched only once the rows are safely in.
  */
-export async function importRows(input: ImportRows, asRider?: string): Promise<ImportCounts> {
+export async function importRows(input: ImportRows, asRider?: string, opts: { fromSync?: boolean } = {}): Promise<ImportCounts> {
   const me = asRider ?? (await owner)
   const counts = await db.transaction('rw', [db.rides, db.samples, db.courses, db.workouts, db.customWorkouts], async () => {
     const counts: ImportCounts = { rides: 0, courses: 0, workouts: 0, ridesKept: 0, filesKept: 0 }
@@ -438,6 +543,7 @@ export async function importRows(input: ImportRows, asRider?: string): Promise<I
     renameCurrentRider(asRider)
     owner = Promise.resolve(asRider)
   }
+  if (!opts.fromSync && counts.rides + counts.courses + counts.workouts > 0) changed()
   return counts
 }
 
