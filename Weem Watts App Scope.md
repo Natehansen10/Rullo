@@ -19,9 +19,9 @@ A free, browser-based indoor cycling app for the Wahoo Kickr Core 2. Built to re
 - **Design rules in short:** warm light theme (off-white page, white panels), Archivo for everything, live power as the one big number in Cobalt (#1F4FD1), color only for actions, channels and states, no gradients, blur, purple or emoji. Switched from dark graphite and Ember orange on Nov 19, 2026.
 - **Code reuse:** borrow only from MIT or Apache-2.0 repos (GPX Rider, Croissant Ride, serpentine). Read AGPL code (Auuki, OpenRadlr) and unlicensed code (ride-hud) for ideas only.
 - **Units:** Miles
-- **Not building:** 3D worlds, multiplayer, accounts
-- **Server:** none, with one exception made on Nov 21, 2026: four stateless Vercel functions for Strava upload (see Strava upload below). Nothing else may depend on a server
-- **Approach:** Build for personal use first. No accounts or sharing until it has been used through the winter.
+- **Not building:** 3D worlds, multiplayer
+- **Server:** four stateless Vercel functions for Strava upload (Nov 21, 2026; see Strava upload below), and since Dec 6, 2026 optional accounts on Supabase (see Accounts below). The app must work fully signed out and with neither set up
+- **Approach:** Built for personal use first. On Dec 6, 2026 Nate decided to open it to other people with their own accounts, ahead of the winter of use the scope first asked for.
 
 ## Phases
 
@@ -128,7 +128,7 @@ Asked for by Nate on Nov 20, 2026, ahead of the v3.2 ride test. No trainer code 
 - Read from the rides already saved in the browser. No new table, no server; a small summary per ride is kept in localStorage so Home opens at once
 - Added Nov 21, 2026, from `docs/zwift-accounts-profile-flow-research.md` (items 1, 3 in part and 6 of its build list): a ride summary opened from a history row (numbers, power / cadence / heart rate / elevation lines, time in zone), power bests at 5 s, 1, 5 and 20 min with PR tags, and back up and restore of everything in one file
 - **Cut:** W/lb (it needs kg to mean anything), TSS / IF and normalized power, weekly goal and streak, the summary taking over the Ride tab after End Ride, rename, undo for delete, a rider picker, placeholders for anything not built
-- **Groundwork for other riders:** a rider id on every saved record was built Nov 21, 2026 (`docs/riders.md`): one rider per browser, nothing visible, every read and write goes through it. The rider picker followed the same day ("Who's riding" on the Profile tab: add, switch, rename, remove a rider with nothing saved; profile and settings per rider). Still not built: optional sign-in that only syncs (this is where a backend such as Supabase would come in). The backup file is the shape a sync would send
+- **Groundwork for other riders:** a rider id on every saved record was built Nov 21, 2026 (`docs/riders.md`): one rider per browser, nothing visible, every read and write goes through it. The rider picker followed the same day ("Who's riding" on the Profile tab: add, switch, rename, remove a rider with nothing saved; profile and settings per rider). The optional sign-in that syncs was built Dec 6, 2026 (see Accounts below); a ride in the account is the backup file's own ride shape
 
 ### Heart rate (built Nov 20, 2026; ride test pending)
 
@@ -173,6 +173,19 @@ Nate asked for six design features on Nov 23, 2026, built overnight and ahead of
 - **Finish screen (built Nov 24, 2026; ride test pending):** Confirm end lands on the ride's summary. It says "Ride saved", the stats and charts arrive once, and a new best is called out in words ("New best: 5 min, 212 W, up 9 W from 203 W"). Download FIT, Upload to Strava and New ride stay in the top bar. If nothing was recorded the rider stays on the Ride tab. On the Kickr, check the landing after a real ride, and the first real Strava upload and sign-in round trip from it. See `docs/finish-screen.md`.
 - **Zone color on live power (built Nov 24, 2026; ride test pending):** the big power number and the trace line take the color of the zone the rider is in, with the same 2-second hold as the zone chip. The chip and its code stay. This changed a DESIGN.md rule (live power was always Olive). All seven zones meet 3:1 on white. Z1 (gray) and Z2 (gray-blue) are pale as a big number, and Z1 is close to the stale gray; after a ride, decide whether to keep it, darken those two tokens, or color only from Z3 up. `POWER_ZONE_COLOR` in `src/config.ts` turns it off. See `docs/zone-color.md`.
 - **Dark theme (built Nov 24, 2026; no ride test needed):** Appearance on the Profile tab, Your numbers: Light, Dark or Match my computer. Light is the default, so nothing changes until it is switched. Per rider, kept in a backup, and open mid-ride. Every color rule that holds in Light holds in Dark (`npm run contrast`). Still to look at in a dim room: Z1 is the lightest zone in Dark, so recovery blocks are the brightest on a strip; Strava's white connect button is loud on a dark panel; the pop-up card's shadow hardly shows. See `docs/dark-theme.md`.
+
+### Accounts (built Dec 6, 2026; first real sign-in pending)
+
+Nate asked on Dec 6, 2026 to get Rullo to where many people can use it and make an account. Built from the accounts audit (Claude Doc "Rullo: accounts and saved data for many users"). Decisions are in `docs/accounts.md`.
+
+- Optional sign-in by email, on the Profile tab's Account section: a link, or the 6-digit code in the same email. No password. Google sign-in is easy to add later
+- Signed in, the rider's finished rides, courses, workouts, profile and settings sync to their account after each ride, at sign-in and when the app opens, and come down on any browser they sign in on. The first sign-in puts what is already in the browser into the account
+- Local-first: the browser stays the source of truth while riding; nothing on the Ride tab waits on the network, and no sync runs while a ride is recorded
+- Supabase (auth, Postgres, Storage), hosting on Vercel unchanged. One gzipped file per ride in Storage, never one row per second. Row level security on every table and on the ride files
+- Privacy page (`#/privacy`) and Delete account, which removes everything in the account at once
+- The rider picker stays for signed-out use and shared trainers; each rider signs in on their own, and one account is one rider
+- **Needs Nate before anyone else can use it:** a Supabase project with the migration run, the two keys in Vercel, the email template and a mail sender, a contact on the privacy page, and Strava's production review so other people can connect Strava (see `docs/accounts.md`)
+- **Cut for now:** Google and Apple sign-in, sharing rides, public profiles, syncing a ride's Strava upload mark, syncing while a ride is on
 
 ### Later: Movie Mode overlay
 
@@ -242,7 +255,7 @@ Not in scope now. This is the ceiling for how big it could get.
 
 ### Platform
 
-- User accounts and cloud ride history
+- User accounts and cloud ride history (built Dec 6, 2026: see Accounts above)
 - Auto-upload to Strava, Garmin, and TrainingPeaks
 - Support for other smart trainers beyond Wahoo
 - Installable app on desktop and tablet. iPhone and iPad support so other people can connect their Kickr (Web Bluetooth does not work there, so this needs a native app or a workaround browser like Bluefy). Mac already works in Chrome or Edge; Safari users would need a prompt to switch browsers
@@ -251,6 +264,6 @@ Not in scope now. This is the ceiling for how big it could get.
 
 - Ship each phase before starting the next
 - Every stretch feature has to earn its place after real use
-- If a feature needs servers or accounts, it waits until going public is a real decision. One exception, Nov 21, 2026: the stateless functions for Strava upload. It is not a precedent: no database, no accounts, and nothing else in the app may depend on a server
+- Going public became a real decision on Dec 6, 2026: accounts are allowed. The app must still work fully signed out, and nothing on the Ride tab may wait on a server. The Strava functions stay stateless
 - Never copy AGPL or unlicensed code into the repo
 - No AI features built on Strava data

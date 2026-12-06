@@ -30,15 +30,15 @@ const MAX_ID_CHARS = 200
 const MAX_NAME_CHARS = 200
 const MAX_SETTING_CHARS = 4000
 
-const PROFILE_KEY = 'ww.profile'
+export const PROFILE_KEY = 'ww.profile'
 /** Settings that travel with a backup. Each is restored only where this browser has none saved. */
-const SETTING_KEYS = [PROFILE_KEY, 'ww.resistancePct', 'ww.mode', 'ww.gradeFeelPct', 'ww.ergW', 'ww.builderUnit', 'ww.builderList', 'ww.ftpHistory', 'ww.intervalSounds', 'ww.appearance'] as const
+export const SETTING_KEYS = [PROFILE_KEY, 'ww.resistancePct', 'ww.mode', 'ww.gradeFeelPct', 'ww.ergW', 'ww.builderUnit', 'ww.builderList', 'ww.ftpHistory', 'ww.intervalSounds', 'ww.appearance'] as const
 
 /** Sample fields every sample has, then the ones only some rides have. Each is one column in the file. */
 const REQUIRED = ['powerW', 'cadenceRpm', 'speedMps', 'distanceM'] as const
 const OPTIONAL = ['courseM', 'altitudeM', 'lap', 'workoutS', 'pausedMs', 'heartRateBpm'] as const
 
-interface BackupRide {
+export interface BackupRide {
   startedAt: number
   endedAt: number
   courseId?: string
@@ -47,6 +47,9 @@ interface BackupRide {
   workoutSnapshot?: unknown
   /** The rider's FTP when the ride started. Rides saved before Nov 22, 2026 have none. */
   ftpW?: number
+  /** The ride's name from its setup, and where its data came from. Older files have neither. */
+  name?: string
+  origin?: 'trainer' | 'fake'
   /** Columns, one value per sample. `t` is ms after the first sample's time `t0`. Optional columns hold null where a sample has none. */
   samples: { t0: number; t: number[] } & Record<string, unknown>
 }
@@ -78,6 +81,22 @@ function columns(samples: SampleRow[]): BackupRide['samples'] {
   return out
 }
 
+/** One finished ride with its samples, in the backup's shape: a backup holds a list of these, and the account keeps each as its own file. */
+export function packRide(r: RideRow, samples: SampleRow[]): BackupRide {
+  return {
+    startedAt: r.startedAt,
+    endedAt: r.endedAt ?? samples[samples.length - 1].t + 1000,
+    ...(r.courseId !== undefined ? { courseId: r.courseId } : {}),
+    ...(r.startOffsetM !== undefined ? { startOffsetM: r.startOffsetM } : {}),
+    ...(r.workoutId !== undefined ? { workoutId: r.workoutId } : {}),
+    ...(r.workoutSnapshot !== undefined ? { workoutSnapshot: r.workoutSnapshot } : {}),
+    ...(r.ftpW !== undefined ? { ftpW: r.ftpW } : {}),
+    ...(r.name !== undefined ? { name: r.name } : {}),
+    ...(r.origin !== undefined ? { origin: r.origin } : {}),
+    samples: columns(samples),
+  }
+}
+
 /** Read everything saved and build the backup. Rides with no samples are left out. */
 export async function buildBackup(): Promise<{ file: BackupFile; counts: BackupCounts }> {
   const rows = await recorder.exportRows()
@@ -85,16 +104,7 @@ export async function buildBackup(): Promise<{ file: BackupFile; counts: BackupC
   for (const r of rows.rides) {
     const samples = await recorder.getSamples(r.id)
     if (samples.length === 0) continue
-    rides.push({
-      startedAt: r.startedAt,
-      endedAt: r.endedAt ?? samples[samples.length - 1].t + 1000,
-      ...(r.courseId !== undefined ? { courseId: r.courseId } : {}),
-      ...(r.startOffsetM !== undefined ? { startOffsetM: r.startOffsetM } : {}),
-      ...(r.workoutId !== undefined ? { workoutId: r.workoutId } : {}),
-      ...(r.workoutSnapshot !== undefined ? { workoutSnapshot: r.workoutSnapshot } : {}),
-      ...(r.ftpW !== undefined ? { ftpW: r.ftpW } : {}),
-      samples: columns(samples),
-    })
+    rides.push(packRide(r, samples))
   }
   const settings: Record<string, string> = {}
   for (const k of SETTING_KEYS) {
@@ -185,7 +195,8 @@ function list(v: unknown, max: number): unknown[] {
   return v
 }
 
-function readRide(v: unknown): ImportRide {
+/** Check one ride in the backup's shape, from a backup or from the account. Throws on anything off. */
+export function readRide(v: unknown): ImportRide {
   if (!isObject(v) || !isNum(v.startedAt) || !isNum(v.endedAt) || !isObject(v.samples)) throw new Error(BAD)
   const c = v.samples
   const t = c.t
@@ -237,22 +248,24 @@ function readRide(v: unknown): ImportRide {
   if (isObject(v.workoutSnapshot)) ride.workoutSnapshot = v.workoutSnapshot
   // A ride with no FTP, or one out of range, simply has none: its zones then use the FTP of the day it is looked at.
   if (isNum(v.ftpW) && v.ftpW >= PROFILE_LIMITS.ftpW[0] && v.ftpW <= PROFILE_LIMITS.ftpW[1]) ride.ftpW = Math.round(v.ftpW)
+  if (isText(v.name, MAX_NAME_CHARS) && v.name.length > 0) ride.name = v.name
+  if (v.origin === 'trainer' || v.origin === 'fake') ride.origin = v.origin
   return { ride, samples }
 }
 
 type ImportRide = recorder.ImportRows['rides'][number]
 
-function readCourse(v: unknown): ImportedCourseRow {
+export function readCourse(v: unknown): ImportedCourseRow {
   if (!isObject(v) || !isId(v.id) || !isText(v.name, MAX_NAME_CHARS) || !isText(v.gpx, MAX_GPX_BYTES) || !isNum(v.addedAt)) throw new Error(BAD)
   return { id: v.id, name: v.name, gpx: v.gpx, addedAt: v.addedAt }
 }
 
-function readWorkout(v: unknown): ImportedWorkoutRow {
+export function readWorkout(v: unknown): ImportedWorkoutRow {
   if (!isObject(v) || !isId(v.id) || !isText(v.name, MAX_NAME_CHARS) || !isText(v.zwo, MAX_ZWO_BYTES) || !isNum(v.addedAt)) throw new Error(BAD)
   return { id: v.id, name: v.name, zwo: v.zwo, addedAt: v.addedAt }
 }
 
-function readCustom(v: unknown): CustomWorkoutRow {
+export function readCustom(v: unknown): CustomWorkoutRow {
   if (!isObject(v) || !isId(v.id) || !isNum(v.createdAt) || !isNum(v.updatedAt)) throw new Error(BAD)
   // The same checks a stored workout gets on every load. It throws on a step list that can't be ridden.
   const w = customFromRow({ id: v.id, name: v.name, description: v.description, tag: v.tag, steps: v.steps })

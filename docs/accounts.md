@@ -1,0 +1,67 @@
+# Accounts
+
+Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many people can use it and create an account". Planned in the accounts audit (Claude Doc "Rullo: accounts and saved data for many users"). The first real sign-in is pending the Supabase setup below.
+
+## What a rider sees
+
+- **Profile, Account** (`#/profile/account`). Signed out: an email field and **Email me a link**. The email has a link and a 6-digit code: the link signs in the browser it is opened in, the code signs in any browser (a phone's mail app, a work inbox that opens links on its own). A new email makes a new account. No password.
+- Signed in: "Signed in as" the email, **Sync now**, **Sign out**, when it last synced and how many rides are in the account, and **Delete account** (asks twice).
+- **Privacy** (`#/privacy`): what an account keeps, where, who can see it, and how to delete it.
+- The rail on the Profile tab shows Account: Signed in / Not signed in. Signed in, the "rides are not in a backup" nudges on Home and Profile go away: every ride is in the account.
+- Accounts not set up (no env vars): the section says so and points to backups. Nothing else changes.
+
+## How it works
+
+- **Supabase** for sign-in (email OTP), Postgres and Storage. Hosting stays on Vercel. The library loads only when accounts are set up, in its own chunk, after the page has drawn.
+- **Local-first.** IndexedDB stays the source of truth. The sync (`src/lib/sync.ts`) runs at sign-in, when the app opens signed in, a few seconds after a ride ends or a ride or file is saved or deleted, and on Sync now. Never while a ride is being recorded.
+- **Rides:** one gzipped JSON file per ride in the private `rides` bucket at `<user id>/<start ms>.json.gz` (the backup file's own ride shape, `packRide` / `readRide` in `backup.ts`), plus one small row in `rides`. A one-hour ride is roughly 60 KB. A ride's key across browsers is its start time, as for a restore. Rides never change once ended, so each side takes what it lacks.
+- **Files:** courses, imported workouts and built workouts are rows in `items` with the record as `body`. A built workout edited on two browsers: the later edit wins.
+- **Settings:** the profile and the settings a backup carries, plus the rider's name, in `settings`. If only one side changed since the last sync, that side wins; if both did, this browser wins. On a browser's first sync, the account fills in only what the browser has not set, like a restore.
+- **Deletes travel.** Deleting a ride or file notes its key (`ww.sync.deleted`, per rider, kept signed out too). The next sync removes the account's copy and leaves a row marked deleted, so other browsers delete theirs instead of sending it back.
+- **First sign-in claims local data:** every ride and file of the rider on this browser goes into the account ("23 rides from this browser are now in your account").
+- **Not synced:** rides from the fake trainer (`?fake=1`), a ride's Strava upload mark, Strava tokens (they stay in the browser that connected), anything of another rider on the browser.
+- Everything read from the account is checked like a backup file before it is written.
+
+## Decisions (made Dec 6, 2026; change any of them)
+
+- **Email link and code first, Google later.** Email works for everyone with no extra setup. Google is a Supabase provider plus one button (`signInWithOAuth`); add it when sign-ups show people want it.
+- **The rider picker stays.** It is the signed-out way to share a trainer. Each rider signs in on their own (the session, `ww.account`, is one of the rider's keys in `RIDER_KEYS`). One account is one rider: if another rider on the browser already uses that account, sign-in is refused and they are told to switch riders.
+- **Sign out keeps local data.** The browser keeps its rides; sign back in and nothing is lost.
+- **Delete account** removes the ride files through the Storage API, then calls `delete_account()`, which deletes the auth user; every table row goes with it (on delete cascade). The browser's own data stays. No secret key is involved.
+- **Backups stay.** Back up and restore still work, signed in or not.
+
+## Security
+
+- Only the publishable key is in the bundle. Row level security on `rides`, `items` and `settings`, and policies on the `rides` bucket, limit each person to rows and files under their own user id. `delete_account()` is `security definer` and only ever deletes the caller.
+- The sign-in link's token is read from the address once and cleared from it and the history.
+- Never add a service-role key to the app, the repo or a `VITE_` variable.
+
+## Setup (needs Nate's accounts)
+
+1. **Supabase project.** Create one named Rullo (US West is closest to Vercel's default). The free plan allows two active projects per organization and yours has two (ACC556 Final Project and ACC556 Class), so pause one or pick a paid plan.
+2. **Schema.** Run `supabase/migrations/20261206000000_accounts.sql` in the SQL editor (or `supabase db push`). It makes the tables, the policies, the `rides` bucket and `delete_account()`.
+3. **Auth, URL configuration.** Site URL `https://rullo.vercel.app`. Redirect URLs: `https://rullo.vercel.app/**` and `http://localhost:5173/**`.
+4. **Auth, email template, Magic link.** Subject "Your Rullo sign-in". Body:
+   ```html
+   <h2>Sign in to Rullo</h2>
+   <p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}">Sign in</a></p>
+   <p>Or type this code in Rullo: <strong>{{ .Token }}</strong></p>
+   <p>The link and code work once and expire in an hour. If you did not ask to sign in, ignore this email.</p>
+   ```
+   The app asks for `RedirectTo` to be `https://<site>/?account=signin`, so the link lands with `token_hash`, which works in any browser. Supabase's default template also works (the app reads the `#access_token` it returns), but has no code.
+5. **Mail sender.** Supabase's built-in mailer sends only a few emails an hour and is for testing. Before opening sign-up, add custom SMTP (Resend, Postmark or similar) under Auth, SMTP settings.
+6. **Vercel.** Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (Project settings, API keys, the `sb_publishable_...` key) to Production and Preview, then redeploy. Both are public by design.
+7. **Privacy contact.** Set `PRIVACY_CONTACT` in `src/config.ts` to an email or page for data requests.
+8. **Strava production review.** The Strava app is still in single-player mode: only its owner can connect. Other riders can sign in and sync without it, but "Connect with Strava" fails for them until the app passes Strava's review (strava.com/settings/api, then their developer program form). Upload, the brand rules and the read-nothing scope are already in place for it.
+
+## Trying it without a project
+
+`npm run dev:mock` runs the app against `scripts/supabase-mock.js`, an in-memory stand-in kept in `localStorage['__mock_server']`. Any email works and the code is 123456. On Dec 6, 2026 a two-browser test passed against it: restore 2 rides and set FTP on browser A, sign in (both rides and the FTP went up), delete a ride (the account's copy went), sign in on browser B (1 ride and the FTP came down), change FTP on B and Sync now on A (A took it), import a workout on A and remove it on B (A's copy went), delete the account on B (account empty, B's rides still in the browser).
+
+## Not built yet
+
+- Google or Apple sign-in.
+- Changing the account's email.
+- A sync conflict view. The rules above decide; nothing asks.
+- Pulling while a ride is recorded. A ride on another browser shows after this one ends.
+- Usage limits per account. At about 60 KB a ride, Supabase's free 1 GB of Storage holds roughly 16,000 ride-hours.

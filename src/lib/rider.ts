@@ -2,7 +2,8 @@
  * Who is riding. A browser can hold more than one rider (a shared trainer):
  * each has a name and an id, and every saved ride, course and workout is
  * stamped with its rider's id. No passwords: picking a rider is a click.
- * An optional sign-in later would map an account to this id.
+ * An optional sign-in (account.ts) belongs to one rider: its session is one
+ * of the rider's keys, so each rider on a shared browser signs in on their own.
  *
  * The list lives in localStorage. The saved records in IndexedDB carry the
  * ids too, so if the list is lost and the records are not, it is rebuilt
@@ -45,6 +46,12 @@ const RIDER_KEYS = [
   'ww.intervalSounds',
   // Light, Dark or Match my computer (`theme.ts`). The script in index.html reads this key too.
   'ww.appearance',
+  // The rider's Rullo account (account.ts): their sign-in, kept apart from every other rider's.
+  'ww.account',
+  // Rides and files the rider deleted, so the account sync deletes its copies too (recorder.ts).
+  'ww.sync.deleted',
+  // The account sync's own notes: when it last ran, and the settings as last synced (sync.ts).
+  'ww.sync.state',
 ] as const
 
 export const MAX_RIDER_NAME_CHARS = 30

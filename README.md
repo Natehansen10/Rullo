@@ -13,9 +13,13 @@ Chrome or Edge on desktop only (needs Web Bluetooth).
 - **Home** (`#/`, where the app opens): your FTP and weight, your power zones, totals from your saved rides (all rides and the last 7 days), your power bests (5 s, 1 min, 5 min, 20 min), and your ride history with **Download FIT** and **Delete** on every ride. Click a ride to open its **summary**: its numbers, a line each for power, cadence, heart rate and elevation, time in each power zone, and its bests. A ride that beat every earlier ride over a stretch gets a **PR** tag. One button takes you to the next step: **Set up a ride**, or **Go to Ride** once a setup is on the Ride tab.
 - **Ride** (`#/ride`): live numbers only.
 - **Workout** (`#/workout`): pick a course and a workout.
-- **Profile** (`#/profile`): who's riding, weights, position, FTP, your power zones, your own files, and back up and restore.
+- **Profile** (`#/profile`): who's riding, your optional account (sign in to sync), weights, position, FTP, your power zones, your own files, and back up and restore.
 
-Ride history is read from the rides saved in this browser. Nothing is uploaded. **Delete**, then **Confirm delete**, removes a ride and its recording from this browser for good; download the FIT first if you want to keep it. A ride that was never ended (a reload or a crash) is not in the list until you end it from the Ride tab.
+Ride history is read from the rides saved in this browser. Signed out, nothing is uploaded; signed in, rides sync to your account (see [docs/accounts.md](docs/accounts.md)). **Delete**, then **Confirm delete**, removes a ride and its recording from this browser for good; download the FIT first if you want to keep it. A ride that was never ended (a reload or a crash) is not in the list until you end it from the Ride tab.
+
+## Accounts (optional)
+
+Sign in by email on the Profile tab to keep rides, files and settings in your account and on any browser. Without the `VITE_SUPABASE_*` variables (see `.env.example`) there is no sign-in and the app runs as before. Setup and design: [docs/accounts.md](docs/accounts.md). To try sign-in and sync with no Supabase project: `npm run dev:mock` (the code is 123456).
 
 ## Run locally
 
