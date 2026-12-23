@@ -147,6 +147,8 @@ Not yet tested on a real Kickr. A strap should work. Nobody documents whether a 
 - **Disconnect** is in the same tile. After a page reload, Chrome needs you to pick the sensor again.
 - No zones or targets. The tile is a number.
 
+**Garmin.** No app needed. On the watch, turn on **Broadcast Heart Rate** (usually under Sensors & Accessories, Wrist Heart Rate; menus vary by model), then press **Connect** in Rullo and pick the watch. If it does not show in the list, turn off Bluetooth on the phone it is paired with. Not yet tested with Rullo.
+
 **Apple Watch.** The watch does not broadcast heart rate on its own. A relay app makes it show up as a standard sensor. None of these has been tested with Rullo yet:
 
 | App | Runs on | Needs |

@@ -136,7 +136,7 @@ function WatchCard({ primary, onContinue, onCancel }: Omit<PairingStepProps, 'ki
             Connect your watch
           </h2>
           <p className="text-fg-muted">
-            An Apple Watch does not send heart rate on its own. A relay app makes it show up as a sensor.
+            An Apple Watch needs a relay app to show up as a sensor. A Garmin or a chest strap needs no app.
           </p>
         </header>
         <ol className="flex flex-col gap-6 border-t border-line px-6 py-6">
@@ -186,8 +186,10 @@ function WatchCard({ primary, onContinue, onCancel }: Omit<PairingStepProps, 'ki
           </li>
         </ol>
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line px-6 py-4">
-          <span className="text-fg-muted">Chest strap? Put it on and press Connect. If it is paired to a Kickr Core 2 in the Wahoo app, connect the
-            trainer instead.</span>
+          <span className="text-fg-muted">
+            Garmin? Turn on Broadcast Heart Rate on the watch, then press Connect. Chest strap? Put it on, then press
+            Connect.
+          </span>
           <div className="flex gap-3">
             <Button onClick={onCancel}>Cancel</Button>
             <Button variant={primary ? 'primary' : 'secondary'} onClick={onContinue} data-first-focus>

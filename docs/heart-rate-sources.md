@@ -20,6 +20,7 @@ So there is no hidden method to copy. Rullo already read the same standard signa
 - **Readings may be 7 seconds apart** (`HR_STALE_AFTER_MS`, `HR_FRESH_MS`; were 3 and 2). One home-built watch relay measured 4 to 6 seconds between readings, which would have made the tile flicker and left most recorded seconds empty. The cost: after a drop, the last reading is recorded for up to 7 seconds.
 - **Trainers are left out of the heart rate device list.** Picking the Kickr there would have let the tile's Disconnect drop the trainer mid-ride.
 - **The watch card** lists HeartCast first and says to keep it on the iPhone's screen until connected, and not to start a workout on the watch ([HeartCast FAQ](https://www.heartcast.app/faq-help-support-issues/)).
+- **Garmin on the card.** Riders here use both an Apple Watch and a Garmin, so the card says how to start a Garmin's broadcast. Each should be their own rider in Rullo, so each keeps their own sensor.
 
 ## Not built
 
@@ -31,4 +32,5 @@ So there is no hidden method to copy. Rullo already read the same standard signa
 1. Pair the sensor to the Kickr in the Wahoo app (KICKR Bridge, Add Sensor), close the Wahoo app, connect the trainer in Rullo. The tile should show bpm and say "Trainer".
 2. Without a bridged sensor, connect the watch through HeartCast. Does HeartCast show in the browser's list, and does the number stay black?
 3. Can the Kickr hold the watch through HeartCast? No source says. DC Rainmaker saw bridged heart rate freeze on some rides, so compare it with the watch.
-4. A trainer remembered with the Chrome flags from `docs/pairing.md` was allowed before this change, so the browser may refuse its heart rate until it is picked from the list again.
+4. The Garmin: turn on Broadcast Heart Rate, press Connect on the tile, pick the watch. Does it show in the list?
+5. A trainer remembered with the Chrome flags from `docs/pairing.md` was allowed before this change, so the browser may refuse its heart rate until it is picked from the list again.
