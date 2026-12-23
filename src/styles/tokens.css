@@ -34,6 +34,9 @@
   --ww-state-under: #8a5a00;
   --ww-state-over: #c0282f;
 
+  /* Behind text that sits on the riding world, at part strength (src/styles/world.css). The same in both themes: the world's own ground is a dark theme. */
+  --ww-veil: #121110;
+
   /* Power zones: workout blocks and zone codes. Z2 is gray-blue so it never reads as the accent. */
   --ww-z1: #8c9096;
   --ww-z2: #6e86a0;
@@ -174,6 +177,8 @@
  * step up and a control one more. Every color here is checked by
  * `npm run contrast`; do not change one without running it.
  */
+/* The riding world is always read in these colors: white numbers on a landscape, whatever the rider's theme. */
+.ww-world,
 :root[data-theme='dark'] {
   color-scheme: dark;
 

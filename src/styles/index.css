@@ -2,6 +2,7 @@
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/jetbrains-mono/wght.css';
 @import './tokens.css';
+@import './world.css';
 
 /*
  * Map design tokens into Tailwind. Default palettes, radii, spacing and

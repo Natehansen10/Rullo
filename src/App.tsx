@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
 import { HomePage } from './components/HomePage'
+import { RideWorld } from './components/RideWorld'
 import { RideSummaryPage } from './components/RideSummaryPage'
 import { ProfilePage } from './components/ProfilePage'
 import { MetricTile } from './components/MetricTile'
@@ -36,6 +37,7 @@ import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection
 import { downloadBackup, restoreBackup } from './lib/backup'
 import { applyTheme } from './lib/theme'
 import * as recorder from './lib/recorder'
+import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
 import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider } from './lib/rider'
 import { useStrava } from './hooks/useStrava'
 import type { RideSnapshot } from './lib/ride'
@@ -154,6 +156,18 @@ function controlDetail(s: RideSnapshot): string | null {
   return null
 }
 
+/** The one line over the world's zone bar: what the rider should do or know, else who sets the load. */
+function worldLoad(s: RideSnapshot): string {
+  const fine =
+    s.phase === 'riding' &&
+    !s.paused &&
+    s.connection.kind === 'connected' &&
+    s.controlState !== 'failed' &&
+    s.controlState !== 'unsupported' &&
+    !(s.mode === 'erg' && (s.ergReleased || s.ergUnsupported))
+  return fine ? loadOwner(s) : (controlDetail(s) ?? loadOwner(s))
+}
+
 /**
  * Control row status: always two lines, each on one line, so nothing moves
  * when the words change. Who sets the load, then the detail.
@@ -234,6 +248,32 @@ function Notice({ title, children, actions }: { title: string; children?: ReactN
         {children && <span className="text-fg-muted">{children}</span>}
       </div>
       {actions && <div className="flex gap-3">{actions}</div>}
+    </div>
+  )
+}
+
+/** The workout's own buttons, for the world: Skip interval, and the FTP a ramp test came to. The Numbers screen has them in its workout row. */
+function WorkoutActions({ s }: { s: RideSnapshot }) {
+  const w = s.workout
+  if (!w || s.phase === 'ended') return null
+  const test = w.rampTest
+  const estimate = test?.ended ? test.ftpW : null
+  const skip = w.started && !w.done
+  if (!skip && !w.canStart && estimate === null) return null
+  return (
+    <div className="flex items-center justify-center gap-3">
+      {estimate !== null &&
+        (test?.applied || estimate === s.profile.ftpW ? (
+          <span className="ww-label text-state-on">FTP saved to profile</span>
+        ) : (
+          <Button onClick={ride.applyTestFtp}>Set FTP to {estimate} W</Button>
+        ))}
+      {w.canStart && <Button onClick={ride.startWorkout}>Start workout</Button>}
+      {skip && (
+        <Button onClick={ride.skipInterval} disabled={s.phase !== 'riding'}>
+          {test && !test.ended && w.index > 0 ? 'End test' : 'Skip interval'}
+        </Button>
+      )}
     </div>
   )
 }
@@ -443,6 +483,16 @@ export default function App() {
     return () => clearTimeout(t)
   }, [confirmEnd])
 
+  /** The Ride tab's look: World or Numbers. Numbers wherever the world can't be drawn. */
+  const [view, setView] = useState(rideView)
+  const [worldWorks, setWorldWorks] = useState(canDrawWorld)
+  /** The world stopped, or never started, on this page: the rider is told why they see Numbers. */
+  const [worldLost, setWorldLost] = useState(false)
+  const onView = (v: RideView) => {
+    setRideView(v)
+    setView(v)
+  }
+
   /** A course or workout row is showing: the tiles and control row tighten so everything fits 1280x720. */
   const dense = !!(s.course || s.workout)
   const both = !!(s.course && s.workout)
@@ -537,6 +587,234 @@ export default function App() {
   const zoneNow = dimLive || s.powerW === null ? null : zoneAt((s.powerW / s.profile.ftpW) * 100, s.profile.ftpW)
   const zone = useHeld(zoneNow, ZONE_HOLD_S * 1000)
 
+  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route} />
+
+  /** The status and the ride's buttons: at the right of the top bar, or on the world. */
+  const rideActions = (
+    <>
+      {/* Only on a shared browser: with one rider there is nothing to tell apart. */}
+      {riders && riders.riders.length > 1 && riderName && (
+        <a href={profileHref('riders')} aria-label={`Riding as ${riderName}. Switch on the Profile tab.`} title={riderName}
+          className="ww-label hidden max-w-[14ch] shrink-0 truncate no-underline hover:text-fg xl:block">
+          {riderName}
+        </a>
+      )}
+      <StatusPill tone={pill.tone} label={pill.label} busy={pill.busy} />
+      {s.phase === 'idle' && (
+        <Button
+          // While the pairing step is open, its button is the primary.
+          variant={pagePrimary || s.pairing === 'trainer' ? 'secondary' : 'primary'}
+          onClick={() => {
+            go('ride')
+            ride.connect()
+          }}
+          disabled={!s.supported || connecting}
+        >
+          {connecting ? 'Connecting' : s.resuming ? 'Connect to resume' : 'Connect'}
+        </Button>
+      )}
+      {s.phase === 'ready' && <Button onClick={ride.disconnect}>Disconnect</Button>}
+      {live && lost && (
+        <Button variant={homeSide ? 'secondary' : 'primary'} onClick={ride.connect}>
+          Reconnect
+        </Button>
+      )}
+      {/* Start takes the slot Connect had. Nothing is recorded until it is pressed. */}
+      {s.phase === 'ready' && !lost && (
+        <Button
+          variant={pagePrimary ? 'secondary' : 'primary'}
+          onClick={onStart}
+          disabled={s.connection.kind !== 'connected'}
+        >
+          {startLabel(s)}
+        </Button>
+      )}
+      {s.phase === 'riding' && (
+        <Button variant={confirmEnd ? 'danger' : 'secondary'} onClick={onEnd}>
+          {confirmEnd ? 'Confirm end' : 'End Ride'}
+        </Button>
+      )}
+      {s.phase === 'ended' && (
+        <>
+          {showUpload && s.ended && (
+            <StravaUpload
+              ended={s.ended}
+              strava={st}
+              primary={!pagePrimary}
+              onUpload={() => void onUpload()}
+              onConnect={() => {
+                strava.clearMessage()
+                goProfile('data')
+              }}
+            />
+          )}
+          {s.canDownload && (
+            <Button
+              // One primary: Upload to Strava when it is on offer, else Download FIT.
+              variant={homeSide || (showUpload && !!st.athlete && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
+              onClick={() => void ride.download()}
+            >
+              Download FIT
+            </Button>
+          )}
+          <Button onClick={onNewRide}>New ride</Button>
+        </>
+      )}
+    </>
+  )
+
+  /** What the Ride tab has to say or ask right now, in order. */
+  const notices = Children.toArray([
+    !s.supported && (
+      <Notice title="This browser can't connect to your trainer">
+        Web Bluetooth is not available here. Open Rullo in Chrome or Edge on a desktop computer.
+      </Notice>
+    ),
+    s.connection.kind === 'failed' && s.pairing !== 'trainer' && (
+      // Lost while waiting for Start puts the ride back to idle, so the phase alone cannot tell the two apart.
+      <Notice title={live || s.connection.lost ? 'Trainer lost' : 'Pairing failed'}>{s.connection.message}</Notice>
+    ),
+    s.recovery && s.coursesLoaded && s.workoutsLoaded && s.phase === 'idle' && !s.resuming && (
+      <Notice
+        title="Unfinished ride found"
+        actions={
+          <>
+            <Button onClick={ride.resumeRecovered}>Resume</Button>
+            <Button
+              onClick={() =>
+                void ride
+                  .endRecovered()
+                  .then(showFinish)
+                  .catch((err) => console.error('Could not end the unfinished ride:', err))
+              }
+            >
+              End and download
+            </Button>
+          </>
+        }
+      >
+        Started {formatClock(s.recovery.startedAt)}, {s.recovery.distanceMi.toFixed(2)} mi recorded.
+      </Notice>
+    ),
+    s.resuming && (
+      <Notice title="Resuming your ride">Press Connect and pick your Kickr. Distance picks up where it left off.</Notice>
+    ),
+    s.notice && <Notice title={s.notice} />,
+    worldLost && <Notice title="The world stopped drawing">Your ride is not affected. These are the same live numbers. Reload the page after your ride to get the world back.</Notice>,
+    s.pairing && (
+      <PairingStep
+        key={s.pairing}
+        kind={s.pairing}
+        // One primary: the step's button takes it from the top bar (see pagePrimary for the watch card).
+        primary
+        onContinue={ride.confirmPairing}
+        onCancel={ride.cancelPairing}
+      />
+    ),
+    s.phase === 'ended' && st.message && <Notice title={st.message} />,
+    endedId !== null && (
+      <Notice title="Ride saved" actions={<Button onClick={() => goSummary(endedId)}>Ride summary</Button>}>
+        Its summary has the charts, time in zone and power bests.
+      </Notice>
+    ),
+  ])
+  const rideNotices = notices.length > 0 ? notices : null
+
+  /** The control row: the trainer mode and the one stepper that goes with it. */
+  const loadControl = (className: string, hint?: string) =>
+    s.mode === 'erg' && s.workout?.started && !s.ergUnsupported ? (
+      <Stepper
+        label={modeSwitch}
+        value={String(s.workout.intensityPct)}
+        kind="intensity"
+        unit="%"
+        steps={INTENSITY_STEPS_PCT}
+        onStep={ride.stepIntensity}
+        stepLabel={(d) => `Workout intensity ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)}%`}
+        atMin={s.workout.intensityPct <= INTENSITY_MIN_PCT}
+        atMax={s.workout.intensityPct >= INTENSITY_MAX_PCT}
+        status={controlStatus(s)}
+        hint={hint}
+        className={className}
+      />
+    ) : s.mode === 'erg' ? (
+      <Stepper
+        label={modeSwitch}
+        value={String(s.ergTargetW)}
+        kind="erg"
+        unit="W"
+        steps={ERG_STEPS_W}
+        onStep={ride.stepErg}
+        stepLabel={(d) => `ERG target ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)} watts`}
+        disabled={s.ergUnsupported}
+        atMin={s.ergTargetW <= ERG_MIN_W}
+        atMax={s.ergTargetW >= ERG_MAX_W}
+        status={controlStatus(s)}
+        hint={hint}
+        className={className}
+      />
+    ) : s.mode === 'grade' && !s.gradeUnsupported ? (
+      <Stepper
+        label={modeSwitch}
+        value={String(s.gradeFeelPct)}
+        kind="grade"
+        unit="%"
+        steps={GRADE_FEEL_STEPS_PCT}
+        onStep={ride.stepGradeFeel}
+        stepLabel={(d) => `Hill feel ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)}%`}
+        atMin={s.gradeFeelPct <= 0}
+        atMax={s.gradeFeelPct >= 100}
+        status={controlStatus(s)}
+        hint={hint}
+        className={className}
+      />
+    ) : (
+      <Stepper
+        label={modeSwitch}
+        value={String(s.resistancePct)}
+        kind="resistance"
+        unit="%"
+        steps={RESISTANCE_STEPS_PCT}
+        onStep={ride.stepResistance}
+        stepLabel={(d) => `Resistance ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)}%`}
+        disabled={s.controlState === 'unsupported'}
+        atMin={s.resistancePct <= 0}
+        atMax={s.resistancePct >= 100}
+        status={controlStatus(s)}
+        hint={hint}
+        className={className}
+      />
+    )
+
+  const world = route === 'ride' && view === 'world' && worldWorks
+  if (world) {
+    return (
+      <RideWorld
+        s={s}
+        zone={zone}
+        dimLive={dimLive}
+        dimRide={dimRide}
+        nav={tabs}
+        actions={rideActions}
+        messages={rideNotices}
+        control={
+          <div className="flex flex-col gap-3">
+            {loadControl('')}
+            <WorkoutActions s={s} />
+          </div>
+        }
+        heartRateAction={heartRateAction(s)}
+        cadenceCue={cadenceCue(s, live)}
+        load={worldLoad(s)}
+        onView={onView}
+        onFailed={() => {
+          setWorldWorks(false)
+          setWorldLost(true)
+        }}
+      />
+    )
+  }
+
   return (
     <div className="flex min-h-full flex-col">
       <header className="flex items-center justify-between gap-6 border-b border-line px-8 py-4">
@@ -545,77 +823,10 @@ export default function App() {
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
             <span className="ww-wordmark" role="img" aria-label="Rullo" />
           </a>
-          <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route} />
+          {tabs}
         </div>
         <div className="flex items-center gap-3">
-          {/* Only on a shared browser: with one rider there is nothing to tell apart. */}
-          {riders && riders.riders.length > 1 && riderName && (
-            <a href={profileHref('riders')} aria-label={`Riding as ${riderName}. Switch on the Profile tab.`} title={riderName}
-              className="ww-label hidden max-w-[14ch] shrink-0 truncate no-underline hover:text-fg xl:block">
-              {riderName}
-            </a>
-          )}
-          <StatusPill tone={pill.tone} label={pill.label} busy={pill.busy} />
-          {s.phase === 'idle' && (
-            <Button
-              // While the pairing step is open, its button is the primary.
-              variant={pagePrimary || s.pairing === 'trainer' ? 'secondary' : 'primary'}
-              onClick={() => {
-                go('ride')
-                ride.connect()
-              }}
-              disabled={!s.supported || connecting}
-            >
-              {connecting ? 'Connecting' : s.resuming ? 'Connect to resume' : 'Connect'}
-            </Button>
-          )}
-          {s.phase === 'ready' && <Button onClick={ride.disconnect}>Disconnect</Button>}
-          {live && lost && (
-            <Button variant={homeSide ? 'secondary' : 'primary'} onClick={ride.connect}>
-              Reconnect
-            </Button>
-          )}
-          {/* Start takes the slot Connect had. Nothing is recorded until it is pressed. */}
-          {s.phase === 'ready' && !lost && (
-            <Button
-              variant={pagePrimary ? 'secondary' : 'primary'}
-              onClick={onStart}
-              disabled={s.connection.kind !== 'connected'}
-            >
-              {startLabel(s)}
-            </Button>
-          )}
-          {s.phase === 'riding' && (
-            <Button variant={confirmEnd ? 'danger' : 'secondary'} onClick={onEnd}>
-              {confirmEnd ? 'Confirm end' : 'End Ride'}
-            </Button>
-          )}
-          {s.phase === 'ended' && (
-            <>
-              {showUpload && s.ended && (
-                <StravaUpload
-                  ended={s.ended}
-                  strava={st}
-                  primary={!pagePrimary}
-                  onUpload={() => void onUpload()}
-                  onConnect={() => {
-                    strava.clearMessage()
-                    goProfile('data')
-                  }}
-                />
-              )}
-              {s.canDownload && (
-                <Button
-                  // One primary: Upload to Strava when it is on offer, else Download FIT.
-                  variant={homeSide || (showUpload && !!st.athlete && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
-                  onClick={() => void ride.download()}
-                >
-                  Download FIT
-                </Button>
-              )}
-              <Button onClick={onNewRide}>New ride</Button>
-            </>
-          )}
+          {rideActions}
         </div>
       </header>
 
@@ -724,57 +935,7 @@ export default function App() {
       ) : (
         <main className="flex flex-1 flex-col gap-4 px-8 py-4">
           <h1 className="sr-only">Ride</h1>
-          {!s.supported && (
-            <Notice title="This browser can't connect to your trainer">
-              Web Bluetooth is not available here. Open Rullo in Chrome or Edge on a desktop computer.
-            </Notice>
-          )}
-          {s.connection.kind === 'failed' && s.pairing !== 'trainer' && (
-            // Lost while waiting for Start puts the ride back to idle, so the phase alone cannot tell the two apart.
-            <Notice title={live || s.connection.lost ? 'Trainer lost' : 'Pairing failed'}>{s.connection.message}</Notice>
-          )}
-          {s.recovery && s.coursesLoaded && s.workoutsLoaded && s.phase === 'idle' && !s.resuming && (
-            <Notice
-              title="Unfinished ride found"
-              actions={
-                <>
-                  <Button onClick={ride.resumeRecovered}>Resume</Button>
-                  <Button
-                    onClick={() =>
-                      void ride
-                        .endRecovered()
-                        .then(showFinish)
-                        .catch((err) => console.error('Could not end the unfinished ride:', err))
-                    }
-                  >
-                    End and download
-                  </Button>
-                </>
-              }
-            >
-              Started {formatClock(s.recovery.startedAt)}, {s.recovery.distanceMi.toFixed(2)} mi recorded.
-            </Notice>
-          )}
-          {s.resuming && (
-            <Notice title="Resuming your ride">Press Connect and pick your Kickr. Distance picks up where it left off.</Notice>
-          )}
-          {s.notice && <Notice title={s.notice} />}
-          {s.pairing && (
-            <PairingStep
-              key={s.pairing}
-              kind={s.pairing}
-              // One primary: the step's button takes it from the top bar (see pagePrimary for the watch card).
-              primary
-              onContinue={ride.confirmPairing}
-              onCancel={ride.cancelPairing}
-            />
-          )}
-          {s.phase === 'ended' && st.message && <Notice title={st.message} />}
-          {endedId !== null && (
-            <Notice title="Ride saved" actions={<Button onClick={() => goSummary(endedId)}>Ride summary</Button>}>
-              Its summary has the charts, time in zone and power bests.
-            </Notice>
-          )}
+          {rideNotices}
           <section
             aria-label="Live ride data"
             className="grid flex-1 auto-rows-auto grid-cols-1 grid-rows-[1fr] rounded-lg border border-line bg-surface xl:grid-cols-[2fr_3fr]"
@@ -889,69 +1050,7 @@ export default function App() {
                 className={`border-t border-line xl:col-span-2 ${both ? 'px-6 py-3' : pad}`}
               />
             )}
-            {s.mode === 'erg' && s.workout?.started && !s.ergUnsupported ? (
-              <Stepper
-                label={modeSwitch}
-                value={String(s.workout.intensityPct)}
-                kind="intensity"
-                unit="%"
-                steps={INTENSITY_STEPS_PCT}
-                onStep={ride.stepIntensity}
-                stepLabel={(d) => `Workout intensity ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)}%`}
-                atMin={s.workout.intensityPct <= INTENSITY_MIN_PCT}
-                atMax={s.workout.intensityPct >= INTENSITY_MAX_PCT}
-                status={controlStatus(s)}
-                hint={KEY_HINT}
-                className={`border-t border-line xl:col-span-2 ${pad}`}
-              />
-            ) : s.mode === 'erg' ? (
-              <Stepper
-                label={modeSwitch}
-                value={String(s.ergTargetW)}
-                kind="erg"
-                unit="W"
-                steps={ERG_STEPS_W}
-                onStep={ride.stepErg}
-                stepLabel={(d) => `ERG target ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)} watts`}
-                disabled={s.ergUnsupported}
-                atMin={s.ergTargetW <= ERG_MIN_W}
-                atMax={s.ergTargetW >= ERG_MAX_W}
-                status={controlStatus(s)}
-                hint={KEY_HINT}
-                className={`border-t border-line xl:col-span-2 ${pad}`}
-              />
-            ) : s.mode === 'grade' && !s.gradeUnsupported ? (
-              <Stepper
-                label={modeSwitch}
-                value={String(s.gradeFeelPct)}
-                kind="grade"
-                unit="%"
-                steps={GRADE_FEEL_STEPS_PCT}
-                onStep={ride.stepGradeFeel}
-                stepLabel={(d) => `Hill feel ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)}%`}
-                atMin={s.gradeFeelPct <= 0}
-                atMax={s.gradeFeelPct >= 100}
-                status={controlStatus(s)}
-                hint={KEY_HINT}
-                className={`border-t border-line xl:col-span-2 ${pad}`}
-              />
-            ) : (
-              <Stepper
-                label={modeSwitch}
-                value={String(s.resistancePct)}
-                kind="resistance"
-                unit="%"
-                steps={RESISTANCE_STEPS_PCT}
-                onStep={ride.stepResistance}
-                stepLabel={(d) => `Resistance ${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)}%`}
-                disabled={s.controlState === 'unsupported'}
-                atMin={s.resistancePct <= 0}
-                atMax={s.resistancePct >= 100}
-                status={controlStatus(s)}
-                hint={KEY_HINT}
-                className={`border-t border-line xl:col-span-2 ${pad}`}
-              />
-            )}
+            {loadControl(`border-t border-line xl:col-span-2 ${pad}`, KEY_HINT)}
           </section>
 
           <footer className="flex flex-wrap items-center justify-between gap-3 font-mono text-mono text-fg-subtle">
@@ -959,6 +1058,9 @@ export default function App() {
               {s.connection.kind === 'connected' ? `${s.connection.protocol}` : 'Kickr Core 2 over FTMS'}
               {' · '}power smoothed over {s.smoothing}s
             </span>
+            {worldWorks && (
+              <SegmentedControl label="Ride screen" options={RIDE_VIEWS} value={'numbers' as RideView} onChange={onView} format={(v) => RIDE_VIEW_LABEL[v]} />
+            )}
             {s.fake && <span>FAKE TRAINER · D drop data · C low cadence · S stop pedaling · J jitter · X lose trainer · H drop heart rate</span>}
           </footer>
         </main>
