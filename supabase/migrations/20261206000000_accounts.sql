@@ -94,3 +94,9 @@ $$;
 
 revoke all on function public.delete_account() from public, anon;
 grant execute on function public.delete_account() to authenticated;
+
+-- Data API access. New Supabase projects no longer give signed-in people read
+-- or write on new tables, so without this every sync fails with "permission
+-- denied". Row level security above still limits each person to their own rows.
+revoke all on public.rides, public.items, public.settings from public, anon, authenticated;
+grant select, insert, update, delete on public.rides, public.items, public.settings to authenticated;
