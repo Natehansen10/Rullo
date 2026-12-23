@@ -23,16 +23,16 @@ const COPY: Record<PairKind, { title: string; before: string; pick: string }> = 
  */
 const RELAY_APPS = [
   {
+    name: 'HeartCast',
+    href: 'https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124',
+    price: 'Free',
+    note: 'Watch and iPhone. The one ROUVY recommends.',
+  },
+  {
     name: 'HR Broadcast',
     href: 'https://apps.apple.com/us/app/hr-broadcast/id6766073249',
     price: 'Free',
     note: 'Watch and iPhone. Keep the iPhone app open.',
-  },
-  {
-    name: 'HeartCast',
-    href: 'https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124',
-    price: 'Free',
-    note: 'Watch and iPhone. Its paid extras are optional.',
   },
   {
     name: 'HeartBLE',
@@ -170,7 +170,8 @@ function WatchCard({ primary, onContinue, onCancel }: Omit<PairingStepProps, 'ki
             <StepMark n={2} />
             <div className="flex min-w-0 flex-col gap-1">
               <span className="font-semibold text-fg">Start the broadcast</span>
-              <span className="text-fg-muted">Open the app on your watch and tap Start.</span>
+              <span className="text-fg-muted">Open the app on your iPhone and watch and tap Start. Keep it on the iPhone's screen until Rullo connects,
+                and do not start a workout on the watch.</span>
             </div>
           </li>
           <li className="ww-enter ww-step" style={enterAfter(280)}>
@@ -178,14 +179,15 @@ function WatchCard({ primary, onContinue, onCancel }: Omit<PairingStepProps, 'ki
             <div className="flex min-w-0 flex-col gap-1">
               <span className="font-semibold text-fg">Pick it in the list</span>
               <span className="text-fg-muted">
-                Press Connect. Your browser shows its own device list. Pick the watch (it may show as your iPhone)
+                Press Connect. Your browser shows its own device list. Pick the app's name (it may show as your iPhone)
                 and press Pair.
               </span>
             </div>
           </li>
         </ol>
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line px-6 py-4">
-          <span className="text-fg-muted">Chest strap? Put it on and press Connect.</span>
+          <span className="text-fg-muted">Chest strap? Put it on and press Connect. If it is paired to a Kickr Core 2 in the Wahoo app, connect the
+            trainer instead.</span>
           <div className="flex gap-3">
             <Button onClick={onCancel}>Cancel</Button>
             <Button variant={primary ? 'primary' : 'secondary'} onClick={onContinue} data-first-focus>

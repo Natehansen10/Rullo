@@ -5,6 +5,7 @@
  * Croissant Ride ftms.ts (Apache-2.0), serpentine ftms.ts (MIT). No code copied.
  */
 import { CONTROL_POINT_TIMEOUT_MS } from '../config'
+import { isHeartRate } from './heartRatePacket'
 import type { TrainerReading } from './types'
 
 export const FTMS_SERVICE = 0x1826
@@ -114,7 +115,15 @@ export function parseIndoorBikeData(view: DataView, t: number): TrainerReading {
     out.powerW = view.getInt16(o, true) // signed
     o += 2
   }
-  // Remaining fields (average power, energy, heart rate, MET, elapsed, remaining) are unused.
+  if (flags & 0x0080) o += 2 // average power
+  if (flags & 0x0100) o += 5 // energy: total uint16, per hour uint16, per minute uint8
+  if (flags & 0x0200) {
+    if (!fits(1)) return out
+    const bpm = view.getUint8(o) // 0 when the trainer has no sensor
+    if (isHeartRate(bpm)) out.heartRateBpm = bpm
+    o += 1
+  }
+  // Remaining fields (MET, elapsed, remaining) are unused.
   return out
 }
 

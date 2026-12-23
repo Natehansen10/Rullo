@@ -137,6 +137,7 @@ Moved out of "Stretch features" on Nov 20, 2026 at Nate's request (v1 had cut it
 - Any standard Bluetooth heart rate sensor (Heart Rate service 0x180D): a strap, an armband, or an Apple Watch through a relay app (HeartBLE, HeartCast, HR Broadcast)
 - A second device with its own connection. It never pauses the ride, stops recording or changes trainer control
 - Its own tile on the Ride tab, saved with each one-second sample, and written to the FIT file (records, laps, session)
+- A sensor paired to the Kickr Core 2 itself (KICKR Bridge) comes through the trainer's connection, with nothing more to pair (Dec 22, 2026; `docs/heart-rate-sources.md`)
 - **Cut:** heart rate zones, targets, HR-driven ERG, a native watch or phone app
 - **Done when:** ride with the Kickr and the watch, see bpm on the tile for the whole ride, and see heart rate on the activity after uploading the FIT
 

@@ -286,7 +286,7 @@ export function RideWorld(p: RideWorldProps) {
             value={s.heartRate.bpm === null ? EMPTY : String(s.heartRate.bpm)}
             unit="bpm"
             dim={s.heartRate.stale || s.heartRate.bpm === null}
-            action={s.heartRate.status === 'connected' ? undefined : p.heartRateAction}
+            action={s.heartRate.status === 'connected' || s.heartRate.viaTrainer ? undefined : p.heartRateAction}
           />
           <Metric label="Calories" value={s.soFar ? String(s.soFar.kcal) : '0'} dim={rideDim} />
         </div>

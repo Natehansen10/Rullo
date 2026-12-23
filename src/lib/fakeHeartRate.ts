@@ -5,12 +5,12 @@
  * about half a minute.
  *
  * Key:
- *   H  drop the heart rate for 8 seconds (the tile grays out; the ride carries on)
+ *   H  drop the heart rate for 15 seconds (the tile grays out; the ride carries on)
  */
 import type { HeartRateHandlers, HeartRateSensor } from './heartRate'
 
 const TICK_MS = 1000
-const DROP_MS = 8000
+const DROP_MS = 15000
 const REST_BPM = 62
 const BPM_PER_WATT = 0.42
 const MAX_BPM = 188

@@ -9,15 +9,10 @@
  * touches the trainer.
  */
 import { RECONNECT_INTERVAL_MS, RECONNECT_MAX_TRIES } from '../config'
-import { GATT_CONNECT_TIMEOUT_MS, sleep, withTimeout } from './ble'
+import { GATT_CONNECT_TIMEOUT_MS, isTrainerDevice, sleep, withTimeout } from './ble'
+import { FTMS_SERVICE } from './ftms'
+import { HEART_RATE_MEASUREMENT, HEART_RATE_SERVICE, parseHeartRate } from './heartRatePacket'
 import { rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
-
-export const HEART_RATE_SERVICE = 0x180d
-export const HEART_RATE_MEASUREMENT = 0x2a37
-
-/** Values outside this range are not a heart rate (0 is what a strap sends with no skin contact). */
-const MIN_BPM = 20
-const MAX_BPM = 250
 
 export type HeartRateStatus = 'off' | 'connecting' | 'connected' | 'reconnecting' | 'failed'
 
@@ -31,26 +26,6 @@ export interface HeartRateSensor {
   connect(): Promise<void>
   /** Rider-initiated. Stops any reconnect loop. */
   disconnect(): void
-}
-
-/**
- * Parse a Heart Rate Measurement (0x2A37) packet. Returns bpm, or null when
- * the packet carries no usable value.
- *
- * Byte 0 is the flags. Bit 0: 0 = the value is one byte (uint8), 1 = two
- * bytes (uint16, little-endian). Bits 1 to 2: sensor contact (2 = contact
- * is supported and not detected, so the value is not a reading). Bit 3:
- * energy expended follows. Bit 4: RR intervals follow. Both come after the
- * value and are ignored. A packet shorter than its flags claim is dropped.
- */
-export function parseHeartRate(view: DataView): number | null {
-  if (view.byteLength < 2) return null
-  const flags = view.getUint8(0)
-  const wide = (flags & 0x01) !== 0
-  if (wide && view.byteLength < 3) return null
-  if (((flags >> 1) & 0x03) === 2) return null
-  const bpm = wide ? view.getUint16(1, true) : view.getUint8(1)
-  return bpm >= MIN_BPM && bpm <= MAX_BPM ? bpm : null
 }
 
 /**
@@ -123,7 +98,20 @@ export function createBleHeartRate(h: HeartRateHandlers): HeartRateSensor {
           remembered = !!device
         }
         if (!device) {
-          device = await navigator.bluetooth.requestDevice({ filters: [{ services: [HEART_RATE_SERVICE] }] })
+          // A trainer with a sensor paired to it offers heart rate too. ble.ts reads that, so leave trainers out of the list.
+          // exclusionFilters is missing from the type package; a browser without it ignores it.
+          const options: RequestDeviceOptions & { exclusionFilters: BluetoothLEScanFilter[] } = {
+            filters: [{ services: [HEART_RATE_SERVICE] }],
+            exclusionFilters: [{ services: [FTMS_SERVICE] }],
+          }
+          device = await navigator.bluetooth.requestDevice(options)
+        }
+        if (isTrainerDevice(device)) {
+          // It is the trainer after all. Sharing its connection would let this tile's Disconnect drop the trainer.
+          device = null
+          userClosed = true
+          h.onStatus('failed')
+          return
         }
         device.removeEventListener('gattserverdisconnected', onDisconnected)
         device.addEventListener('gattserverdisconnected', onDisconnected)
