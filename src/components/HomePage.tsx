@@ -20,6 +20,7 @@ import type { RideSnapshot } from '../lib/ride'
 import { Button } from './Button'
 import { NextRide } from './NextRide'
 import { Stat } from './Stat'
+import { useAccount, useSync } from '../hooks/useAccount'
 import { TrainingChart } from './TrainingChart'
 import { ZoneTable } from './ZoneTable'
 
@@ -65,6 +66,8 @@ export function PrChip({ windows, shrink = false }: { windows: BestWindow[]; /**
  * a ride in progress.
  */
 export function HomePage({ s, riderName, onSetup, onRide, onDeleted }: HomePageProps) {
+  const signedIn = !!useAccount().user
+  const { version: synced } = useSync()
   /** Null until the first rides are read. Newest first; may be the top of the list only while `complete` is false. */
   const [rides, setRides] = useState<RideSummary[] | null>(peekHistory)
   /** Every finished ride has been read, so the totals can be shown. */
@@ -97,7 +100,8 @@ export function HomePage({ s, riderName, onSetup, onRide, onDeleted }: HomePageP
     return () => {
       live = false
     }
-  }, [s.phase])
+    // Again after a sync that brought rides from the account.
+  }, [s.phase, synced])
 
   /** The ride whose Delete was pressed once. The second press deletes it. */
   const [confirming, setConfirming] = useState<number | null>(null)
@@ -163,7 +167,8 @@ export function HomePage({ s, riderName, onSetup, onRide, onDeleted }: HomePageP
 
           <TrainingChart rides={complete ? rides : null} today={today} failed={failed} />
 
-          {unsaved >= BACKUP_NUDGE_RIDES && (
+          {/* Signed in, every ride goes to the account: no nudge. */}
+          {!signedIn && unsaved >= BACKUP_NUDGE_RIDES && (
             <section aria-label="Back up" className="rounded-lg border border-line bg-surface px-6 py-4">
               <p className="text-fg">
                 {unsaved} rides are not in a backup. They live in this browser only.{' '}

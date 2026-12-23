@@ -162,3 +162,11 @@ export const POWER_TRACE_MIN_HEIGHT_PX = 48
 export const POWER_TRACE_FTP_SHARE = 1.2
 export const POWER_TRACE_HEADROOM = 1.1
 export const POWER_TRACE_SCALE_STEP_W = 50
+
+/**
+ * Where a person writes about their account or their data, shown on the
+ * privacy page (`#/privacy`). An email address or a web page. Empty: the page
+ * says to ask whoever runs this copy of Rullo. Set before opening sign-up to
+ * other people (docs/accounts.md).
+ */
+export const PRIVACY_CONTACT = ''

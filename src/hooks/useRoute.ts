@@ -6,23 +6,33 @@ import { useSyncExternalStore } from 'react'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy'] as const
 export type Route = (typeof ROUTES)[number]
 
-const HASH: Record<Route, string> = { home: '#/', ride: '#/ride', workout: '#/workout', profile: '#/profile', builder: '#/workout/build', summary: '#/rides' }
+const HASH: Record<Route, string> = {
+  home: '#/',
+  ride: '#/ride',
+  workout: '#/workout',
+  profile: '#/profile',
+  builder: '#/workout/build',
+  summary: '#/rides',
+  // What an account keeps and who sees it. Linked from the Account section; not a tab.
+  privacy: '#/privacy',
+}
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
 const SUMMARY = /^#\/rides\/(\d+)$/
 /**
  * The Profile tab shows one section at a time: `#/profile` is the first
  * ("Your numbers"), `#/profile/data` another. An unknown section is the first.
  */
-export const PROFILE_SECTIONS = ['numbers', 'riders', 'files', 'data'] as const
+export const PROFILE_SECTIONS = ['numbers', 'account', 'riders', 'files', 'data'] as const
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number]
 const PROFILE = /^#\/profile(?:\/([a-z]+))?$/
 
 function current(): Route {
   const h = window.location.hash
   if (SUMMARY.test(h)) return 'summary'
+  if (h === HASH.privacy) return 'privacy'
   return h === HASH.ride ? 'ride' : h === HASH.workout ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
