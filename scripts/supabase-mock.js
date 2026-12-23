@@ -39,9 +39,9 @@ class Query {
 export function createClient(url, key, opts) {
   const sk = opts.auth.storageKey
   const listeners = []
-  const uid = (email) => 'u' + Array.from(email).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(8, '0') + '-0000-0000-0000-000000000000'
+  const uid = (email) => Array.from(email).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(8, '0') + '-0000-0000-0000-000000000000'
   const setS = (email, ev) => {
-    const session = { user: { id: uid(email), email } }
+    const session = { access_token: `mock.${uid(email)}.mock`, user: { id: uid(email), email } }
     localStorage.setItem(sk, JSON.stringify(session))
     listeners.forEach((f) => f(ev, session))
   }

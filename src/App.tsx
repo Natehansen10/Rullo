@@ -45,7 +45,7 @@ import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type 
 import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider } from './lib/rider'
 import { useStrava } from './hooks/useStrava'
 import type { RideSnapshot } from './lib/ride'
-import { strava } from './lib/strava'
+import { AUTO_UPLOAD_MIN_S, autoUploadOn, strava } from './lib/strava'
 import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
 
@@ -449,12 +449,16 @@ export default function App() {
         return
       }
       sync.setUser(user)
+      strava.setUser(user.id)
     })
     let userId = account.getSnapshot().user?.id ?? null
     const off = account.subscribe(() => {
       const now = account.getSnapshot().user?.id ?? null
       if (now === userId) return
-      if (!now) sync.setUser(null)
+      if (!now) {
+        sync.setUser(null)
+        strava.setUser(null)
+      }
       userId = now
     })
     return () => {
@@ -467,8 +471,10 @@ export default function App() {
 
   const onDeleteAccount = () => {
     const id = account.getSnapshot().user?.id
-    void account.deleteAccount().then((ok) => {
-      if (!ok || !id) return
+    // Strava first: once the account is gone, so is what is needed to remove Rullo there.
+    void strava.leaveAccount().then(async (left) => {
+      if (!(await account.deleteAccount()) || !id) return
+      if (!left) account.say('Your account was deleted, but Strava could not be reached. If you connected Strava, remove Rullo under Settings, My Apps on strava.com.')
       releaseAccount(id)
       sync.setUser(null)
     })
@@ -492,8 +498,11 @@ export default function App() {
     if (uploadable) void strava.checkSetup()
   }, [uploadable])
 
-  /** Upload to Strava: always from this click, with the same file Download FIT gives. */
-  const onUpload = async () => {
+  /**
+   * Upload to Strava: from its button, or on its own when a ride ends
+   * (`auto`), with the same file Download FIT gives.
+   */
+  const onUpload = async (auto = false) => {
     const ended = ride.getSnapshot().ended
     if (!ended) return
     // Strava already has the file and was still processing it: only ask how it went.
@@ -502,6 +511,7 @@ export default function App() {
     if (!resume) {
       try {
         file = await ride.rideFile()
+        if (auto && file.seconds < AUTO_UPLOAD_MIN_S) return
       } catch (err) {
         ride.notify(err instanceof Error ? err.message : "This ride can't be uploaded.")
         return
@@ -521,6 +531,16 @@ export default function App() {
       // That upload came to nothing: the next press sends the file again.
       await ride.markStrava(ended.id, null)
     }
+  }
+
+  /** A ride has just ended: send it to Strava if the rider is connected and has not turned that off. */
+  const autoUpload = async () => {
+    const ended = ride.getSnapshot().ended
+    if (!ended || ended.origin !== 'trainer' || ended.strava || !autoUploadOn()) return
+    await strava.checkSetup()
+    // Gone, or the rider pressed Upload while that was asked.
+    if (!strava.getSnapshot().athlete || strava.getSnapshot().upload !== 'idle' || ride.getSnapshot().ended?.id !== ended.id) return
+    await onUpload(true)
   }
 
   useEffect(() => {
@@ -585,7 +605,10 @@ export default function App() {
     }
     setConfirmEnd(false)
     endedAtRef.current = Date.now()
-    void ride.endRide().then(showFinish)
+    void ride.endRide().then(() => {
+      showFinish()
+      void autoUpload()
+    })
   }
 
   /**
