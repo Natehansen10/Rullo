@@ -30,7 +30,7 @@ Strava's [API Agreement](https://www.strava.com/legal/api) and [API Policy](http
 
 On top of `docs/accounts.md`:
 
-1. Run `supabase/migrations/20261223000000_strava.sql`.
+1. Run `supabase/migrations/20261223000000_strava.sql`. Done by hand on Dec 23, 2026: mark it as applied before any `supabase db push`.
 2. In Vercel, add `SUPABASE_SECRET_KEY` (Supabase, Project settings, API keys, the `sb_secret_...` key), marked Sensitive. **Never with a `VITE_` prefix:** that would put it in the page.
 3. Redeploy.
 
