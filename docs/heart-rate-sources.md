@@ -25,7 +25,7 @@ So there is no hidden method to copy. Rullo already read the same standard signa
 ## Not built
 
 - **A Rullo watch or phone app.** It needs an Apple Developer account and App Store review, and would do what HeartCast does.
-- **A cloud relay.** It would send heart rate through someone's server, against the no-server rule.
+- **A cloud relay.** It would send live heart rate through a server, and nothing on the Ride tab may wait on the network.
 
 ## Needs the real Kickr and sensor
 

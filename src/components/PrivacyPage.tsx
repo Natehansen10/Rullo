@@ -1,0 +1,93 @@
+import type { ReactNode } from 'react'
+import { PRIVACY_CONTACT } from '../config'
+import { profileHref } from '../hooks/useRoute'
+import { Button } from './Button'
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2 border-t border-line px-6 py-4 first:border-t-0">
+      <h2 className="font-semibold text-fg">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+const Item = ({ children }: { children: ReactNode }) => <li className="text-fg-muted">{children}</li>
+
+/**
+ * What a Rullo account keeps, where, and who can see it. Plain words, kept in
+ * step with what the app does (docs/accounts.md). Opened from the Account
+ * section; not a tab.
+ */
+export function PrivacyPage({ onBack }: { onBack: () => void }) {
+  const contact = PRIVACY_CONTACT.trim()
+  const contactLink = contact.includes('@') ? `mailto:${contact}` : contact.startsWith('https://') ? contact : null
+  return (
+    <div className="flex max-w-3xl flex-col items-start gap-6">
+      <Button onClick={onBack}>Back</Button>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-title font-semibold text-fg">Privacy</h1>
+        <p className="text-fg-muted">What Rullo keeps when you make an account, and what it never does. An account is optional: without one, nothing leaves your browser.</p>
+      </div>
+      <div className="w-full rounded-lg border border-line bg-surface">
+        <Part title="Without an account">
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            <Item>Your rides, courses, workouts, profile and settings are saved in this browser only. Rullo's servers never see them.</Item>
+            <Item>If you connect Strava, its sign-in stays in this browser, and a ride goes to Strava only when you press Upload.</Item>
+          </ul>
+        </Part>
+        <Part title="With an account">
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            <Item>Your email address, to sign you in. No password is stored.</Item>
+            <Item>Your finished rides: power, cadence, speed, distance, heart rate and course position for each second, and the ride's name and start time.</Item>
+            <Item>The courses and workouts you imported or built, your profile (weight, bike weight, riding position, FTP and its history) and your app settings.</Item>
+            <Item>Your Strava sign-in is not kept in your account. It stays in the browser where you connected.</Item>
+          </ul>
+        </Part>
+        <Part title="Where it is kept">
+          <p className="text-fg-muted">
+            In Rullo's database and file storage at Supabase, a hosting service, in the United States. It is sent over an encrypted connection. Each
+            person's data can be read only with their own sign-in: the database refuses everyone else's.
+          </p>
+        </Part>
+        <Part title="What Rullo never does">
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            <Item>Sell or share your data, or show ads.</Item>
+            <Item>Read anything from your Strava account, or use Strava data for AI.</Item>
+            <Item>Show your rides to other people. There are no public profiles.</Item>
+          </ul>
+        </Part>
+        <Part title="Deleting your data">
+          <p className="text-fg-muted">
+            Delete account, under{' '}
+            <a className="ww-link" href={profileHref('account')}>
+              Profile, Account
+            </a>
+            , deletes your account and every ride, file and setting in it from Rullo's servers, at once and for good. What is saved in your browser
+            stays there until you delete it or clear the site's data.
+          </p>
+        </Part>
+        <Part title="Questions">
+          <p className="text-fg-muted">
+            {contact ? (
+              <>
+                Write to{' '}
+                {contactLink ? (
+                  <a className="ww-link" href={contactLink}>
+                    {contact}
+                  </a>
+                ) : (
+                  contact
+                )}{' '}
+                about your account or your data.
+              </>
+            ) : (
+              'Ask the person who runs this copy of Rullo about your account or your data.'
+            )}
+          </p>
+        </Part>
+      </div>
+      <p className="font-mono text-mono text-fg-subtle">Last changed December 6, 2026</p>
+    </div>
+  )
+}

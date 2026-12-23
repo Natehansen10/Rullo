@@ -6,7 +6,9 @@ import { RideWorld } from './components/RideWorld'
 import { RideSummaryPage } from './components/RideSummaryPage'
 import { ProfilePage } from './components/ProfilePage'
 import { MetricTile } from './components/MetricTile'
+import { AccountBlock } from './components/AccountBlock'
 import { PairingStep } from './components/PairingStep'
+import { PrivacyPage } from './components/PrivacyPage'
 import { PowerTrace } from './components/PowerTrace'
 import { SegmentedControl } from './components/SegmentedControl'
 import { StatusPill, type StatusTone } from './components/StatusPill'
@@ -35,6 +37,8 @@ import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
 import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection, useRoute, useSummaryId } from './hooks/useRoute'
 import { downloadBackup, restoreBackup } from './lib/backup'
+import { account } from './lib/account'
+import { claimAccount, releaseAccount, sync } from './lib/sync'
 import { applyTheme } from './lib/theme'
 import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
@@ -435,6 +439,48 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // The rider's Rullo account, when accounts are set up: finish a sign-in link, then keep rides, files and
+  // settings in sync. After the page has drawn, so nothing waits on it; signed out, nothing here runs.
+  useEffect(() => {
+    const stop = sync.start((p) => {
+      // A profile from the account comes with its own FTP history: nothing new is logged.
+      if (p.profile) ride.setProfile(p.profile, null)
+      if (p.profile || p.settings) applyTheme()
+      if (p.files) void ride.reloadFiles()
+    })
+    void account.start((user) => {
+      const other = claimAccount(user.id)
+      if (other) {
+        // One account is one rider: two riders on it would mix their rides.
+        void account.signOut().then(() => account.say(`That account is ${other}'s on this browser. Switch to ${other} under Riders to use it.`))
+        return
+      }
+      sync.setUser(user)
+    })
+    let userId = account.getSnapshot().user?.id ?? null
+    const off = account.subscribe(() => {
+      const now = account.getSnapshot().user?.id ?? null
+      if (now === userId) return
+      if (!now) sync.setUser(null)
+      userId = now
+    })
+    return () => {
+      stop()
+      off()
+    }
+  }, [])
+  // No sync while a ride is being recorded. It runs when the ride ends, which is also when there is a new ride to send.
+  useEffect(() => sync.setRideOn(s.phase === 'riding'), [s.phase])
+
+  const onDeleteAccount = () => {
+    const id = account.getSnapshot().user?.id
+    void account.deleteAccount().then((ok) => {
+      if (!ok || !id) return
+      releaseAccount(id)
+      sync.setUser(null)
+    })
+  }
+
   // Back from signing in at Strava? Check it, then show the summary of the ride that was waiting to be uploaded, or Profile.
   useEffect(() => {
     void strava.finishSignIn().then(async (back) => {
@@ -594,7 +640,7 @@ export default function App() {
   const zoneNow = dimLive || s.powerW === null ? null : zoneAt((s.powerW / s.profile.ftpW) * 100, s.profile.ftpW)
   const zone = useHeld(zoneNow, ZONE_HOLD_S * 1000)
 
-  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route} />
+  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -893,10 +939,15 @@ export default function App() {
             onRemoveRider={onRemoveRider}
             riderNote={riderNote}
             strava={<StravaBlock canLeave={s.phase === 'idle' || s.phase === 'ended'} endedRideId={s.ended?.id ?? null} />}
+            accountBlock={<AccountBlock onDelete={onDeleteAccount} />}
             onBackup={onBackup}
             onRestore={onRestore}
             backupNote={backupNote}
           />
+        </main>
+      ) : route === 'privacy' ? (
+        <main className="flex flex-1 flex-col px-8 py-6">
+          <PrivacyPage onBack={() => (window.history.length > 1 ? window.history.back() : goProfile('account'))} />
         </main>
       ) : route === 'builder' ? (
         <main className="flex flex-1 flex-col px-8 py-6">
