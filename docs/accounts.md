@@ -22,6 +22,12 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 - **Not synced:** rides from the fake trainer (`?fake=1`), a ride's Strava upload mark, Strava tokens (they stay in the browser that connected), anything of another rider on the browser.
 - Everything read from the account is checked like a backup file before it is written.
 
+## How Zwift and ROUVY do it (checked Dec 23, 2026)
+
+- **ROUVY:** email sign-in, including a sign-in link from the email; Facebook and Apple sign-in were dropped. Strava is linked once to the ROUVY account from the web (Riders Portal, Connected Apps), one Strava account per ROUVY account, and Auto Export sends each ride after the session. [Password reset and email change](https://support.rouvy.com/hc/en-us/articles/13802001682449), [ROUVY and Strava](https://support.rouvy.com/hc/en-us/articles/10604157830161)
+- **Zwift:** one Zwift account; Strava is linked once at zwift.com/settings/connections (or the Companion app) and every saved activity uploads on its own. [Zwift and third-party platforms](https://support.zwift.com/en_us/linking-zwift-to-another-platform-SypU0LdVr)
+- **For Rullo:** the email link and code match ROUVY's direction. Both keep the Strava link on the account, not the device, so it works on every computer. Rullo keeps Strava in the browser today; moving it to the account is the Strava thread's call and needs a server-only table (tokens never readable by the browser) and a Supabase secret key in Vercel.
+
 ## Decisions (made Dec 6, 2026; change any of them)
 
 - **Email link and code first, Google later.** Email works for everyone with no extra setup. Google is a Supabase provider plus one button (`signInWithOAuth`); add it when sign-ups show people want it.
@@ -38,7 +44,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
 ## Setup (needs Nate's accounts)
 
-1. **Supabase project.** Create one named Rullo (US West is closest to Vercel's default). The free plan allows two active projects per organization and yours has two (ACC556 Final Project and ACC556 Class), so pause one or pick a paid plan.
+1. **Supabase project.** Create one named Rullo (US West is closest to Vercel's default). The free plan allows two active projects per organization; as of Dec 23, 2026 ACC556 Class is paused, so there is room.
 2. **Schema.** Run `supabase/migrations/20261206000000_accounts.sql` in the SQL editor (or `supabase db push`). It makes the tables, the policies, the `rides` bucket and `delete_account()`.
 3. **Auth, URL configuration.** Site URL `https://rullo.vercel.app`. Redirect URLs: `https://rullo.vercel.app/**` and `http://localhost:5173/**`.
 4. **Auth, email template, Magic link.** Subject "Your Rullo sign-in". Body:
