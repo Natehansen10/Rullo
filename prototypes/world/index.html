@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Rullo riding world</title>
+<meta name="claude:search" content="A playable preview of a full-screen virtual riding world for Rullo, an indoor cycling app. The whole screen is a 3D road through hills, lakes and mountains built from a GPX course file, with cadence, power output and grade in a clean bar at the bottom, the course profile on top and past rides to chase on the right. Similar to Zwift, Rouvy or a scenic ride on a spin bike.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+<style>
+/* Rullo's dark tokens (src/styles/tokens.css). --veil is the one addition: the warm near-black behind text that sits on the world. */
+:root{color-scheme:dark;--bg:#121110;--surface:#1e1d1a;--raised:#2e2c28;--line:#3b3935;--line-strong:#6e6961;--fg:#f0ece4;--muted:#cfc9be;--subtle:#a8a399;--accent:#a3ac6b;--ink:#121110;--on:#6ed399;
+--z1:#c4cbd6;--z2:#7c9abb;--z3:#3fa568;--z4:#c4911f;--z5:#e57a35;--z6:#ee5d62;--z7:#d65a93;--veil:18 17 16;--ease:cubic-bezier(.2,0,0,1);--u:clamp(7px,min(.78vw,1.39vh),15px)}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{color:var(--fg);font:500 calc(1.4*var(--u))/1.3 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block}
+.veil{position:fixed;inset-inline:0;pointer-events:none}
+.veil.top{top:0;height:26vh;background:linear-gradient(rgb(var(--veil)/.5),rgb(var(--veil)/.2) 50%,transparent)}
+.veil.bot{bottom:0;height:44vh;background:linear-gradient(transparent,rgb(var(--veil)/.3) 40%,rgb(var(--veil)/.8))}
+.lab{font-size:max(12px,calc(1.3*var(--u)));color:var(--muted);letter-spacing:.01em}
+.num{font-weight:600;font-stretch:112%;letter-spacing:-.02em;line-height:.9}
+.num small{font-size:.4em;font-weight:500;letter-spacing:0;color:var(--muted);margin-left:.18em}
+header .lab{color:var(--fg)}header{text-shadow:0 0 14px rgb(var(--veil)/.6);position:fixed;inset:calc(2.2*var(--u)) calc(3*var(--u)) auto;display:grid;grid-template-columns:1fr minmax(0,58vw) 1fr;gap:calc(3*var(--u));align-items:start}
+.brand{display:grid;gap:calc(.9*var(--u));justify-items:start}
+.mark{width:calc(8.6*var(--u));aspect-ratio:1583/511;background:var(--fg);-webkit-mask:url(wordmark.svg) center/contain no-repeat;mask:url(wordmark.svg) center/contain no-repeat}
+.brand b{display:block;font-weight:600;font-size:max(13px,calc(1.5*var(--u)))}
+.tools{display:flex;gap:8px;justify-content:flex-end}
+.ib{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:rgb(var(--veil)/.5);cursor:pointer;transition:background .12s var(--ease),transform .12s var(--ease)}
+.ib:hover,.ib[aria-expanded=true],.ib[aria-pressed=true]{background:rgb(var(--veil)/.82)}.ib:active{transform:scale(.95)}
+.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.time{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:calc(.8*var(--u))}
+.time .num{font-size:calc(2.9*var(--u))}
+#route{display:block;width:100%;height:calc(5.6*var(--u));min-height:38px;cursor:pointer;border-radius:4px;touch-action:none}
+.seg{display:none;gap:3px;height:calc(2.6*var(--u));align-items:flex-end;margin-top:calc(1*var(--u))}
+.workout .seg{display:flex}.seg i{border-radius:2px;position:relative;overflow:hidden;opacity:.7}.seg i.now{opacity:1}.seg i.done{opacity:.3}
+.board{background:rgb(var(--veil)/.4);border-radius:10px;position:fixed;right:calc(3*var(--u));top:50%;translate:0 -58%;width:calc(23*var(--u));min-width:210px;list-style:none;padding:0}
+.board li{display:grid;grid-template-columns:1fr auto;align-items:center;padding:calc(1*var(--u)) calc(1.3*var(--u));border-radius:8px;position:absolute;width:100%;height:calc(5.2*var(--u));transition:transform .5s var(--ease)}
+.board li b{font-weight:600;font-size:max(13px,calc(1.55*var(--u)));display:block}.board li span{font-size:max(12px,calc(1.2*var(--u)));color:var(--fg);opacity:.85}
+.board li em{font-style:normal;font-weight:600;font-stretch:112%;font-size:max(14px,calc(1.8*var(--u)))}
+.board li.me{background:rgb(240 236 228/.16)}
+footer{position:fixed;inset:auto calc(3*var(--u)) calc(2.6*var(--u));transition:transform .32s var(--ease),opacity .2s var(--ease)}
+.zones{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;width:calc(37*var(--u));margin:0 auto calc(1.7*var(--u))}
+.zones i{height:calc(.6*var(--u));min-height:4px;border-radius:3px;background:rgb(240 236 228/.24);transition:background .2s var(--ease)}
+.zones p{grid-column:1/-1;display:flex;justify-content:space-between;margin-bottom:calc(.3*var(--u));font-size:max(12px,calc(1.35*var(--u)))}.zones p b{font-weight:600}
+.row{display:grid;grid-template-columns:1fr 1fr 1.5fr 2.1fr 1.5fr 1fr 1fr;align-items:end;text-align:center}
+.row>div{display:grid;gap:calc(.9*var(--u));justify-items:center}
+.side .num{font-size:calc(3.3*var(--u))}.mid .num{font-size:calc(6.6*var(--u))}.hero .num{font-size:calc(11.4*var(--u))}
+.hero .num,.mid .num{text-shadow:0 0 calc(3*var(--u)) rgb(var(--veil)/.35)}
+.pair{display:flex;gap:calc(1.8*var(--u))}.pair b{font-weight:600;color:var(--fg);margin-left:.35em}
+.hide footer{transform:translateY(28px);opacity:0;pointer-events:none}.hide .board{opacity:0;visibility:hidden}.hide .veil.bot{opacity:0}.hide header .mid0{opacity:0;visibility:hidden}.hide .veil.top{opacity:.4}
+.board,.veil,.mid0{transition:opacity .2s var(--ease)}
+.mini{position:fixed;left:50%;translate:-50%;bottom:calc(2.6*var(--u));opacity:0;pointer-events:none;transition:opacity .2s var(--ease);background:rgb(var(--veil)/.6);border-radius:10px;padding:calc(1.3*var(--u)) calc(2*var(--u))}
+.mini .num{font-size:calc(4.6*var(--u))}.hide .mini{opacity:1}
+.tray{position:fixed;right:calc(3*var(--u));top:calc(2.2*var(--u) + 56px);width:min(320px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:16px;font-size:14px;z-index:5;transition:opacity .2s var(--ease),transform .2s var(--ease);max-height:calc(100vh - 90px);overflow:auto}
+.tray[hidden]{display:none}
+.tray .lab{font-size:13px;margin-bottom:6px;display:flex;justify-content:space-between}
+.pick{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--raised);border-radius:6px;padding:3px}
+.pick button{border:1px solid transparent;background:none;border-radius:4px;min-height:38px;color:var(--muted);cursor:pointer}.pick button[aria-pressed=true]{background:var(--surface);border-color:var(--line-strong);color:var(--fg)}
+input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.btn{display:grid;place-items:center;min-height:44px;border-radius:6px;border:1px solid var(--line-strong);background:var(--raised);cursor:pointer;width:100%}.btn:hover{background:var(--line)}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}input[type=file]:focus-visible+.btn{outline:2px solid var(--fg);outline-offset:2px}
+.note{color:var(--subtle);font-size:13px;line-height:1.45;font-weight:400}
+#load{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:22px;transition:opacity .7s var(--ease);z-index:9;text-align:center;padding:24px}
+#load .mark{width:150px}#load .bar{width:180px;height:3px;border-radius:2px;background:var(--raised);overflow:hidden}#load .bar i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+#load p{color:var(--muted);font-size:14px;max-width:38ch}
+#load.off{opacity:0;pointer-events:none}
+@media(max-width:820px),(max-aspect-ratio:1/1){
+ :root{--u:clamp(7px,1.75vw,10px)}
+ header{grid-template-columns:1fr auto;inset-inline:16px;row-gap:14px}.mid0{grid-column:1/-1;grid-row:2}
+ .board{display:none}footer{inset-inline:12px}.row{grid-template-columns:repeat(4,1fr);row-gap:22px}.row .hero{grid-column:2/4;grid-row:1}.row .mid:nth-child(3){grid-column:1;grid-row:1}.row .mid:nth-child(5){grid-column:4;grid-row:1}
+ .mid .num{font-size:34px}.hero .num{font-size:74px}.side .num{font-size:22px}.pair{gap:8px}.mid .pair{flex-direction:column;gap:2px}.zones{width:100%}.veil.bot{height:52vh}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="world" aria-label="A road through hills, built from the course file"></canvas>
+<div class="veil top"></div><div class="veil bot"></div>
+<header>
+  <div class="brand"><div class="mark" role="img" aria-label="Rullo"></div><div><b id="cname">Test Hills</b><span class="lab" id="cpos">0.0 of 12.0 mi</span></div></div>
+  <div class="mid0">
+    <div class="time"><span class="num" id="clock">0:00</span><span class="lab" id="tnote"></span></div>
+    <canvas id="route" tabindex="0" role="slider" aria-label="Place on the course, miles" aria-valuemin="0"></canvas>
+    <div class="seg" id="seg"></div>
+  </div>
+  <div class="tools">
+    <button class="ib" id="hideB" aria-pressed="false" aria-label="Hide numbers" title="Hide numbers (H)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="ib" id="fullB" aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="ib" id="trayB" aria-expanded="false" aria-controls="tray" aria-label="Preview settings" title="Preview settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  </div>
+</header>
+<ul class="board" id="board" aria-label="Your past rides on this course"></ul>
+<footer>
+  <div class="zones" id="zones"></div>
+  <div class="row">
+    <div class="side"><span class="lab">Speed</span><span class="num"><span id="mph">0</span><small>mph</small></span></div>
+    <div class="side"><span class="lab">Distance</span><span class="num"><span id="mi">0.00</span><small>mi</small></span></div>
+    <div class="mid"><span class="lab">Cadence</span><span class="num" id="cad">0</span><span class="lab pair"><span>Avg<b id="cadA">0</b></span><span>Best<b id="cadB">0</b></span></span></div>
+    <div class="hero"><span class="lab">Output</span><span class="num"><span id="w">0</span><small>W</small></span><span class="lab pair"><span>Avg<b id="wA">0</b></span><span>Best<b id="wB">0</b></span></span></div>
+    <div class="mid"><span class="lab">Grade</span><span class="num"><span id="gr">0.0</span><small>%</small></span><span class="lab pair"><span>Climbed<b id="up">0 ft</b></span></span></div>
+    <div class="side"><span class="lab">Heart rate</span><span class="num"><span id="hr">0</span><small>bpm</small></span></div>
+    <div class="side"><span class="lab">Calories</span><span class="num" id="cal">0</span></div>
+  </div>
+</footer>
+<div class="mini" aria-hidden="true"><span class="num"><span id="w2">0</span><small>W</small></span></div>
+<div class="tray" id="tray" hidden>
+  <div><div class="lab">Light</div><div class="pick" id="light"><button data-v="golden" aria-pressed="true">Golden hour</button><button data-v="midday" aria-pressed="false">Midday</button><button data-v="dusk" aria-pressed="false">Dusk</button></div></div>
+  <div><div class="lab">Ride</div><div class="pick" id="mode"><button data-v="course" aria-pressed="true">Course</button><button data-v="workout" aria-pressed="false">Course and workout</button></div></div>
+  <div><label class="lab" for="push"><span>Pretend rider pushes</span><span id="pushV">+0 W</span></label><input type="range" id="push" min="-120" max="180" step="10" value="0"></div>
+  <div><input type="file" id="gpx" accept=".gpx"><label class="btn" for="gpx">Ride your own GPX</label></div>
+  <p class="note"><span id="fps">Measuring speed</span>. The rider, heart rate and past rides are made up. Click the course profile to jump ahead. S stops pedaling.</p>
+</div>
+<div id="load"><div class="mark" role="img" aria-label="Rullo"></div><div class="bar"><i id="bar"></i></div><p id="msg">Building the world from the course</p></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
