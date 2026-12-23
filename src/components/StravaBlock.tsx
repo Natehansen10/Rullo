@@ -1,7 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useStrava } from '../hooks/useStrava'
-import { strava } from '../lib/strava'
+import { autoUploadOn, setAutoUpload, strava } from '../lib/strava'
 import { Button } from './Button'
+import { SegmentedControl } from './SegmentedControl'
+
+const AUTO_OPTIONS = ['off', 'on'] as const
 
 interface StravaBlockProps {
   /** Signing in leaves the page, which would drop a connected trainer or a ride in progress. */
@@ -18,6 +21,11 @@ interface StravaBlockProps {
  */
 export function StravaBlock({ canLeave, endedRideId }: StravaBlockProps) {
   const st = useStrava()
+  const [auto, setAuto] = useState(autoUploadOn)
+  const onAuto = (v: 'off' | 'on') => {
+    setAutoUpload(v === 'on')
+    setAuto(v === 'on')
+  }
   // Asked here, when the block shows, and never at page load: nothing else in the app waits on a server.
   useEffect(() => {
     void strava.checkSetup()
@@ -37,13 +45,15 @@ export function StravaBlock({ canLeave, endedRideId }: StravaBlockProps) {
     <>
       <div className="flex flex-col gap-1">
         <h2 className="text-title font-semibold text-fg">Strava</h2>
-        <p className="text-fg-muted">Send a finished ride to Strava with one click. Nothing is uploaded on its own.</p>
+        <p className="text-fg-muted">Send your rides to Strava.</p>
       </div>
       <section aria-label="Strava" className="rounded-lg border border-line bg-surface">
         {st.athlete
           ? row(
               `Connected as ${st.athlete}`,
-              'After a ride, press Upload to Strava. Disconnect removes Rullo from your Strava account.',
+              st.inAccount
+                ? 'Kept with your Rullo account, so any browser you sign in on is connected. Disconnect removes Rullo from your Strava account.'
+                : 'Connected in this browser. Disconnect removes Rullo from your Strava account.',
               <Button onClick={() => void strava.disconnect()} disabled={st.busy}>
                 {st.busy ? 'Disconnecting' : 'Disconnect'}
               </Button>,
@@ -71,6 +81,15 @@ export function StravaBlock({ canLeave, endedRideId }: StravaBlockProps) {
                     </button>
                   ),
                 )}
+        {st.athlete && (
+          <div className="border-t border-line">
+            {row(
+              'Upload when a ride ends',
+              'Each ride of 2 minutes or more goes to Strava on its own. Off, or for a shorter ride, press Upload to Strava.',
+              <SegmentedControl label="Upload when a ride ends" options={AUTO_OPTIONS} value={auto ? 'on' : 'off'} onChange={onAuto} format={(v) => (v === 'on' ? 'On' : 'Off')} />,
+            )}
+          </div>
+        )}
         {st.message && (
           <p role="status" className="border-t border-line px-6 py-3 text-fg">
             {st.message}

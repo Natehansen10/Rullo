@@ -35,6 +35,8 @@ const RIDER_KEYS = [
   'ww.builderList',
   // The rider's Strava connection: one rider's rides must never upload to another rider's Strava.
   'ww.strava',
+  // Upload a ride to Strava when it ends, on or off (strava.ts).
+  'ww.stravaAuto',
   // When the rider last backed up: one rider's backup says nothing about another's rides.
   'ww.lastBackupAt',
   // The rider's FTP over time, and the suggested FTP they turned down.

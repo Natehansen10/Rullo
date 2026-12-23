@@ -19,7 +19,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 - **Settings:** the profile and the settings a backup carries, plus the rider's name, in `settings`. If only one side changed since the last sync, that side wins; if both did, this browser wins. On a browser's first sync, the account fills in only what the browser has not set, like a restore.
 - **Deletes travel.** Deleting a ride or file notes its key (`ww.sync.deleted`, per rider, kept signed out too). The next sync removes the account's copy and leaves a row marked deleted, so other browsers delete theirs instead of sending it back.
 - **First sign-in claims local data:** every ride and file of the rider on this browser goes into the account ("23 rides from this browser are now in your account").
-- **Not synced:** rides from the fake trainer (`?fake=1`), a ride's Strava upload mark, Strava tokens (they stay in the browser that connected), anything of another rider on the browser.
+- **Not synced:** rides from the fake trainer (`?fake=1`), a ride's Strava upload mark, Strava tokens (kept with the account on the server since Dec 23, 2026, never synced to a browser: `docs/strava-account.md`), anything of another rider on the browser.
 - Everything read from the account is checked like a backup file before it is written.
 
 ## How Zwift and ROUVY do it (checked Dec 23, 2026)
@@ -40,7 +40,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
 - Only the publishable key is in the bundle. Row level security on `rides`, `items` and `settings`, and policies on the `rides` bucket, limit each person to rows and files under their own user id. `delete_account()` is `security definer` and only ever deletes the caller.
 - The sign-in link's token is read from the address once and cleared from it and the history.
-- Never add a service-role key to the app, the repo or a `VITE_` variable.
+- Never add a secret or service-role key to the app, the repo or a `VITE_` variable. The Strava functions read one from `SUPABASE_SECRET_KEY` in Vercel (`docs/strava-account.md`).
 
 ## Setup (needs Nate's accounts)
 
@@ -59,6 +59,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 6. **Vercel.** Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (Project settings, API keys, the `sb_publishable_...` key) to Production and Preview, then redeploy. Both are public by design.
 7. **Privacy contact.** Set `PRIVACY_CONTACT` in `src/config.ts` to an email or page for data requests.
 8. **Strava riders.** A new Strava app allows only its owner. Since Strava's June 2026 developer program update, the owner can raise it to 10 riders at strava.com/settings/api with no review; past 10 needs Strava's review. Other riders can sign in and sync without Strava either way. [Strava's update](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428)
+9. **Strava on the account.** Run the second migration and add `SUPABASE_SECRET_KEY` in Vercel: `docs/strava-account.md`, Setup.
 
 ## Trying it without a project
 

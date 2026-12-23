@@ -80,6 +80,9 @@ class Account {
   private listeners = new Set<Listener>()
   private clientP: Promise<SupabaseClient> | null = null
   /** Called with the user each time someone signs in on this page, or the page opens signed in. */
+  /** Settled once the page knows whether anyone is signed in. */
+  private known: () => void = () => undefined
+  private knownP = new Promise<void>((r) => (this.known = r))
   private onSignedIn: ((user: AccountUser, fresh: boolean) => void) | null = null
 
   subscribe = (fn: Listener) => {
@@ -124,6 +127,30 @@ class Account {
    */
   start = async (onSignedIn: (user: AccountUser, fresh: boolean) => void): Promise<void> => {
     this.onSignedIn = onSignedIn
+    try {
+      await this.open()
+    } finally {
+      this.known()
+    }
+  }
+
+  /**
+   * The signed-in rider's access token, for Rullo's own functions in
+   * /api/strava, or null when no one is signed in. Fresh: the library renews it.
+   */
+  accessToken = async (): Promise<string | null> => {
+    if (!accountsSetUp()) return null
+    await this.knownP
+    if (!this.state.user) return null
+    try {
+      const { data } = await (await this.client()).auth.getSession()
+      return data.session?.access_token ?? null
+    } catch {
+      return null
+    }
+  }
+
+  private open = async (): Promise<void> => {
     if (!accountsSetUp()) return
     const back = this.takeReturn()
     let supabase: SupabaseClient

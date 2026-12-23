@@ -33,7 +33,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
         <Part title="Without an account">
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>Your rides, courses, workouts, profile and settings are saved in this browser only. Rullo's servers never see them.</Item>
-            <Item>If you connect Strava, its sign-in stays in this browser, and a ride goes to Strava only when you press Upload.</Item>
+            <Item>If you connect Strava, its sign-in stays in this browser. Your rides go to Strava when they end, unless you turn that off on the Profile tab.</Item>
           </ul>
         </Part>
         <Part title="With an account">
@@ -41,7 +41,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
             <Item>Your email address, to sign you in. No password is stored.</Item>
             <Item>Your finished rides: power, cadence, speed, distance, heart rate and course position for each second, and the ride's name and start time.</Item>
             <Item>The courses and workouts you imported or built, your profile (weight, bike weight, riding position, FTP and its history) and your app settings.</Item>
-            <Item>Your Strava sign-in is not kept in your account. It stays in the browser where you connected.</Item>
+            <Item>If you connect Strava, the permission it gives Rullo to upload, and your name there. It is kept on the server and never sent to a browser.</Item>
           </ul>
         </Part>
         <Part title="Where it is kept">
@@ -87,7 +87,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           </p>
         </Part>
       </div>
-      <p className="font-mono text-mono text-fg-subtle">Last changed December 6, 2026</p>
+      <p className="font-mono text-mono text-fg-subtle">Last changed December 23, 2026</p>
     </div>
   )
 }

@@ -195,6 +195,7 @@ Nate asked on Dec 6, 2026 to get Rullo to where many people can use it and make 
 - Privacy page (`#/privacy`) and Delete account, which removes everything in the account at once
 - The rider picker stays for signed-out use and shared trainers; each rider signs in on their own, and one account is one rider
 - **Needs Nate before anyone else can use it:** a Supabase project with the migration run, the two keys in Vercel, the email template and a mail sender, a contact on the privacy page, and Strava's production review so other people can connect Strava (see `docs/accounts.md`)
+- **Strava on the account (built Dec 23, 2026; first real upload pending):** connect once per account, and each ride uploads when it ends unless that is turned off. Other apps read Rullo's own rides through the same sign-in, never Rullo's Strava connection. See `docs/strava-account.md`
 - **Cut for now:** Google and Apple sign-in, sharing rides, public profiles, syncing a ride's Strava upload mark, syncing while a ride is on
 
 ### Later: Movie Mode overlay
@@ -266,7 +267,7 @@ Not in scope now. This is the ceiling for how big it could get.
 ### Platform
 
 - User accounts and cloud ride history (built Dec 6, 2026: see Accounts above)
-- Auto-upload to Strava, Garmin, and TrainingPeaks
+- Auto-upload to Garmin and TrainingPeaks (Strava: built Dec 23, 2026)
 - Support for other smart trainers beyond Wahoo
 - Installable app on desktop and tablet. iPhone and iPad support so other people can connect their Kickr (Web Bluetooth does not work there, so this needs a native app or a workaround browser like Bluefy). Mac already works in Chrome or Edge; Safari users would need a prompt to switch browsers
 
@@ -274,6 +275,6 @@ Not in scope now. This is the ceiling for how big it could get.
 
 - Ship each phase before starting the next
 - Every stretch feature has to earn its place after real use
-- Going public became a real decision on Dec 6, 2026: accounts are allowed. The app must still work fully signed out, and nothing on the Ride tab may wait on a server. The Strava functions stay stateless
+- Going public became a real decision on Dec 6, 2026: accounts are allowed. The app must still work fully signed out, and nothing on the Ride tab may wait on a server. The Strava functions keep only a signed-in rider's Strava connection (Dec 23, 2026)
 - Never copy AGPL or unlicensed code into the repo
 - No AI features built on Strava data

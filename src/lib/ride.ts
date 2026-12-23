@@ -257,6 +257,8 @@ export interface EndedRide {
 export interface RideFile {
   rideId: number
   bytes: Uint8Array
+  /** Seconds recorded. */
+  seconds: number
   name: string
   /** Stable for the ride, so Strava can tell a second upload of it. */
   externalId: string
@@ -1810,6 +1812,7 @@ export class RideController {
     return {
       rideId,
       bytes: buildFit(samples, 'trainer'),
+      seconds: samples.length,
       name: this.rideName,
       externalId: `weem-watts-${Math.round(samples[0].t / 1000)}`,
     }
