@@ -197,25 +197,29 @@ class Account {
    * The way back from the sign-in email, read once and cleared from the
    * address so no token stays in the bar or the history. Two shapes: Rullo's
    * own link (`?account=signin&token_hash=...`, see docs/accounts.md) and
-   * Supabase's default link (`#access_token=...`).
+   * Supabase's default email (`?account=signin#access_token=...`).
    */
   private takeReturn(): { kind: 'link'; tokenHash: string } | { kind: 'hash'; access: string; refresh: string } | { kind: 'error'; message: string } | null {
     const q = new URLSearchParams(window.location.search)
     const h = window.location.hash
-    if (q.get(RETURN_PARAM) === 'signin') {
+    const ours = q.get(RETURN_PARAM) === 'signin'
+    // Supabase's default email (link or "confirm your signup") comes back to
+    // the same `?account=signin` address with the session in the hash, so the
+    // hash is read first.
+    if (h.startsWith('#access_token=') || h.startsWith('#error')) {
+      const p = new URLSearchParams(h.slice(1))
+      window.history.replaceState(null, '', `${window.location.pathname}${ours ? '' : window.location.search}#/profile/account`)
+      const access = p.get('access_token')
+      const refresh = p.get('refresh_token')
+      if (access && refresh) return { kind: 'hash', access, refresh }
+      return { kind: 'error', message: p.get('error_description') ?? p.get('error') ?? 'no token' }
+    }
+    if (ours) {
       const tokenHash = q.get('token_hash')
       const failed = q.get('error_description') ?? q.get('error')
       window.history.replaceState(null, '', `${window.location.pathname}#/profile/account`)
       if (tokenHash && /^[A-Za-z0-9_-]{8,200}$/.test(tokenHash)) return { kind: 'link', tokenHash }
       return { kind: 'error', message: failed ?? 'no token' }
-    }
-    if (h.startsWith('#access_token=') || h.startsWith('#error=')) {
-      const p = new URLSearchParams(h.slice(1))
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/profile/account`)
-      const access = p.get('access_token')
-      const refresh = p.get('refresh_token')
-      if (access && refresh) return { kind: 'hash', access, refresh }
-      return { kind: 'error', message: p.get('error_description') ?? 'no token' }
     }
     return null
   }

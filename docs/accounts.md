@@ -45,7 +45,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 ## Setup (needs Nate's accounts)
 
 1. **Supabase project.** Create one named Rullo (US West is closest to Vercel's default). The free plan allows two active projects per organization; as of Dec 23, 2026 ACC556 Class is paused, so there is room.
-2. **Schema.** Run `supabase/migrations/20261206000000_accounts.sql` in the SQL editor (or `supabase db push`). It makes the tables, the policies, the `rides` bucket and `delete_account()`.
+2. **Schema.** Run `supabase/migrations/20261206000000_accounts.sql` in the SQL editor (or `supabase db push`). It makes the tables, the policies, the grants, the `rides` bucket and `delete_account()`. Done for Rullo's project on Dec 23, 2026, by hand in the SQL editor together with the Strava migration, so neither file is in the project's migration history. Before any `supabase db push`, mark both as applied with `supabase migration repair --status applied 20261206000000 20261223000000`, or the push will try to run them again.
 3. **Auth, URL configuration.** Site URL `https://rullo.vercel.app`. Redirect URLs: `https://rullo.vercel.app/**` and `http://localhost:5173/**`.
 4. **Auth, email template, Magic link.** Subject "Your Rullo sign-in". Body:
    ```html
@@ -55,7 +55,9 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
    <p>The link and code work once and expire in an hour. If you did not ask to sign in, ignore this email.</p>
    ```
    The app asks for `RedirectTo` to be `https://<site>/?account=signin`, so the link lands with `token_hash`, which works in any browser. Supabase's default template also works (the app reads the `#access_token` it returns), but has no code.
-5. **Mail sender.** Supabase's built-in mailer sends only a few emails an hour and is for testing. Before opening sign-up, add custom SMTP (Resend, Postmark or similar) under Auth, SMTP settings.
+5. **Mail sender.** (Rullo's project, Dec 23, 2026: free projects made after June 3, 2026 cannot edit the email templates until custom SMTP is set, so the first sign-ins use Supabase's default email: a link and no code. The app reads that link too, and the "confirm your signup" email a new address may get, since both return as `?account=signin#access_token=...`. Open the link in the browser you ride in. Until SMTP is set, only the address of the Supabase login that owns the project receives sign-in emails.)
+
+   **Sender.** Supabase's built-in mailer sends only to the email addresses of the organization's team members (anyone else gets `email_address_not_authorized`) and only a few an hour. So until this step is done, only Nate can sign in. Before anyone else tries, add custom SMTP (Resend, Postmark or similar) under Auth, SMTP settings.
 6. **Vercel.** Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (Project settings, API keys, the `sb_publishable_...` key) to Production and Preview, then redeploy. Both are public by design.
 7. **Privacy contact.** Set `PRIVACY_CONTACT` in `src/config.ts` to an email or page for data requests.
 8. **Strava riders.** A new Strava app allows only its owner. Since Strava's June 2026 developer program update, the owner can raise it to 10 riders at strava.com/settings/api with no review; past 10 needs Strava's review. Other riders can sign in and sync without Strava either way. [Strava's update](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428)
