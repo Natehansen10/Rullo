@@ -122,6 +122,9 @@ function loadPct(key: string, fallback: number): number {
   return raw !== null && raw !== '' && Number.isFinite(v) && v >= 0 && v <= 100 ? v : fallback
 }
 
+/** `joules`: a watt held for a second is a joule. `turns`: the sum of the cadence of the seconds pedaled. */
+const noTotals = () => ({ seconds: 0, joules: 0, bestW: 0, pedaled: 0, turns: 0, bestRpm: 0 })
+
 export interface Recovery {
   startedAt: number
   distanceMi: number
@@ -288,6 +291,17 @@ export interface HeartRateLive {
   stale: boolean
 }
 
+/** The ride so far, from the seconds that were recorded, as the FIT file and the summary count them. */
+export interface RideSoFar {
+  avgW: number
+  bestW: number
+  /** Coasting seconds are left out, as in the FIT file. */
+  avgRpm: number
+  bestRpm: number
+  /** 1 kJ of work counts as 1 kcal (see fit.ts). */
+  kcal: number
+}
+
 export interface RideSnapshot {
   phase: Phase
   connection: ConnectionStatus
@@ -310,6 +324,8 @@ export interface RideSnapshot {
   speedMph: number | null
   distanceMi: number
   elapsedMs: number
+  /** Averages and bests of this ride, or null before the first recorded second. */
+  soFar: RideSoFar | null
   recovery: Recovery | null
   /** True while a resumed ride is waiting for the trainer. */
   resuming: boolean
@@ -406,6 +422,8 @@ export class RideController {
   } | null = null
   /** Samples held back while a pause is pending: saved if the rider resumes, dropped if the pause is confirmed. */
   private heldSamples: Omit<recorder.SampleRow, 'rideId'>[] = []
+  /** Running totals of the recorded seconds, for `soFar`. For the screen only. */
+  private totals = noTotals()
   private recovery: recorder.UnfinishedRide | null = null
   private recordingFailed = false
   private notice: string | null = null
@@ -534,6 +552,7 @@ export class RideController {
       speedMph: hasData ? this.speed.speedMps * MPS_TO_MPH : null,
       distanceMi: this.distanceM / METERS_PER_MILE,
       elapsedMs: Math.max(0, elapsedMs),
+      soFar: this.soFar(),
       recovery: this.recovery?.last
         ? {
             startedAt: this.recovery.ride.startedAt,
@@ -1271,6 +1290,7 @@ export class RideController {
     this.zeroSince = null
     this.zeroMark = null
     this.heldSamples = []
+    this.tally(held)
     if (held.length && this.rideId) {
       void this.rideId.then((rideId) => {
         // No ride row (the browser is not saving): nothing to write to, as in record().
@@ -1326,6 +1346,7 @@ export class RideController {
     this.phase = 'riding'
     this.startedAt = t
     this.distanceM = 0
+    this.totals = noTotals()
     // The first sample is stamped on a whole second after Start, never before it.
     this.lastRecordedSec = Math.floor(t / 1000)
     this.lastSample = null
@@ -1438,10 +1459,38 @@ export class RideController {
       this.heldSamples.push(...fills, sample)
       return
     }
+    this.tally([...fills, sample])
     void this.rideId.then((rideId) => {
       if (rideId === NO_RIDE) return
       for (const s of [...fills, sample]) void recorder.recordSample({ rideId, ...s })
     })
+  }
+
+  /** Add recorded seconds to the totals of the ride. */
+  private tally(samples: { powerW: number; cadenceRpm: number }[]) {
+    const t = this.totals
+    for (const s of samples) {
+      t.seconds++
+      t.joules += s.powerW
+      t.bestW = Math.max(t.bestW, s.powerW)
+      t.bestRpm = Math.max(t.bestRpm, s.cadenceRpm)
+      if (s.cadenceRpm > 0) {
+        t.pedaled++
+        t.turns += s.cadenceRpm
+      }
+    }
+  }
+
+  private soFar(): RideSoFar | null {
+    const t = this.totals
+    if (t.seconds === 0) return null
+    return {
+      avgW: Math.round(t.joules / t.seconds),
+      bestW: t.bestW,
+      avgRpm: t.pedaled ? Math.round(t.turns / t.pedaled) : 0,
+      bestRpm: t.bestRpm,
+      kcal: Math.round(t.joules / 1000),
+    }
   }
 
   // --- trainer control: resistance level or ERG target ---
@@ -1840,6 +1889,7 @@ export class RideController {
     this.startedAt = 0
     this.endedAt = 0
     this.distanceM = 0
+    this.totals = noTotals()
     this.lastDataAt = 0
     this.lastPhysicsAt = 0
     this.cadenceRpm = 0
@@ -1996,6 +2046,16 @@ export class RideController {
     this.pausedTotalMs = rec.last.pausedMs ?? 0
     this.speed.reset()
     this.recovery = null
+    // The averages carry on from the seconds already saved.
+    const totals = (this.totals = noTotals())
+    void recorder
+      .getSamples(rec.ride.id)
+      .then((saved) => {
+        if (this.totals !== totals) return
+        this.tally(saved.filter((x) => x.t <= (rec.last?.t ?? 0)))
+        this.emit()
+      })
+      .catch((err) => console.error('Could not read the ride so far:', err))
     this.course = null
     this.startOffsetM = 0
     this.smoothGrade = 0

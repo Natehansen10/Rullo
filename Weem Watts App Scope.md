@@ -174,6 +174,16 @@ Nate asked for six design features on Nov 23, 2026, built overnight and ahead of
 - **Zone color on live power (built Nov 24, 2026; ride test pending):** the big power number and the trace line take the color of the zone the rider is in, with the same 2-second hold as the zone chip. The chip and its code stay. This changed a DESIGN.md rule (live power was always Olive). All seven zones meet 3:1 on white. Z1 (gray) and Z2 (gray-blue) are pale as a big number, and Z1 is close to the stale gray; after a ride, decide whether to keep it, darken those two tokens, or color only from Z3 up. `POWER_ZONE_COLOR` in `src/config.ts` turns it off. See `docs/zone-color.md`.
 - **Dark theme (built Nov 24, 2026; no ride test needed):** Appearance on the Profile tab, Your numbers: Light, Dark or Match my computer. Light is the default, so nothing changes until it is switched. Per rider, kept in a backup, and open mid-ride. Every color rule that holds in Light holds in Dark (`npm run contrast`). Still to look at in a dim room: Z1 is the lightest zone in Dark, so recovery blocks are the brightest on a strip; Strava's white connect button is loud on a dark panel; the pop-up card's shadow hardly shows. See `docs/dark-theme.md`.
 
+### Riding world (built Dec 22, 2026; ride test pending)
+
+Nate asked for a virtual world to ride through, filling the whole screen, with a clean, premium indoor-bike layout over it. He chose to build it in after seeing a prototype.
+
+- The Ride tab opens as a 3D road made in the browser from the course's GPX, with its real turns and hills. A free ride gets a flat loop.
+- The ride's numbers, course profile, workout strip and controls sit on top. Past rides on the same course show as a small board.
+- Numbers, the Ride screen as it was, is one click away and is used where 3D cannot be drawn.
+- No server, no account, no change to trainer control. One new dependency (three.js, MIT).
+- On the Kickr, check smoothness, how it stops and starts, and whether the numbers read from the saddle. See `docs/riding-world.md`.
+
 ### Later: Movie Mode overlay
 
 Moved down the road on Nov 19, 2026. Not scheduled; pick it up after v4 or when it earns its place.

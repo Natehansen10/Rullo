@@ -8,6 +8,7 @@ import { MPS_TO_MPH, steadySpeedMps } from '../lib/physics'
 import { hasSavedProfile, riderParams, type Profile } from '../lib/profile'
 import { dateOf } from '../lib/rideFormat'
 import { playCue, setSoundsOn, soundsOn } from '../lib/sound'
+import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from '../lib/rideView'
 import { appearance, APPEARANCE_LABEL, APPEARANCES, setAppearance, type Appearance } from '../lib/theme'
 import { askToKeep, formatBytes, storageStatus, type StorageStatus } from '../lib/storage'
 import { MAX_RIDER_NAME_CHARS, MAX_RIDERS, type Riders } from '../lib/rider'
@@ -405,6 +406,13 @@ export function ProfilePage({
   // A restore can bring the setting with it.
   useEffect(() => setLook(appearance()), [backupNote])
 
+  const [screen, setScreen] = useState(rideView)
+  const onScreen = (v: RideView) => {
+    setRideView(v)
+    setScreen(v)
+  }
+  useEffect(() => setScreen(rideView()), [backupNote])
+
   const starting = useMemo(() => !hasSavedProfile(), [profile, backupNote])
 
   /** Oldest first. Read again when the FTP changes, and after a restore, which can bring a history with it. */
@@ -622,6 +630,11 @@ export function ProfilePage({
                 <Row label="Appearance" help="Light, or Dark for a dim room. Match my computer follows your computer's own setting as it changes.">
                   <SegmentedControl label="Appearance" options={APPEARANCES} value={look} onChange={onLook} format={(v) => APPEARANCE_LABEL[v]} />
                 </Row>
+                {canDrawWorld() ? (
+                  <Row label="Ride screen" help="World fills the window with a road built from your course. Numbers is the plain screen, and lighter on your computer.">
+                    <SegmentedControl label="Ride screen" options={RIDE_VIEWS} value={screen} onChange={onScreen} format={(v) => RIDE_VIEW_LABEL[v]} />
+                  </Row>
+                ) : null}
               </section>
             </>
           )}

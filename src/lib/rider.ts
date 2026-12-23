@@ -45,6 +45,9 @@ const RIDER_KEYS = [
   'ww.intervalSounds',
   // Light, Dark or Match my computer (`theme.ts`). The script in index.html reads this key too.
   'ww.appearance',
+  // The Ride tab's look, World or Numbers, and the world's light (`rideView.ts`).
+  'ww.rideView',
+  'ww.worldLight',
 ] as const
 
 export const MAX_RIDER_NAME_CHARS = 30
