@@ -58,7 +58,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 5. **Mail sender.** Supabase's built-in mailer sends only a few emails an hour and is for testing. Before opening sign-up, add custom SMTP (Resend, Postmark or similar) under Auth, SMTP settings.
 6. **Vercel.** Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (Project settings, API keys, the `sb_publishable_...` key) to Production and Preview, then redeploy. Both are public by design.
 7. **Privacy contact.** Set `PRIVACY_CONTACT` in `src/config.ts` to an email or page for data requests.
-8. **Strava production review.** The Strava app is still in single-player mode: only its owner can connect. Other riders can sign in and sync without it, but "Connect with Strava" fails for them until the app passes Strava's review (strava.com/settings/api, then their developer program form). Upload, the brand rules and the read-nothing scope are already in place for it.
+8. **Strava riders.** A new Strava app allows only its owner. Since Strava's June 2026 developer program update, the owner can raise it to 10 riders at strava.com/settings/api with no review; past 10 needs Strava's review. Other riders can sign in and sync without Strava either way. [Strava's update](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428)
 
 ## Trying it without a project
 
