@@ -8,7 +8,8 @@
  */
 import type { GpxPoint } from './gpx'
 
-const STEP_M = 5
+/** Horizontal distance between two samples, meters. */
+export const STEP_M = 5
 const SMOOTH_HALF_WINDOW = 7 // samples each side: 15 x 5 m = 75 m window
 const MAX_GRADE = 0.25
 const EARTH_R = 6371008.8
@@ -26,6 +27,9 @@ export interface Course {
   s: Float64Array
   /** Smoothed elevation at each sample, meters. */
   ele: Float64Array
+  /** Where each sample is on the ground: meters east and south of the first one. Only the riding world draws it. */
+  x: Float64Array
+  z: Float64Array
 }
 
 function haversine(a: GpxPoint, b: GpxPoint): number {
@@ -61,6 +65,10 @@ export function buildCourse(
   // Horizontal distance per point; drop duplicates.
   const xs: number[] = []
   const es: (number | null)[] = []
+  const east: number[] = []
+  const south: number[] = []
+  const toRad = Math.PI / 180
+  const kx = points.length ? toRad * EARTH_R * Math.cos(points[0].lat * toRad) : 0
   let x = 0
   for (let i = 0; i < points.length; i++) {
     if (i > 0) {
@@ -70,6 +78,9 @@ export function buildCourse(
     }
     xs.push(x)
     es.push(points[i].ele)
+    // The short way around, for a course that crosses the 180th meridian.
+    east.push(((((points[i].lon - points[0].lon + 540) % 360) + 360) % 360 - 180) * kx)
+    south.push((points[0].lat - points[i].lat) * toRad * EARTH_R)
   }
   if (xs.length < 2 || x < 100) throw new Error('This GPX has too few points to ride.')
 
@@ -101,12 +112,16 @@ export function buildCourse(
   // Resample on a fixed horizontal grid.
   const n = Math.floor(x / STEP_M) + 1
   const raw = new Float64Array(n)
+  const gx = new Float64Array(n)
+  const gz = new Float64Array(n)
   let j = 0
   for (let k = 0; k < n; k++) {
     const target = k * STEP_M
     while (j < xs.length - 2 && xs[j + 1] < target) j++
     const t = Math.min(1, Math.max(0, (target - xs[j]) / (xs[j + 1] - xs[j])))
     raw[k] = eFilled[j] + t * (eFilled[j + 1] - eFilled[j])
+    gx[k] = east[j] + t * (east[j + 1] - east[j])
+    gz[k] = south[j] + t * (south[j + 1] - south[j])
   }
 
   // Two passes of a 75 m moving average. One pass still leaves 1-3% grade
@@ -128,11 +143,11 @@ export function buildCourse(
     if (dh > 0) ascentM += dh
   }
 
-  return { ...meta, lengthM: s[n - 1], ascentM, s, ele }
+  return { ...meta, lengthM: s[n - 1], ascentM, s, ele, x: gx, z: gz }
 }
 
 /** Index of the sample segment containing slope distance pos. */
-function segmentAt(c: Course, pos: number): number {
+export function segmentAt(c: Course, pos: number): number {
   const p = Math.min(Math.max(pos, 0), c.lengthM)
   let lo = 0
   let hi = c.s.length - 1
@@ -166,6 +181,34 @@ export function elevationAt(c: Course, pos: number): number {
   const span = c.s[i + 1] - c.s[i]
   const t = span > 0 ? Math.min(1, Math.max(0, (Math.min(pos, c.lengthM) - c.s[i]) / span)) : 0
   return c.ele[i] + t * (c.ele[i + 1] - c.ele[i])
+}
+
+/** What the road does next: a climb coming up, or the top of the one being climbed. Meters along the course. */
+export type Ahead = { kind: 'climb'; inM: number; lengthM: number; gradePct: number } | { kind: 'top'; inM: number }
+
+const LOOK_AHEAD_M = 3200
+const LOOK_STEP_M = 40
+/** A rise shorter than this is a bump, not a climb. */
+const MIN_CLIMB_M = 150
+
+export function aheadOf(c: Course, pos: number): Ahead | null {
+  const climbing = gradeAt(c, pos) >= 0.025
+  for (let d = LOOK_STEP_M; d < LOOK_AHEAD_M && pos + d < c.lengthM; d += LOOK_STEP_M) {
+    const g = gradeAt(c, pos + d)
+    if (climbing) {
+      if (g < 0.015) return { kind: 'top', inM: d }
+      continue
+    }
+    if (g < 0.03) continue
+    let end = d
+    while (pos + end < c.lengthM && gradeAt(c, pos + end) > 0.02) end += LOOK_STEP_M
+    if (end - d < MIN_CLIMB_M) {
+      d = end
+      continue
+    }
+    return { kind: 'climb', inM: d, lengthM: end - d, gradePct: ((elevationAt(c, pos + end) - elevationAt(c, pos + d)) / (end - d)) * 100 }
+  }
+  return null
 }
 
 /** Downsampled [slope distance, elevation] pairs for drawing. */

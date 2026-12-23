@@ -1,0 +1,372 @@
+/*
+ * The riding world (RideWorld): a landscape that fills the window, with the
+ * ride's numbers on it. The rules are "The riding world" in DESIGN.md.
+ *
+ * Sizes follow the window (--u), because the screen is read from the saddle,
+ * whatever its size: 1u is 10px in a 1280x720 window.
+ */
+@layer components {
+  .ww-world {
+    --u: clamp(7px, min(0.78vw, 1.39vh), 20px);
+    --ww-world-label: max(12px, calc(1.3 * var(--u)));
+
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--ww-bg);
+    color: var(--ww-fg);
+  }
+  .ww-world-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* The mouse goes away with the controls while the rider rides. */
+  .ww-world[data-quiet] {
+    cursor: none;
+  }
+
+  /* The one gradient in the app: the ground under text that sits on the sky and the road. */
+  .ww-world-veil {
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+    transition: opacity var(--ww-dur-base) var(--ww-ease);
+  }
+  .ww-world-veil-top {
+    top: 0;
+    height: 30vh;
+    background: linear-gradient(
+      color-mix(in srgb, var(--ww-veil) 58%, transparent),
+      color-mix(in srgb, var(--ww-veil) 26%, transparent) 50%,
+      transparent
+    );
+  }
+  .ww-world-veil-bottom {
+    bottom: 0;
+    height: 46vh;
+    background: linear-gradient(
+      transparent,
+      color-mix(in srgb, var(--ww-veil) 52%, transparent) 36%,
+      color-mix(in srgb, var(--ww-veil) 84%, transparent)
+    );
+  }
+  /* A panel on the world: the timeline, the past rides, the hidden-numbers readout. */
+  .ww-world-panel {
+    background: color-mix(in srgb, var(--ww-veil) 66%, transparent);
+    border-radius: var(--ww-radius-lg);
+  }
+
+  .ww-world-label {
+    font-size: var(--ww-world-label);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--ww-fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .ww-world .ww-unit {
+    color: var(--ww-fg);
+  }
+
+  /* Top: the brand, the ride's timeline, the ride's buttons. */
+  .ww-world-top {
+    position: absolute;
+    inset: calc(2 * var(--u)) calc(2.6 * var(--u)) auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 42vw) minmax(0, 1fr);
+    gap: calc(2 * var(--u));
+    align-items: start;
+  }
+  .ww-world-top .ww-wordmark {
+    height: max(24px, calc(2.6 * var(--u)));
+  }
+  .ww-world-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--ww-space-3);
+  }
+  /* On a panel: the sky behind it can be nearly white. */
+  .ww-world-timeline {
+    padding: calc(1 * var(--u)) calc(1.6 * var(--u)) calc(1.4 * var(--u));
+  }
+  .ww-world-time {
+    font-size: calc(2.9 * var(--u));
+  }
+  .ww-world-profile {
+    position: relative;
+    height: max(36px, calc(5 * var(--u)));
+  }
+  .ww-world-strip {
+    height: max(28px, calc(3.6 * var(--u)));
+  }
+  .ww-world-round {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ww-veil) 62%, transparent);
+    color: var(--ww-fg);
+    cursor: pointer;
+  }
+  .ww-world-round:hover,
+  .ww-world-round[aria-expanded='true'],
+  .ww-world-round[aria-pressed='true'] {
+    background: var(--ww-veil);
+  }
+  .ww-world :focus-visible {
+    outline-color: var(--ww-fg);
+  }
+
+  /* Past rides on this course. A row slides when the order changes. */
+  .ww-world-board {
+    position: absolute;
+    right: calc(2.6 * var(--u));
+    top: 50%;
+    translate: 0 -60%;
+    width: calc(22 * var(--u));
+    min-width: 200px;
+    transition: opacity var(--ww-dur-base) var(--ww-ease);
+  }
+  .ww-world-board li {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ww-space-3);
+    height: calc(5 * var(--u));
+    padding-inline: calc(1.3 * var(--u));
+    border-radius: var(--ww-radius-lg);
+    transition: transform var(--ww-dur-layout) var(--ww-ease);
+  }
+  .ww-world-board li[data-me] {
+    background: color-mix(in srgb, var(--ww-fg) 18%, transparent);
+  }
+  .ww-world-board b {
+    display: block;
+    font-size: max(13px, calc(1.55 * var(--u)));
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .ww-world-gap {
+    font-size: max(14px, calc(1.8 * var(--u)));
+  }
+
+  /* Bottom: the zone bar over the numbers. */
+  .ww-world-bottom {
+    position: absolute;
+    inset: auto calc(2.6 * var(--u)) calc(2.4 * var(--u));
+    transition: opacity var(--ww-dur-base) var(--ww-ease);
+  }
+  .ww-world-zones {
+    width: calc(38 * var(--u));
+    max-width: 100%;
+    margin: 0 auto calc(1.6 * var(--u));
+  }
+  .ww-world-zones i {
+    display: block;
+    flex: 1;
+    height: max(4px, calc(0.6 * var(--u)));
+    border-radius: var(--ww-radius-sm);
+    background: color-mix(in srgb, var(--ww-fg) 26%, transparent);
+    transition: background-color var(--ww-dur-base) var(--ww-ease);
+  }
+  .ww-world-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.5fr 2.1fr 1.5fr 1fr 1fr;
+    align-items: end;
+  }
+  .ww-world-metric {
+    display: grid;
+    justify-items: center;
+    gap: calc(0.9 * var(--u));
+    text-align: center;
+    white-space: nowrap;
+  }
+  .ww-world-metric .ww-num {
+    font-size: calc(3.3 * var(--u));
+  }
+  .ww-world-metric[data-size='mid'] .ww-num {
+    font-size: calc(6.4 * var(--u));
+  }
+  .ww-world-metric[data-size='hero'] .ww-num {
+    font-size: calc(11 * var(--u));
+  }
+  /* The line under a big number keeps its height when it is empty, so nothing moves. */
+  .ww-world-under {
+    display: flex;
+    justify-content: center;
+    gap: calc(1.6 * var(--u));
+    min-height: 1.3em;
+  }
+  .ww-world-under b {
+    margin-left: 0.35em;
+    font-weight: 600;
+  }
+  .ww-world-mini {
+    position: absolute;
+    left: 50%;
+    translate: -50%;
+    bottom: calc(2.4 * var(--u));
+    padding: calc(1.2 * var(--u)) calc(2 * var(--u));
+  }
+  .ww-world-mini .ww-num {
+    font-size: calc(4.6 * var(--u));
+  }
+
+  /* Controls that step aside while the rider rides and come back with the mouse, a key or a stop. */
+  .ww-world-aside {
+    transition: opacity var(--ww-dur-base) var(--ww-ease);
+  }
+  .ww-world[data-quiet] .ww-world-aside:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ww-world-control {
+    position: absolute;
+    left: 50%;
+    translate: -50%;
+    bottom: calc(23.5 * var(--u));
+    max-width: calc(100vw - 2 * var(--ww-space-4));
+    padding: var(--ww-space-3) var(--ww-space-4);
+    border: 1px solid var(--ww-line);
+    border-radius: var(--ww-radius-lg);
+    background: var(--ww-surface);
+  }
+  .ww-world-messages {
+    position: absolute;
+    left: 50%;
+    translate: -50%;
+    top: calc(16 * var(--u));
+    z-index: 2;
+    display: grid;
+    gap: var(--ww-space-2);
+    width: min(720px, calc(100vw - 2 * var(--ww-space-4)));
+    max-height: calc(100vh - 18 * var(--u));
+    overflow: auto;
+  }
+  .ww-world-tray {
+    position: absolute;
+    right: 0;
+    top: calc(100% + var(--ww-space-2));
+    z-index: 3;
+    display: grid;
+    gap: var(--ww-space-4);
+    width: 280px;
+    padding: var(--ww-space-4);
+    border: 1px solid var(--ww-line);
+    border-radius: var(--ww-radius-lg);
+    background: var(--ww-surface);
+  }
+
+  /* Shown while the land is built. */
+  .ww-world-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--ww-space-4);
+    background: var(--ww-bg);
+    transition:
+      opacity var(--ww-dur-draw) var(--ww-ease),
+      visibility 0s var(--ww-dur-draw);
+  }
+  .ww-world-loading[data-done] {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .ww-world-loading i {
+    display: block;
+    width: 180px;
+    height: 4px;
+    border-radius: var(--ww-radius-sm);
+    background: var(--ww-raised);
+    overflow: hidden;
+  }
+  .ww-world-loading i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--ww-accent);
+    transform: scaleX(var(--share));
+    transform-origin: left;
+  }
+
+  /* Numbers hidden: only the view, the power and the ride's own buttons. */
+  .ww-world[data-bare] .ww-world-bottom,
+  .ww-world[data-bare] .ww-world-board,
+  .ww-world[data-bare] .ww-world-timeline,
+  .ww-world[data-bare] .ww-world-veil-bottom {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  /* A phone or a tall window: the timeline goes under the brand, and the numbers stack in rows. */
+  @media (max-width: 820px), (max-aspect-ratio: 1/1) {
+    .ww-world {
+      --u: clamp(7px, 1.75vw, 10px);
+    }
+    .ww-world-top {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: var(--ww-space-3);
+    }
+    .ww-world-timeline {
+      grid-column: 1 / -1;
+      grid-row: 3;
+    }
+    /* The tabs get a row of their own. */
+    .ww-world-brand {
+      display: contents;
+    }
+    .ww-world-nav {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+    .ww-world-board {
+      display: none;
+    }
+    .ww-world-row {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      row-gap: var(--ww-space-4);
+    }
+    .ww-world-metric[data-size='hero'] {
+      grid-area: 1 / 1 / 2 / 5;
+    }
+    .ww-world-metric[data-size='mid'] {
+      grid-column: span 2;
+    }
+    .ww-world-metric[data-size='mid'] .ww-num {
+      font-size: 40px;
+    }
+    .ww-world-metric .ww-num {
+      font-size: 22px;
+    }
+    .ww-world-zones {
+      width: 100%;
+    }
+    .ww-world-control {
+      inset: 52vh var(--ww-space-4) auto; /* zoomed: 35vh */
+      translate: none;
+      max-width: none;
+      overflow-x: auto;
+      zoom: 0.68;
+    }
+    .ww-world-veil-bottom {
+      height: 62vh;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ww-world *,
+    .ww-world *::before {
+      transition: none !important;
+    }
+  }
+}
