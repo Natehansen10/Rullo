@@ -1,0 +1,217 @@
+/* The screens outside the Ride tab, drawn as places. Two directions while Nate picks: data-look="road" and "studio". */
+@layer components {
+  [data-look] {
+    --nx-pad: clamp(20px, 3.2vw, 64px);
+    --nx-ink: var(--ww-veil);
+  }
+  .nx-page { position: relative; }
+  .nx-page h1, .nx-hero h1 {
+    font-size: clamp(44px, 6.1vw, 112px);
+    font-weight: 700;
+    font-stretch: 112%;
+    line-height: 0.94;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    max-width: 13ch;
+  }
+  .nx-page h2 { font-size: 24px; font-weight: 700; font-stretch: 108%; letter-spacing: -0.015em; }
+
+  /* Hero */
+  .nx-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; background: var(--nx-ink); color: var(--ww-fg); isolation: isolate; }
+  .nx-hero-pic { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+  .nx-veil {
+    position: absolute; inset: 0; z-index: -1;
+    background:
+      linear-gradient(color-mix(in srgb, var(--nx-ink) 62%, transparent), transparent 22%),
+      linear-gradient(to top, var(--nx-ink) 2%, color-mix(in srgb, var(--nx-ink) 74%, transparent) 26%, transparent 66%),
+      linear-gradient(to right, color-mix(in srgb, var(--nx-ink) 52%, transparent), transparent 58%);
+  }
+  .nx-hero-in { display: flex; align-items: flex-end; justify-content: space-between; gap: 48px; padding: 0 var(--nx-pad) 36px; }
+  .nx-hero-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; min-width: 0; }
+  .nx-eyebrow { font-size: 15px; font-weight: 600; color: var(--ww-fg); }
+  .nx-facts { display: flex; flex-wrap: wrap; gap: 6px 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .nx-facts span + span::before { content: ''; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.6; margin: 0 12px 4px; }
+  .nx-actions { display: flex; align-items: center; gap: 12px; padding-top: 10px; }
+  .nx-cta, .nx-ghost, .nx-back { cursor: pointer; font-weight: 700; transition: scale var(--ww-dur-fast) var(--ww-ease), background-color var(--ww-dur-fast); }
+  .nx-cta:active, .nx-ghost:active { scale: 0.97; }
+  .nx-cta { min-width: 176px; height: 60px; padding: 0 36px; border-radius: 30px; font-size: 20px; background: var(--ww-fg); color: var(--nx-ink); }
+  .nx-cta:hover { background: color-mix(in srgb, var(--ww-fg) 86%, var(--nx-ink)); }
+  .nx-ghost { height: 60px; padding: 0 28px; border-radius: 30px; font-size: 16px; color: var(--ww-fg); background: color-mix(in srgb, var(--nx-ink) 52%, transparent); }
+  .nx-ghost:hover { background: color-mix(in srgb, var(--nx-ink) 76%, transparent); }
+  .nx-back { font-size: 15px; color: var(--ww-fg); }
+
+  /* Skyline: the workout along the foot of the picture */
+  .nx-skyline { position: relative; width: 100%; height: clamp(64px, 10.5vh, 120px); flex: none; }
+  .nx-skyline svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .nx-skyline-label { position: absolute; translate: -50% calc(-100% - 6px); display: flex; flex-direction: column; align-items: center; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+  .nx-skyline-label b { font-size: 17px; font-weight: 700; }
+  .nx-skyline-label i { font-style: normal; font-size: 13px; color: var(--ww-fg); opacity: 0.8; }
+
+  /* Last 7 days */
+  .nx-week { display: flex; flex-direction: column; gap: 16px; padding: 20px 22px; border-radius: 16px; background: color-mix(in srgb, var(--nx-ink) 60%, transparent); flex: none; }
+  .nx-week-days { display: flex; gap: 14px; }
+  .nx-week-days span { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ww-fg-muted); }
+  .nx-week-days i { width: 26px; height: 26px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ww-fg) 34%, transparent); }
+  .nx-week-days [data-on] { color: var(--ww-fg); }
+  .nx-week-days [data-on] i { background: var(--ww-accent); border-color: var(--ww-accent); }
+  .nx-week-days [data-today] i { outline: 2px solid var(--ww-fg); outline-offset: 2px; }
+  .nx-week-nums { display: flex; justify-content: space-between; gap: 20px; }
+  .nx-week-nums span, .nx-strip span, .nx-totals span { display: flex; flex-direction: column; font-size: 13px; color: var(--ww-fg-muted); }
+  .nx-week-nums b { font-size: 26px; line-height: 1.1; font-weight: 700; font-stretch: 112%; color: var(--ww-fg); font-variant-numeric: tabular-nums; }
+
+  /* Shelves and cards */
+  .nx-body { display: flex; flex-direction: column; gap: 56px; padding: 40px var(--nx-pad) 96px; background: var(--nx-ink); }
+  .nx-shelf-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 18px; }
+  .nx-more { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ww-fg-muted); }
+  .nx-more:hover { color: var(--ww-fg); }
+  .nx-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 20px) / 4.25); gap: 20px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-right: calc(-1 * var(--nx-pad)); padding-right: var(--nx-pad); }
+  .nx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(250px, 21%), 1fr)); gap: 32px 20px; }
+  .nx-card { display: flex; flex-direction: column; text-align: left; min-width: 0; cursor: pointer; scroll-snap-align: start; color: var(--ww-fg); text-decoration: none; }
+  .nx-card-pic { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; margin-bottom: 12px; }
+  .nx-card-pic::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, color-mix(in srgb, var(--nx-ink) 88%, transparent) 78%); }
+  .nx-card-pic img { width: 100%; height: 100%; object-fit: cover; transition: scale 600ms var(--ww-ease); }
+  .nx-card:hover img { scale: 1.05; }
+  .nx-card .nx-skyline { position: absolute; inset: auto 0 0; height: 27%; z-index: 1; transform-origin: bottom; transition: scale 300ms var(--ww-ease); }
+  .nx-card:hover .nx-skyline { scale: 1 1.18; }
+  .nx-card-name { font-size: 17px; font-weight: 700; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nx-card-meta { font-size: 14px; color: var(--ww-fg-muted); font-variant-numeric: tabular-nums; }
+  .nx-ride-out { position: absolute; left: 16px; bottom: 10px; z-index: 1; font-size: 15px; font-weight: 600; }
+  .nx-ride-out b { font-size: 44px; font-weight: 700; font-stretch: 112%; letter-spacing: -0.03em; line-height: 1; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .nx-pr { position: absolute; right: 12px; top: 12px; z-index: 1; font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 20px; background: var(--ww-fg); color: var(--nx-ink); }
+
+  /* Season */
+  .nx-totals, .nx-strip { display: flex; flex-wrap: wrap; gap: 24px clamp(32px, 5vw, 96px); }
+  .nx-totals b { font-size: clamp(48px, 5.2vw, 92px); font-weight: 700; font-stretch: 112%; letter-spacing: -0.035em; line-height: 1; color: var(--ww-fg); font-variant-numeric: tabular-nums; }
+  .nx-totals span { font-size: 16px; gap: 6px; }
+  .nx-days { display: grid; grid-template-columns: repeat(42, 1fr); align-items: end; gap: 6px; height: 132px; margin: 36px 0 32px; }
+  .nx-days span { height: calc(4px + 128px * var(--h)); border-radius: 4px; background: var(--ww-raised); }
+  .nx-days [data-on] { background: var(--ww-accent); }
+  .nx-bests { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .nx-bests span { display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; border-radius: 14px; background: var(--ww-surface); }
+  .nx-bests i, .nx-bests em { font-style: normal; font-size: 14px; color: var(--ww-fg-muted); }
+  .nx-bests b { font-size: 40px; font-weight: 700; font-stretch: 112%; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .nx-bests small { font-size: 18px; }
+
+  /* Library */
+  .nx-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .nx-filters button { cursor: pointer; height: 40px; padding: 0 18px; border-radius: 20px; font-size: 14px; font-weight: 600; background: var(--ww-raised); color: var(--ww-fg); }
+  .nx-filters button:hover { background: var(--ww-line); }
+  .nx-filters [aria-pressed='true'] { background: var(--ww-fg); color: var(--nx-ink); }
+  .nx-filters i { width: 1px; height: 22px; margin: 0 8px; background: var(--ww-line); }
+  .nx-filters > span { margin-left: auto; font-size: 14px; color: var(--ww-fg-muted); }
+  .nx-library .nx-body { gap: 32px; padding-top: 28px; }
+
+  /* Workout page */
+  .nx-roads { display: flex; flex-direction: column; gap: 10px; width: 300px; flex: none; }
+  .nx-roads button { cursor: pointer; display: grid; grid-template-columns: 92px 1fr; grid-template-rows: auto auto; column-gap: 16px; align-items: center; text-align: left; padding: 12px 16px 12px 12px; border-radius: 14px; background: color-mix(in srgb, var(--nx-ink) 62%, transparent); border: 2px solid transparent; }
+  .nx-roads [aria-checked='true'] { border-color: var(--ww-fg); }
+  .nx-roads svg, .nx-road-line { grid-row: 1 / 3; height: 40px; }
+  .nx-road-line { border-bottom: 2px solid var(--ww-fg-muted); height: 24px; }
+  .nx-roads b { font-size: 16px; align-self: end; }
+  .nx-roads i { font-style: normal; font-size: 13px; color: var(--ww-fg-muted); align-self: start; }
+  .nx-detail .nx-skyline { height: clamp(150px, 27vh, 300px); margin-top: 36px; }
+  .nx-detail-body { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
+  .nx-detail-body p { max-width: 56ch; padding-top: 14px; font-size: 17px; line-height: 1.55; color: var(--ww-fg-muted); }
+  .nx-zones { display: flex; flex-direction: column; gap: 12px; }
+  .nx-zones span { display: grid; grid-template-columns: 32px 130px 1fr 70px; align-items: center; font-size: 15px; }
+  .nx-zones i, .nx-zones em { font-style: normal; }
+  .nx-zones i { font-weight: 700; }
+  .nx-zones em { color: var(--ww-fg-muted); }
+  .nx-zones u { height: 12px; border-radius: 6px; }
+  .nx-zones b { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Summary */
+  .nx-output { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+  .nx-output > b { font-size: clamp(96px, 13.5vw, 250px); font-weight: 700; font-stretch: 112%; letter-spacing: -0.05em; line-height: 0.82; font-variant-numeric: tabular-nums; }
+  .nx-output small { font-size: 0.24em; letter-spacing: 0; margin-left: 10px; }
+  .nx-gain { margin-top: 16px; font-size: 15px; font-weight: 700; padding: 8px 16px; border-radius: 20px; background: var(--ww-fg); color: var(--nx-ink); }
+  .nx-hero > .nx-strip { padding: 0 var(--nx-pad) 28px; justify-content: space-between; }
+  .nx-strip b { font-size: 34px; font-weight: 700; font-stretch: 112%; line-height: 1.05; letter-spacing: -0.02em; color: var(--ww-fg); font-variant-numeric: tabular-nums; }
+  .nx-strip span { color: var(--ww-fg); font-size: 14px; }
+  .nx-avatar { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; font-size: 44px; font-weight: 700; background: var(--ww-fg); color: var(--nx-ink); flex: none; }
+  .nx-profile .nx-hero-in { justify-content: flex-start; gap: 28px; align-items: center; }
+  .nx-profile .nx-strip { margin-left: auto; }
+
+}
+
+/* --- Road: the picture is the screen --- */
+[data-look='road'] .nx-top { position: absolute; inset: 0 0 auto; z-index: 5; padding: 24px var(--nx-pad); border: 0; }
+[data-look='road'] .nx-top nav { border: 0; background: none; gap: 0; }
+[data-look='road'] .nx-top nav a { font-size: 16px; color: var(--ww-fg); padding: 4px 16px; }
+[data-look='road'] .nx-top nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 9px; }
+[data-look='road'] .nx-top .ww-chip-indicator { display: none; }
+[data-look='road'] .nx-top .ww-wordmark { height: 28px; }
+[data-look='road'] .nx-hero-home { height: calc(100svh - 84px); min-height: 640px; }
+[data-look='road'] .nx-hero-full { height: 100svh; min-height: 680px; }
+[data-look='road'] .nx-hero-band { height: 440px; }
+[data-look='road'] main:has(> .nx-profile), [data-look='road'] main:has(> .nx-summary) { padding: 0; }
+[data-look='road'] main > .nx-hero ~ div { padding-inline: var(--nx-pad); padding-block: 40px; }
+
+/* --- Studio: pictures in frames on a dark page --- */
+[data-look='studio'] .nx-top { padding: 16px var(--nx-pad); }
+[data-look='studio'] .nx-hero { margin: 24px var(--nx-pad) 0; border-radius: 20px; }
+[data-look='studio'] .nx-hero-home { height: 500px; }
+[data-look='studio'] .nx-hero-full { height: 600px; }
+[data-look='studio'] .nx-hero-band { height: 320px; }
+[data-look='studio'] .nx-veil { background: linear-gradient(to top, color-mix(in srgb, var(--nx-ink) 88%, transparent), color-mix(in srgb, var(--nx-ink) 58%, transparent) 30%, transparent 72%), linear-gradient(to right, color-mix(in srgb, var(--nx-ink) 50%, transparent), transparent 56%); }
+[data-look='studio'] .nx-hero h1 { font-size: clamp(40px, 4.6vw, 76px); }
+[data-look='studio'] .nx-hero-in { padding-inline: 36px; }
+[data-look='studio'] .nx-hero > .nx-strip { padding-inline: 36px; }
+[data-look='studio'] .nx-hero .nx-skyline { height: 84px; }
+[data-look='studio'] .nx-detail .nx-skyline { height: 150px; }
+[data-look='studio'] .nx-output > b { font-size: 120px; }
+[data-look='studio'] .nx-cta { background: var(--ww-accent); border-radius: 12px; height: 52px; min-width: 140px; font-size: 17px; }
+[data-look='studio'] .nx-ghost { border-radius: 12px; height: 52px; }
+[data-look='studio'] .nx-body { background: none; }
+[data-look='studio'] .nx-card { background: var(--ww-surface); border-radius: 14px; padding-bottom: 14px; }
+[data-look='studio'] .nx-card-pic { border-radius: 14px 14px 0 0; }
+[data-look='studio'] .nx-card-name, [data-look='studio'] .nx-card-meta { padding-inline: 16px; }
+[data-look='studio'] main:has(> .nx-profile), [data-look='studio'] main:has(> .nx-summary) { padding: 0 0 40px; }
+[data-look='studio'] main > .nx-hero ~ div { padding-inline: var(--nx-pad); padding-top: 24px; }
+
+/* Round two: after the critique */
+[data-look] .nx-hero-band .nx-veil { background: linear-gradient(color-mix(in srgb, var(--nx-ink) 44%, transparent), transparent 26%), linear-gradient(to top, var(--nx-ink), color-mix(in srgb, var(--nx-ink) 40%, transparent) 30%, transparent 56%), linear-gradient(to right, color-mix(in srgb, var(--nx-ink) 58%, transparent), transparent 50%); }
+[data-look='studio'] .nx-hero-band .nx-veil { background: linear-gradient(to right, color-mix(in srgb, var(--nx-ink) 74%, transparent), transparent 62%), linear-gradient(to top, color-mix(in srgb, var(--nx-ink) 60%, transparent), transparent 50%); }
+[data-look] .nx-hero-band .nx-hero-pic { object-position: 50% 42%; }
+[data-look] .nx-summary .nx-veil { background: linear-gradient(color-mix(in srgb, var(--nx-ink) 56%, transparent), transparent 20%), linear-gradient(to top, var(--nx-ink) 4%, color-mix(in srgb, var(--nx-ink) 76%, transparent) 30%, transparent 70%), linear-gradient(to right, color-mix(in srgb, var(--nx-ink) 48%, transparent), transparent 40%), radial-gradient(60% 62% at 100% 72%, color-mix(in srgb, var(--nx-ink) 52%, transparent), transparent); }
+[data-look='road'] .nx-summary .nx-skyline { height: clamp(90px, 15vh, 170px); }
+.nx-roads { padding: 16px; border-radius: 20px; background: color-mix(in srgb, var(--nx-ink) 66%, transparent); }
+.nx-roads .nx-eyebrow { padding: 0 4px 2px; }
+.nx-roads button { background: none; }
+.nx-roads button:hover { background: color-mix(in srgb, var(--ww-fg) 8%, transparent); }
+.nx-bests { border-top: 1px solid var(--ww-line); padding-top: 28px; }
+.nx-bests span { background: none; padding: 0; border-radius: 0; }
+/* The old summary's header and numbers are in the picture now. */
+.nx-summary ~ .nx-old, .nx-profile ~ div, .nx-profile ~ div * { max-width: none; }
+.nx-summary ~ .nx-old > section { border: 0; background: none; }
+.nx-summary ~ .nx-old > section > :not(.border-t) { display: none; }
+.nx-summary ~ .nx-old > section > .border-t { padding: 32px 0; }
+.nx-summary ~ .nx-old > section > .border-t:first-of-type { border: 0; }
+.nx-summary ~ .nx-old h2, .nx-profile ~ div h2 { font-size: 22px; font-weight: 700; }
+.nx-profile ~ div h1, .nx-profile ~ div h1 + p { display: none; }
+/* Road: one shape for every control, no mono, and titles in the wordmark's own hand. */
+[data-look='road'] .nx-top button { height: 42px; border-radius: 21px; padding-inline: 22px; border-color: transparent; }
+[data-look='road'] .nx-top button.bg-raised, [data-look='road'] .nx-top .ww-pill { background: color-mix(in srgb, var(--nx-ink) 58%, transparent); border-color: transparent; }
+[data-look='road'] .nx-top button.bg-accent { background: var(--ww-fg); }
+[data-look='road'] .nx-top .ww-pill { height: 42px; border-radius: 21px; align-items: center; }
+[data-look='road'] .nx-top .ww-pill .ww-label { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ww-fg); }
+[data-look='road'] .font-mono { font-family: var(--ww-font-sans); font-size: 13px; }
+[data-look='road'] .nx-hero h1, [data-look='road'] .nx-page h2, [data-look='road'] .nx-old h2, [data-look='road'] .nx-profile ~ div h2 { font-family: 'DM Serif Display', serif; font-style: italic; font-weight: 400; font-stretch: normal; letter-spacing: -0.015em; }
+[data-look='road'] .nx-hero h1 { font-size: clamp(56px, 7.6vw, 150px); line-height: 0.96; }
+[data-look='road'] .nx-page h2 { font-size: 34px; }
+[data-look='road'] .nx-old h2, [data-look='road'] .nx-profile ~ div h2 { font-size: 28px; }
+[data-look='road'] .nx-avatar { font-family: 'DM Serif Display', serif; font-style: italic; font-weight: 400; font-size: 60px; }
+[data-look='road'] main:has(> .nx-summary), [data-look='road'] .nx-top:has(~ main > .nx-summary) { --nx-s: 1; }
+[data-look='road'] .nx-top:has(~ main > .nx-summary) button.bg-accent { background: color-mix(in srgb, var(--nx-ink) 58%, transparent); color: var(--ww-fg); }
+/* The picture a rider sends to a friend: 9 by 16. */
+[data-poster] .nx-top, [data-poster] .nx-actions, [data-poster] .nx-old { display: none !important; }
+[data-poster] .nx-hero-full { height: 100vh; }
+[data-poster] .nx-hero-pic { object-position: 78% 50%; }
+[data-poster] .nx-summary .nx-veil { background: linear-gradient(color-mix(in srgb, var(--nx-ink) 40%, transparent), transparent 24%), linear-gradient(to top, var(--nx-ink) 8%, color-mix(in srgb, var(--nx-ink) 70%, transparent) 40%, transparent 66%), linear-gradient(to right, color-mix(in srgb, var(--nx-ink) 46%, transparent), transparent 80%); }
+[data-poster] .nx-hero-in { flex-direction: column; align-items: flex-start; gap: 30px; padding: 0 36px 26px; }
+[data-poster] .nx-hero.nx-hero h1 { font-size: 104px; }
+[data-poster] .nx-output { align-items: flex-start; }
+[data-poster] .nx-output > b { font-size: 190px; margin-left: -8px; }
+[data-poster] .nx-hero > .nx-strip { padding: 0 36px 26px; gap: 14px 0; display: grid; grid-template-columns: repeat(3, 1fr); }
+[data-poster] .nx-summary.nx-summary .nx-skyline { height: 130px; }
+[data-poster] .nx-poster-mark { display: block; }
