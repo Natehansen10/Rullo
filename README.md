@@ -175,8 +175,8 @@ After a ride, **Upload to Strava** sends the ride to your Strava account. It hap
 - **What the activity contains:** the same FIT file Download FIT gives you. Power, cadence, speed, distance, one lap per workout interval, moving time, heart rate if a sensor was connected, work and calories, and elevation on a course. It is posted as a Virtual Ride on a trainer, named after the setup ("Sweet Spot 3x12 on Test Hills", or "Free ride").
 - **Turn off Strava's Apple Health import for rides.** If your Apple Watch workouts sync to Strava through Apple Health, each ride will show up twice: once from the watch and once from Rullo. In the Strava app's settings, find the Apple Health connection and turn the automatic workout import off, or delete the watch's copy after each ride. (The exact menu was not checked here; it has moved between app versions.)
 - **Uploaded twice?** Strava spots it. The button reads "Already on Strava" with the link.
-- **If it fails** the reason is shown in plain words and Download FIT is still there. You can add the file by hand on strava.com (Upload activity, File).
-- **Not connected** when you end a ride? The button reads "Connect Strava to upload" and takes you to Profile. After you connect, the ride is waiting on the Ride tab with Upload to Strava.
+- **If it fails** the reason is shown in plain words. If the trouble was the connection or Strava, the ride goes on its own the next time Rullo is open and online. If you close the tab early, the same happens. Download FIT is still there too.
+- **Not connected** when you end a ride? The button reads "Connect Strava to upload" and takes you to Profile. After you connect, that ride uploads.
 - **Disconnect** (Profile, Strava) removes the connection from Rullo and from your Strava account.
 - Rides made with `?fake=1` cannot be uploaded.
 - Signed in to Rullo, your Strava connection is kept with your account and works in any browser you sign in on. Signed out, it stays in this browser. See [docs/strava-account.md](docs/strava-account.md).

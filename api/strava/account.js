@@ -11,7 +11,7 @@
  * that could not be saved goes back to it, so it is not lost.
  */
 import { accountOf, dropConnection, readConnection, saveConnection } from '../../server/connections.js'
-import { fail, guard, isToken, json, readJson, revokeRequest, smallJson, stravaError, tokenReply, tokenRequest } from '../../server/strava.js'
+import { fail, guard, isToken, json, readJson, revokeRequest, smallJson, tokenError, tokenReply, tokenRequest } from '../../server/strava.js'
 
 export async function GET(request) {
   const { stop } = guard(request)
@@ -37,8 +37,7 @@ export async function POST(request) {
   if (!grant) return fail(400, 'bad_request')
 
   const res = await tokenRequest(app, grant)
-  if (res?.status === 400 || res?.status === 401) return fail(401, 'unauthorized')
-  if (!res?.ok) return stravaError(res)
+  if (!res?.ok) return tokenError(res)
   const tokens = tokenReply(await readJson(res))
   if (!tokens) return fail(502, 'strava_down')
   // A refresh reply has no athlete: the browser knows the name from its own sign-in. It is only ever shown back to them.

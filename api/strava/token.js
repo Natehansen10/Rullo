@@ -5,7 +5,7 @@
  * The tokens go straight back to the rider's own browser, which keeps them.
  * Nothing is stored or logged here.
  */
-import { fail, guard, isToken, json, readJson, smallJson, stravaError, tokenReply, tokenRequest } from '../../server/strava.js'
+import { fail, guard, isToken, json, readJson, smallJson, tokenError, tokenReply, tokenRequest } from '../../server/strava.js'
 
 export async function POST(request) {
   const { stop, app } = guard(request)
@@ -22,9 +22,7 @@ export async function POST(request) {
 
   const res = await tokenRequest(app, grant)
   if (!res) return fail(502, 'strava_down')
-  // Strava answers 400 or 401 to a code or refresh token it does not accept: the rider has to sign in again.
-  if (res.status === 400 || res.status === 401) return fail(401, 'unauthorized')
-  if (!res.ok) return stravaError(res)
+  if (!res.ok) return tokenError(res)
   const tokens = tokenReply(await readJson(res))
   return tokens ? json(200, tokens) : fail(502, 'strava_down')
 }
