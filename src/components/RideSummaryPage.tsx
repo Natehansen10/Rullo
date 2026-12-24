@@ -1,14 +1,19 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
-import { downloadFit } from '../lib/fit'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { coversFor, coverUrl } from '../lib/covers'
+import { downloadFit, fitFileName } from '../lib/fit'
 import { BEST_LABEL, BEST_WINDOWS_S, deleteRide, loadHistory, peekHistory, prGainsOf, type BestWindow, type RideSummary } from '../lib/history'
 import type { RideSnapshot } from '../lib/ride'
 import { loadRideDetail, type RideDetail } from '../lib/rideDetail'
+import { saveRidePicture } from '../lib/ridePicture'
 import { dateOf, feet, hms, miles, setupOf } from '../lib/rideFormat'
 import { ZONES } from '../lib/workout'
 import { Button } from './Button'
 import { PrChip } from './HomePage'
 import { RideCharts } from './RideCharts'
+import { Rolling } from './Rolling'
+import { PowerSkyline } from './Skyline'
 import { Stat } from './Stat'
+import { shortName } from './WorkoutCard'
 
 interface RideSummaryPageProps {
   rideId: number
@@ -32,6 +37,8 @@ interface RideSummaryPageProps {
 }
 
 const CONFIRM_MS = 3000
+/** The end of every ride: the road at dusk with the mountains behind it. */
+const FINISH_COVER = 'c1'
 /** On arrival each stat enters this long after the one before it. */
 const ARRIVE_STAGGER_MS = 40
 
@@ -59,6 +66,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     // Once, when the page opens.
   }, [])
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [drawing, setDrawing] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [now] = useState(() => Date.now())
   const ftpW = s.profile.ftpW
@@ -95,11 +103,11 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   const prs = useMemo(() => gains.map((g) => g.win), [gains])
 
   // The finish screen waits for the PRs too, so the "New best" lines never push the page down after it has drawn.
-  if (detail === undefined || (finished && detail !== null && !historyRead)) return <p className="text-fg-subtle">Loading ride</p>
+  if (detail === undefined || (finished && detail !== null && !historyRead)) return <p className="pg-page pg-wait">Loading ride</p>
   if (detail === null) {
     return (
-      <div className="flex max-w-7xl flex-col items-start gap-4">
-        <h1 className="text-title font-semibold text-fg">Ride not found</h1>
+      <div className="pg-page pg-wait">
+        <h1>Ride not found</h1>
         <p className="text-fg-muted">This ride is not saved in this browser. It may have been deleted, or it was never ended.</p>
         {/* On the finish screen the top bar still has the ended ride's primary. */}
         <Button variant={finished ? 'secondary' : 'primary'} onClick={onBack}>
@@ -112,10 +120,11 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   const t = detail.totals
   const { day, time } = dateOf(t.startT, now)
   const snap = detail.ride.workoutSnapshot as { name?: unknown } | null | undefined
+  const savedName = snap && typeof snap.name === 'string' ? snap.name.trim().slice(0, 80) : undefined
   const setup = setupOf(s, {
     courseId: detail.ride.courseId,
     workoutId: detail.ride.workoutId,
-    workoutName: snap && typeof snap.name === 'string' ? snap.name.trim().slice(0, 80) : undefined,
+    workoutName: savedName,
   })
   const totalS = detail.powerW.length
   const paused = t.elapsedMs - t.timerMs
@@ -145,93 +154,123 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     }
   }
 
+  const workout = s.workouts.find((w) => w.id === detail.ride.workoutId)
+  const name = detail.ride.workoutId ? shortName(workout?.name ?? savedName ?? 'Workout') : 'Free ride'
+  const course = setup.split(' · ')[0]
+  const minutes = `${Math.max(1, Math.round(t.timerMs / 60000))} min`
+  const output = Math.round(t.workJ / 1000).toLocaleString()
+  const cover = coverUrl((!finished && workout && coversFor(s.workouts).get(workout.id)) || FINISH_COVER, true)
+  /** The longest stretch with a new best: the one worth the most. */
+  const gain = gains.length > 0 ? gains[gains.length - 1] : null
+  const stats = [
+    { value: String(Math.round(t.avgPowerW)), label: 'avg watts' },
+    { value: String(Math.round(t.maxPowerW)), label: 'max watts' },
+    { value: String(Math.round(t.avgCadenceRpm)), label: 'avg rpm' },
+    { value: miles(t.distanceM, 1), label: 'miles' },
+    ...(detail.hasAltitude ? [{ value: feet(t.ascentM), label: 'feet climbed' }] : []),
+    ...(t.avgHeartRateBpm !== null ? [{ value: String(Math.round(t.avgHeartRateBpm)), label: 'avg bpm' }] : []),
+    ...(t.maxHeartRateBpm !== null ? [{ value: String(Math.round(t.maxHeartRateBpm)), label: 'max bpm' }] : []),
+  ]
+
+  const onPicture = () => {
+    setMessage(null)
+    setDrawing(true)
+    const d = new Date(t.startT)
+    saveRidePicture(
+      {
+        cover,
+        date: d.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }),
+        title: finished ? 'Arrivo.' : name,
+        facts: finished ? [name, minutes, course] : [minutes, course],
+        output,
+        stats,
+        powerW: detail.powerW,
+        ftpW: detail.zoneFtpW,
+      },
+      fitFileName(t.startT).replace(/\.fit$/, '.jpg'),
+    )
+      .then((how) => how === 'saved' && setMessage('Saved to your downloads.'))
+      .catch((err) => {
+        console.error('Could not make the picture:', err)
+        setMessage('Could not make the picture. Your ride is still saved.')
+      })
+      .finally(() => setDrawing(false))
+  }
+
   return (
-    <div className="flex max-w-7xl flex-col gap-4">
-      {notice}
-      <section aria-label="Ride summary" className="rounded-lg border border-line bg-surface">
-        <div className="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3">
-          <Button onClick={onBack}>← Home</Button>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            {finished && <span className="ww-label">Ride saved</span>}
-            <div className="flex min-w-0 items-center gap-3">
-              <h1 className="truncate text-title font-semibold text-fg">
-                {day}, {time}
-              </h1>
-              {/* The finish screen writes each PR out in the band below. */}
-              {!finished && prs.length > 0 && <PrChip windows={prs} />}
-            </div>
-            <span className="truncate font-mono text-mono text-fg-subtle">{setup}</span>
-          </div>
-          <div className="flex shrink-0 gap-3">
-            <Button variant={confirmDelete ? 'danger' : 'secondary'} onClick={onDelete}>
-              {confirmDelete ? 'Confirm delete' : 'Delete'}
-            </Button>
-            {/* The ride that just ended has its Download FIT in the top bar, with Upload to Strava and New ride. */}
+    <div className="pg-page">
+      <section aria-label="Ride summary" className="pg-hero pg-hero-full pg-summary">
+        <img className="pg-hero-pic" src={cover} alt="" />
+        <div className="pg-veil" aria-hidden />
+        {/* On the picture, so a failed upload is seen without scrolling. */}
+        {notice && <div className="pg-notice">{notice}</div>}
+        <div className="pg-hero-in">
+          <div className="pg-hero-copy">
             {!finished && (
-              <Button variant="primary" onClick={onDownload}>
-                Download FIT
-              </Button>
+              <button type="button" className="pg-back" onClick={onBack}>
+                ← Home
+              </button>
             )}
+            <span className="pg-eyebrow">{finished ? 'Ride saved' : `${day}, ${time}`}</span>
+            <h1>{finished ? 'Arrivo.' : name}</h1>
+            <p className="pg-facts">
+              {finished && <span>{name}</span>}
+              <span>{hms(t.timerMs)}</span>
+              {course && <span>{course}</span>}
+            </p>
+            <div className="pg-actions">
+              <button type="button" className="pg-cta" onClick={onPicture} disabled={drawing}>
+                Save as a picture
+              </button>
+              {/* The ride that just ended has its Download FIT in the top bar, with Upload to Strava and New ride. */}
+              {!finished && (
+                <button type="button" className="pg-ghost" onClick={onDownload}>
+                  Download FIT
+                </button>
+              )}
+            </div>
+            <span className="pg-said" role="status">
+              {message}
+            </span>
+          </div>
+          <div className="pg-output">
+            <span className="pg-eyebrow">Total output</span>
+            <b>
+              <Rolling value={output} roll={arriving} />
+              <small>kJ</small>
+            </b>
+            {/* Its room is kept while the other rides are read, so the number never jumps. */}
+            <span className="pg-gain" data-none={!gain || undefined}>
+              {gain ? `New best ${BEST_LABEL[gain.win]}: ${gain.w} W, up ${gain.w - gain.prevW}` : '\u00a0'}
+            </span>
           </div>
         </div>
-        {message && (
-          <p className="border-b border-line px-6 py-3 text-fg-muted" aria-live="polite">
-            {message}
-          </p>
-        )}
-        {finished && gains.length > 0 && (
-          <ul aria-label="New power bests" className="flex flex-col gap-2 border-b border-line px-6 py-4">
-            {gains.map((g, i) => (
-              <li key={g.win} {...enterAt(arriving, i)}>
-                <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <PrChip windows={[g.win]} />
-                  <span className="font-semibold text-fg">
-                    New best: {BEST_LABEL[g.win]}, {g.w} W
-                  </span>
-                  <span className="font-mono text-mono text-fg-muted">
-                    up {g.w - g.prevW} W from {g.prevW} W
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className="flex flex-wrap items-start gap-x-8 gap-y-4 px-6 py-4">
-          {[
-            <Stat key="time" label="Moving time" value={hms(t.timerMs)} dim={false} />,
-            <Stat key="dist" label="Distance" value={miles(t.distanceM, 2)} unit="mi" dim={false} />,
-            detail.hasAltitude && <Stat key="climb" label="Climbed" value={feet(t.ascentM)} unit="ft" dim={false} />,
-            <Stat key="avgw" label="Avg power" value={String(Math.round(t.avgPowerW))} unit="W" dim={false} />,
-            <Stat key="maxw" label="Max power" value={String(Math.round(t.maxPowerW))} unit="W" dim={false} />,
-            <Stat key="work" label="Work" value={Math.round(t.workJ / 1000).toLocaleString()} unit="kJ" dim={false} />,
-            <Stat key="cad" label="Avg cadence" value={String(Math.round(t.avgCadenceRpm))} unit="rpm" dim={false} />,
-            t.avgHeartRateBpm !== null && <Stat key="avghr" label="Avg heart rate" value={String(Math.round(t.avgHeartRateBpm))} unit="bpm" dim={false} />,
-            t.maxHeartRateBpm !== null && <Stat key="maxhr" label="Max heart rate" value={String(Math.round(t.maxHeartRateBpm))} unit="bpm" dim={false} />,
-          ]
-            .filter((x): x is ReactElement => !!x)
-            // On arrival each stat enters once, a step after the one before. Opened from Home they are just there.
-            .map((stat, i) => (
-              <div key={stat.key} {...enterAt(arriving, gains.length + i)}>
-                {stat}
-              </div>
-            ))}
+        <div className="pg-strip">
+          {stats.map((x, i) => (
+            <span key={x.label} {...enterAt(arriving, i)}>
+              <b>{x.value}</b>
+              {x.label}
+            </span>
+          ))}
         </div>
+        <PowerSkyline powerW={detail.powerW} ftpW={detail.zoneFtpW} draw={arriving} />
+      </section>
 
-        <div className="flex flex-col gap-4 border-t border-line px-6 py-4">
+      <div className="pg-body">
+        <section className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
-            <h2 className="font-semibold text-fg">The ride</h2>
+            <h2>The ride</h2>
             <p className="text-fg-muted">
               Over moving time{paused >= 1000 ? `; ${hms(paused)} of pauses left out` : ''}.
               {detail.lapStarts.length > 0 ? ' The faint lines are the workout intervals.' : ''}
             </p>
           </div>
           <RideCharts detail={detail} drawIn={arriving} />
-        </div>
+        </section>
 
-        <div className="flex flex-col gap-4 border-t border-line px-6 py-4">
+        <section className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
-            <h2 className="font-semibold text-fg">Time in zone</h2>
+            <h2>Time in zone</h2>
             <p className="text-fg-muted">
               {detail.ownFtp
                 ? `Each second by its power, in the zones for the FTP you rode it at, ${detail.zoneFtpW} W.`
@@ -262,11 +301,11 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
               )
             })}
           </div>
-        </div>
+        </section>
 
-        <div className="flex flex-col gap-4 border-t border-line px-6 py-4">
+        <section className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
-            <h2 className="font-semibold text-fg">Power bests</h2>
+            <h2>Power bests</h2>
             <p className="text-fg-muted">This ride's best average power over each stretch, with no stop in it. PR: it beat every earlier ride.</p>
           </div>
           <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
@@ -280,8 +319,14 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
               )
             })}
           </div>
+        </section>
+
+        <div>
+          <Button variant={confirmDelete ? 'danger' : 'secondary'} onClick={onDelete}>
+            {confirmDelete ? 'Confirm delete' : 'Delete this ride'}
+          </Button>
         </div>
-      </section>
+      </div>
     </div>
   )
 }
