@@ -112,8 +112,8 @@ export function aspen(leaves: number, size: number, seed: number) {
   return geo(P, N, C)
 }
 
-/** A tuft of grass, one unit tall. Color runs from the ground's color at the root to a lighter tip. */
-export function tuft(blades: number, seed: number) {
+/** A tuft of grass, one unit tall. Color runs from the ground's color at the root to a lighter tip. Fewer, wider blades (`wide`) cover the same ground from further away. */
+export function tuft(blades: number, seed: number, wide = 1) {
   const P: number[] = [],
     N: number[] = [],
     C: number[] = [],
@@ -123,7 +123,7 @@ export function tuft(blades: number, seed: number) {
       ox = (R() - 0.5) * 0.62,
       oz = (R() - 0.5) * 0.62,
       h = 0.55 + R() * 0.5,
-      w = 0.009 + R() * 0.01,
+      w = (0.009 + R() * 0.01) * wide,
       lean = 0.1 + R() * 0.42,
       b = R() * 6.283
     const wx = Math.cos(a) * w,

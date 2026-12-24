@@ -458,7 +458,9 @@ function Timing({ stage }: { stage: { current: typeof Stage | null } }) {
     <div className="ww-world-timing ww-world-panel ww-world-label">
       {t ? (
         <>
-          <b className="font-semibold">{Math.round(t.fps)} fps</b> · slowest {Math.round(t.low)} · {t.width} x {t.height} · detail {Math.round(t.detail * 100)}%
+          <b className="font-semibold">{Math.round(t.fps)} fps</b> · slowest {Math.round(t.low)} · {t.width} x {t.height} · level {t.level} of {t.levels}
+          <br />
+          graphics {t.gpuMs === null ? 'not timed' : `${t.gpuMs.toFixed(1)} ms`} · processor {t.cpuMs.toFixed(1)} ms
           <br />
           {t.gpu}
         </>
