@@ -6,13 +6,13 @@ import { flushSync } from 'react-dom'
  * what is on the page is drawn as a move from the old layout to the new one,
  * with the browser's View Transitions (Chrome and Edge, the browsers the app
  * runs in). No library. `kind` is put on <html> as `data-vt` while it runs, so
- * the stylesheet can tell a step forward from a step back.
+ * the stylesheet can tell one kind of move from another.
  *
  * Without the API, or with prefers-reduced-motion, the change just happens.
  * `update` must change state synchronously; it is flushed to the page inside
  * the transition. Returns when the move has finished.
  */
-export function moveLayout(update: () => void, kind: MoveKind | 'step-next' | 'step-back'): Promise<void> {
+export function moveLayout(update: () => void, kind: MoveKind): Promise<void> {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (typeof document.startViewTransition !== 'function' || reduced) {
     update()
@@ -35,9 +35,7 @@ export function moveLayout(update: () => void, kind: MoveKind | 'step-next' | 's
  * kind runs (the `ww-move-*` classes in index.css), so at rest nothing is
  * named and a move never captures more than it animates.
  */
-export type MoveKind = 'step' | 'open' | 'reflow' | 'course'
-export const MOVE_ANY = 'ww-move-any'
-export const MOVE_STEP = 'ww-move-step'
+export type MoveKind = 'open' | 'reflow'
 export const MOVE_CARD = 'ww-move-card'
 export const MOVE_OPEN = 'ww-move-open'
 /** The style that carries the name: `open` is the name used while a card opens or closes, if it differs. */

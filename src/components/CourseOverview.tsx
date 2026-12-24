@@ -9,14 +9,12 @@ const MIN_RANGE_M = 15 // keep near-flat courses from looking mountainous
 const TIP_GAP = 8
 
 /**
- * The route at a glance, for the course picker: distance, climbing, low and
+ * The route at a glance, for a workout's page: distance, climbing, low and
  * high points over the elevation profile. A hairline marks the start mile.
- * `drawKey` is a count of picks: when it changes after the first render the
- * profile is drawn in, left to right (see "Motion" in DESIGN.md).
  * Pointing at the profile shows a cursor and the mile, elevation and grade
  * there, in an overlay that takes no space.
  */
-export function CourseOverview({ course, startMi, drawKey = 0 }: { course: Course; startMi: number; drawKey?: number }) {
+export function CourseOverview({ course, startMi }: { course: Course; startMi: number }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 600, h: 104 })
   /** Meters along the course under the pointer, or null. */
@@ -100,7 +98,6 @@ export function CourseOverview({ course, startMi, drawKey = 0 }: { course: Cours
           {startMi > 0 && <line x1={shape.startX} x2={shape.startX} y1={0} y2={h} stroke="var(--ww-accent)" strokeWidth={2} />}
         </svg>
         {/* The cover that draws the profile in. A new one for every pick, so it plays again. */}
-        {drawKey > 0 && <span key={drawKey} aria-hidden className="ww-draw-in" />}
         {point && (
           <>
             {/* fg, never Olive: Olive here is the start mile. Two-tone, so it reads over the fill. */}

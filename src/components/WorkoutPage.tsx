@@ -1,215 +1,362 @@
-import type { ReactNode } from 'react'
-import type { RideSnapshot } from '../lib/ride'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { coversFor, coverUrl } from '../lib/covers'
 import { METERS_PER_MILE } from '../lib/physics'
-import { MOVE_ANY, MOVE_STEP, moveLayout, moveStyle } from '../lib/viewTransition'
-import { formatDuration } from '../lib/workout'
+import type { RideSnapshot, StagedCourse, WorkoutOption } from '../lib/ride'
+import { MOVE_CARD, MOVE_OPEN, moveLayout, moveName, moveStyle } from '../lib/viewTransition'
+import { targetPct, ZONES, zoneAt } from '../lib/workout'
+import { LENGTHS, lengthOf, type LengthId } from '../lib/workoutLength'
 import { Button } from './Button'
-import { CoursePicker } from './CoursePicker'
-import { WorkoutPicker } from './WorkoutPicker'
+import { CardProfile } from './CardProfile'
+import { CourseOverview } from './CourseOverview'
+import { Skyline } from './Skyline'
+import { levelOf, minutes, shortName, WorkoutCard } from './WorkoutCard'
+
+/** The page of a ride with no workout. Not a workout's id: those come from files and the builder. */
+export const FREE_RIDE = 'free-ride'
+const FREE_COVER = 'd2'
+const LIBRARY_COVER = 'd4'
+const LEVELS = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'hard', label: 'Hard' },
+] as const
+const CONFIRM_MS = 3000
+/** The card's picture grows into the page, and shrinks back into its card. See moveLayout. */
+const PICTURE = moveStyle('', 'ww-open-panel')
 
 interface WorkoutPageProps {
   s: RideSnapshot
-  /** Pick a course on this tab (null is a flat road). Nothing reaches the Ride tab. */
-  onStageCourse: (id: string | null) => void
-  onStartMi: (mi: number) => void
-  /** Pick a workout on this tab (null is a free ride). Nothing reaches the Ride tab. */
-  onStageWorkout: (id: string | null) => void
-  /**
-   * Put the setup on the Ride tab and go there. With a workout id, that
-   * workout is picked first ("Ride this workout"); with none, the picks as they stand (Done).
-   */
-  onConfirm: (workoutId?: string) => void
-  /** Which step shows. Kept by the app, so a trip to the builder comes back to step 2. */
-  step: 0 | 1
-  onStep: (step: 0 | 1) => void
-  onNewWorkout: () => void
-  onEditWorkout: (id: string) => void
-  onCopyWorkout: (id: string) => void
-  onRemoveWorkout: (id: string) => void
-  /** The selected workout's overview is open. Kept by the app, so saving in the builder lands on it. */
+  notice?: ReactNode
+  /** The workout whose page is open (FREE_RIDE for none), or null for the library. Kept by the app, so saving in the builder lands on it. */
   detail: string | null
   onDetail: (id: string | null) => void
-  notice?: ReactNode
+  /** Pick a road (null is a flat road). Nothing reaches the Ride tab. */
+  onStageCourse: (id: string | null) => void
+  onStartMi: (mi: number) => void
+  /** Ride this: the picked road and this workout (null for none) go on the Ride tab. The one way a setup gets there. */
+  onRide: (workoutId: string | null) => void
+  onNew: () => void
+  onEdit: (id: string) => void
+  onCopy: (id: string) => void
+  onRemove: (id: string) => void
 }
-
-/** A setup, staged or on the ride, reduced to what the setup line says. */
-interface Setup {
-  course: { name: string; lengthMi: number; startMi: number } | null
-  workout: { name: string; durationS: number; rampTest: boolean } | null
-}
-
-/** What the rider picked on this tab. */
-function stagedSetup(s: RideSnapshot): Setup {
-  const c = s.staged.course
-  const w = s.staged.workout
-  return {
-    course: c ? { name: c.course.name, lengthMi: c.course.lengthM / METERS_PER_MILE, startMi: c.startMi } : null,
-    workout: w ? { name: w.name, durationS: w.durationS, rampTest: w.rampTest } : null,
-  }
-}
-
-/** What the Ride tab has: the confirmed setup. */
-export function rideSetup(s: RideSnapshot): Setup {
-  const c = s.course
-  const w = s.workout
-  return {
-    course: c ? { name: c.course.name, lengthMi: c.course.lengthM / METERS_PER_MILE, startMi: c.startMi } : null,
-    workout: w ? { name: w.workout.name, durationS: w.totalS, rampTest: !!w.workout.rampTest } : null,
-  }
-}
-
-/** The setup in one line: "Test Hills · Sweet Spot 3x12", "Test Hills · Free ride", "Flat road · Free ride". */
-export function setupName(x: Setup): string {
-  return `${x.course?.name ?? 'Flat road'} · ${x.workout?.name ?? 'Free ride'}`
-}
-
-/** What the trainer will do with this setup, in a few words. */
-export function setupDetail(x: Setup): string {
-  const c = x.course
-  const w = x.workout
-  const where = c ? `${(c.lengthMi - c.startMi).toFixed(1)} mi${c.startMi > 0 ? ` from mile ${c.startMi.toFixed(1)}` : ''}` : null
-  const what = w
-    ? `${w.rampTest ? 'ramp test' : formatDuration(w.durationS)}, the workout sets the load`
-    : c
-      ? 'the hills set the load'
-      : 'you set the load'
-  return where ? `${where} · ${what}` : what
-}
-
-/** Layout moves (see moveLayout): the step's content slides, and the setup line under it moves to its new place. */
-const STEP_BODY = moveStyle('ww-step')
-const SETUP_LINE = moveStyle('ww-setup-line')
-
-const STEPS = [
-  { title: '1. Choose your course', help: 'Where you ride. The course sets elevation, speed and distance.' },
-  { title: '2. Choose your workout', help: 'What the trainer does. A workout sets power targets; a free ride leaves it to the course or to you.' },
-] as const
 
 /**
- * Plan the next ride in two steps: the course, then the workout. The picks
- * are staged here and reach the Ride tab only when the rider confirms them
- * (Ride this workout, or Done). With a workout the trainer follows its
- * targets (ERG); on a course with no workout it follows the hills (Grade);
- * the rider can always switch on the Ride tab.
- * Open until Start is pressed (connected or not). Locked from Start until New ride.
+ * Plan the next ride: a wall of places to ride, and a page for each. Pick a
+ * workout, pick a road, Ride this. Open until Start is pressed, locked from
+ * Start until New ride.
  */
-export function WorkoutPage({
-  s,
-  notice,
-  onStageCourse,
-  onStartMi,
-  onStageWorkout,
-  onConfirm,
-  step,
-  onStep: setStep,
-  onNewWorkout,
-  onEditWorkout,
-  onCopyWorkout,
-  onRemoveWorkout,
-  detail,
-  onDetail,
-}: WorkoutPageProps) {
-  const locked = !s.canChooseCourse
-  /** Step slide: forward comes in from the right, back from the left. */
-  const goStep = (to: 0 | 1) => void moveLayout(() => setStep(to), to > step ? 'step-next' : 'step-back')
-  /** Looking at a workout, or back to the grid: the card opens into the overview and closes back into the card. */
-  const setDetail = (id: string | null) => void moveLayout(() => onDetail(id), 'open')
-  // Locked: the ride's own setup. Otherwise: the picks on this tab, and what the Ride tab has if that differs.
-  const shown = locked ? rideSetup(s) : stagedSetup(s)
-  const summary = (
-    <div className="flex min-w-0 flex-col gap-1" aria-live="polite">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-        <span className="ww-label">{locked ? (s.phase === 'ended' ? 'Last ride' : 'Riding') : 'Picked'}</span>
-        <span className="font-semibold text-fg">{setupName(shown)}</span>
-        <span className="font-mono text-mono text-fg-subtle">{setupDetail(shown)}</span>
+export function WorkoutPage(props: WorkoutPageProps) {
+  const { s, detail, onDetail } = props
+  const covers = useMemo(() => coversFor(s.workouts), [s.workouts])
+  /** The card that is open, or was a moment ago: the picture grows out of it and back into it. */
+  const [opened, setOpened] = useState(detail)
+  if (detail && opened !== detail) setOpened(detail)
+  // The filters are kept here, so the way back from a workout is the same wall.
+  const [length, setLength] = useState<LengthId | null>(null)
+  const [level, setLevel] = useState<string | null>(null)
+  const [mine, setMine] = useState(false)
+
+  const open = (id: string) => {
+    // The name goes on this card first, so the move starts from it.
+    flushSync(() => setOpened(id))
+    void moveLayout(() => {
+      onDetail(id)
+      window.scrollTo(0, 0)
+    }, 'open')
+  }
+  const back = () => {
+    void moveLayout(() => {
+      flushSync(() => onDetail(null))
+      // Back to the card that was opened, not to the top of the wall.
+      document.querySelector(`[data-card="${CSS.escape(opened ?? '')}"]`)?.scrollIntoView({ block: 'center' })
+    }, 'open')
+  }
+  /** The cards that stay move to their new places; the rest fade. */
+  const reflow = (update: () => void) => void moveLayout(update, 'reflow')
+
+  if (!s.canChooseCourse) return <Locked s={s} notice={props.notice} />
+
+  const w = detail && detail !== FREE_RIDE ? (s.workouts.find((x) => x.id === detail) ?? null) : null
+  if (w || detail === FREE_RIDE) return <Detail key={detail} {...props} w={w} cover={(w && covers.get(w.id)) || FREE_COVER} onBack={back} />
+
+  const filtering = length !== null || level !== null || mine
+  const shown = s.workouts.filter((x) => (length === null || lengthOf(x) === length) && (level === null || x.tag === level) && (!mine || x.source !== 'builtin'))
+
+  const pill = (key: string, label: string, on: boolean, press: () => void) => (
+    <button key={key} type="button" aria-pressed={on} onClick={() => reflow(press)}>
+      {label}
+    </button>
+  )
+  return (
+    <div className="pg-page">
+      <section className="pg-hero pg-hero-band">
+        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, true)} alt="" />
+        <div className="pg-veil" aria-hidden />
+        <div className="pg-hero-in">
+          <h1>Workouts</h1>
+          <button type="button" className="pg-ghost" onClick={props.onNew}>
+            Build your own
+          </button>
+        </div>
+      </section>
+      <div className="pg-body pg-library">
+        {props.notice}
+        <div className="pg-filters">
+          <span role="group" aria-label="Length">
+            {LENGTHS.map((l) => pill(l.id, l.label, length === l.id, () => setLength(length === l.id ? null : l.id)))}
+          </span>
+          <span role="group" aria-label="Difficulty">
+            {LEVELS.map((l) => pill(l.id, l.label, level === l.id, () => setLevel(level === l.id ? null : l.id)))}
+          </span>
+          <span role="group" aria-label="Whose">
+            {pill('mine', 'Yours', mine, () => setMine(!mine))}
+          </span>
+          <em aria-live="polite">
+            {shown.length} {shown.length === 1 ? 'workout' : 'workouts'}
+          </em>
+        </div>
+        <div className="pg-grid">
+          {!filtering && (
+            <button type="button" className={`pg-card ${MOVE_CARD}`} style={moveStyle('ww-card-free')} data-card={FREE_RIDE} onClick={() => open(FREE_RIDE)}>
+              <span className={`pg-card-pic ${opened === FREE_RIDE ? MOVE_OPEN : ''}`} style={PICTURE}>
+                <img src={coverUrl(FREE_COVER)} alt="" draggable={false} />
+              </span>
+              <span className="pg-card-name">Free ride</span>
+              <span className="pg-card-meta">no targets</span>
+            </button>
+          )}
+          {shown.map((x) => (
+            <WorkoutCard
+              key={x.id}
+              w={x}
+              cover={covers.get(x.id) as string}
+              ftpW={s.profile.ftpW}
+              onOpen={() => open(x.id)}
+              className={MOVE_CARD}
+              style={moveStyle(moveName('ww-card', x.id))}
+              picture={opened === x.id ? { className: MOVE_OPEN, style: PICTURE } : undefined}
+            />
+          ))}
+        </div>
+        {!s.workoutsLoaded && <p className="text-fg-muted">Loading workouts</p>}
+        {s.workoutsLoaded && shown.length === 0 && (
+          <p className="text-fg-muted">
+            {mine && !s.workouts.some((x) => x.source !== 'builtin')
+              ? 'None yet. Build your own, or import a ZWO file on the Profile tab.'
+              : 'No workouts match these filters.'}
+          </p>
+        )}
       </div>
-      {!locked && (
-        <span className="text-fg-muted">
-          {s.staged.onRide
-            ? 'This is on the Ride tab now.'
-            : `Not on the Ride tab yet. The Ride tab has ${setupName(rideSetup(s))}.`}
-        </span>
-      )}
     </div>
   )
+}
 
-  if (locked) {
-    return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-title font-semibold text-fg">Workout</h1>
-        {notice}
-        <div className="flex flex-wrap items-baseline justify-between gap-4 rounded-lg border border-line bg-surface px-6 py-4">
-          {summary}
-          <span className="text-fg-muted">
-            {s.phase === 'ended' ? 'Press New ride to pick the next one.' : 'End the ride to change it.'}
-          </span>
+/** From Start until New ride: what is on the bike, and nothing to change. */
+function Locked({ s, notice }: { s: RideSnapshot; notice?: ReactNode }) {
+  const ended = s.phase === 'ended'
+  return (
+    <div className="pg-page">
+      <section className="pg-hero pg-hero-full">
+        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, true)} alt="" />
+        <div className="pg-veil" aria-hidden />
+        {notice && <div className="pg-notice">{notice}</div>}
+        <div className="pg-hero-in">
+          <div className="pg-hero-copy">
+            <span className="pg-eyebrow">{ended ? 'Just ridden' : 'Riding now'}</span>
+            <h1>{s.workout ? shortName(s.workout.workout.name) : 'Free ride'}</h1>
+            <p className="pg-facts">
+              <span>{s.course?.course.name ?? 'Flat road'}</span>
+              <span>{ended ? 'Press New ride to pick the next one' : 'End the ride to pick another'}</span>
+            </p>
+          </div>
         </div>
-      </div>
-    )
-  }
+        {s.workout && <Skyline intervals={s.workout.intervals} ftpW={s.profile.ftpW} totalS={s.workout.totalS} />}
+      </section>
+    </div>
+  )
+}
+
+/** One workout, or a free ride: its picture fills the window, with the plan along the foot and the road to ride it on. */
+function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartMi, onRide, onEdit, onCopy, onRemove }: WorkoutPageProps & { w: WorkoutOption | null; cover: string; onBack: () => void }) {
+  const ftp = s.profile.ftpW
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  useEffect(() => {
+    if (!confirmDelete) return
+    const t = setTimeout(() => setConfirmDelete(false), CONFIRM_MS)
+    return () => clearTimeout(t)
+  }, [confirmDelete])
+  const plan = useMemo(() => {
+    const zoneS = ZONES.map(() => 0)
+    let kj = 0
+    for (const iv of w?.intervals ?? []) {
+      const pct = (targetPct(iv.from, ftp) + targetPct(iv.to, ftp)) / 2
+      zoneS[zoneAt(pct, ftp) - 1] += iv.durS
+      kj += ((pct / 100) * ftp * iv.durS) / 1000
+    }
+    return { zoneS, kj: Math.round(kj), most: Math.max(1, ...zoneS) }
+  }, [w, ftp])
+  const road = s.staged.course
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className={`flex flex-col gap-1 ${MOVE_STEP}`} style={moveStyle('ww-step-head')}>
-        <span className="font-mono text-mono text-fg-subtle">Step {step + 1} of 2</span>
-        <h1 className="text-title font-semibold text-fg">{STEPS[step].title}</h1>
-        <p className="text-fg-muted">{STEPS[step].help}</p>
-      </div>
-      {notice}
-      {step === 0 ? (
-        <>
-          <div className={MOVE_STEP} style={STEP_BODY}>
-            <CoursePicker
-              courses={s.courses}
-              loaded={s.coursesLoaded}
-              selected={s.staged.course}
-              // The overview opens under the grid and the setup line moves down to make room.
-              onSelect={(id) => void moveLayout(() => onStageCourse(id), 'course')}
-              onStartMi={onStartMi}
-            />
-          </div>
-          <div className={`flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-surface px-6 py-4 ${MOVE_ANY}`} style={SETUP_LINE}>
-            {summary}
-            <Button variant="primary" onClick={() => goStep(1)}>
-              Next: choose your workout
-            </Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={MOVE_STEP} style={STEP_BODY}>
-          <WorkoutPicker
-            workouts={s.workouts}
-            loaded={s.workoutsLoaded}
-            pickedId={s.staged.workout?.id ?? null}
-            onRideId={s.workout?.workout.id ?? null}
-            onCourse={!!s.staged.course}
-            ftpW={s.profile.ftpW}
-            onFreeRide={() => onStageWorkout(null)}
-            detail={detail}
-            onDetail={setDetail}
-            onRide={onConfirm}
-            onNew={onNewWorkout}
-            onEdit={onEditWorkout}
-            onCopy={onCopyWorkout}
-            onRemove={onRemoveWorkout}
-          />
-          </div>
-          <div className={`flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-surface px-6 py-4 ${MOVE_ANY}`} style={SETUP_LINE}>
-            {summary}
-            <div className="flex shrink-0 gap-3">
-              <Button onClick={() => goStep(0)}>Back</Button>
-              {/* In a workout's overview, "Ride this workout" is the one primary button. */}
-              {!detail && (
-                // Confirms exactly the line beside it: the picked course with the picked workout or free ride.
-                <Button variant="primary" onClick={() => onConfirm()}>
-                  Done: go to Ride
-                </Button>
+    <div className="pg-page">
+      <section className={`pg-hero pg-hero-full pg-detail ${MOVE_OPEN}`} style={PICTURE} aria-label={w?.name ?? 'Free ride'}>
+        <img className="pg-hero-pic" src={coverUrl(cover, true)} alt="" />
+        <div className="pg-veil" aria-hidden />
+        {notice && <div className="pg-notice">{notice}</div>}
+        <div className="pg-hero-in">
+          <div className="pg-hero-copy">
+            <button type="button" className="pg-back" onClick={onBack}>
+              ← Workouts
+            </button>
+            <h1>{w ? shortName(w.name) : 'Free ride'}</h1>
+            <p className="pg-facts">
+              {w ? (
+                <>
+                  <span>{w.rampTest ? 'Runs until you stop' : minutes(w)}</span>
+                  {levelOf(w) && <span>{levelOf(w)}</span>}
+                  {!w.rampTest && <span>{plan.kj.toLocaleString()} kJ</span>}
+                  <span>
+                    {w.intervals.length} {w.intervals.length === 1 ? 'interval' : 'intervals'}
+                  </span>
+                </>
+              ) : (
+                <span>{road ? 'The hills set the load' : 'You set the load'}</span>
+              )}
+            </p>
+            <div className="pg-actions">
+              <button type="button" className="pg-cta" onClick={() => onRide(w?.id ?? null)}>
+                Ride this
+              </button>
+              {w?.source === 'custom' && (
+                <button type="button" className="pg-ghost" onClick={() => onEdit(w.id)}>
+                  Edit
+                </button>
+              )}
+              {w && (
+                <button type="button" className="pg-ghost" onClick={() => onCopy(w.id)}>
+                  Edit a copy
+                </button>
               )}
             </div>
           </div>
-        </>
+          <Roads s={s} onStageCourse={onStageCourse} onStartMi={onStartMi} />
+        </div>
+        {w && <Skyline key={w.id} intervals={w.intervals} ftpW={ftp} totalS={Math.max(1, w.durationS)} labels />}
+      </section>
+      {(w || road) && (
+        <div className="pg-body">
+          {w && (
+            <div className="pg-plan">
+              <section aria-label="The plan">
+                <h2>The plan</h2>
+                {w.description && <p>{w.description}</p>}
+                <p>Watts are for your FTP of {ftp} W.</p>
+              </section>
+              <section className="pg-zones" aria-label="Planned time in each power zone">
+                {ZONES.map(
+                  (z, i) =>
+                    plan.zoneS[i] > 0 && (
+                      <span key={z.zone}>
+                        <i>Z{z.zone}</i>
+                        <em>{z.name}</em>
+                        <u style={{ width: `${(plan.zoneS[i] / plan.most) * 100}%`, background: `var(--ww-z${z.zone})` }} />
+                        <b>{plan.zoneS[i] < 60 ? '<1' : Math.round(plan.zoneS[i] / 60)} min</b>
+                      </span>
+                    ),
+                )}
+              </section>
+            </div>
+          )}
+          {road && (
+            <section className="flex flex-col gap-6" aria-label="The road">
+              <h2>{road.course.name}</h2>
+              <CourseOverview course={road.course} startMi={road.startMi} />
+            </section>
+          )}
+          {w && w.source !== 'builtin' && (
+            <div>
+              <Button
+                variant={confirmDelete ? 'danger' : 'secondary'}
+                onClick={() => {
+                  if (!confirmDelete) return setConfirmDelete(true)
+                  onDetail(null)
+                  onRemove(w.id)
+                }}
+              >
+                {confirmDelete ? 'Confirm delete' : 'Delete this workout'}
+              </Button>
+            </div>
+          )}
+        </div>
       )}
+    </div>
+  )
+}
+
+/** The road to ride it on: flat, or a course, and where on it to start. */
+function Roads({ s, onStageCourse, onStartMi }: { s: RideSnapshot; onStageCourse: (id: string | null) => void; onStartMi: (mi: number) => void }) {
+  const road = s.staged.course
+  return (
+    <div className="pg-roads">
+      <span className="pg-eyebrow">Ride it on</span>
+      <div role="radiogroup" aria-label="Road" className="pg-roads-list">
+        <button type="button" role="radio" aria-checked={!road} onClick={() => onStageCourse(null)}>
+          <span className="pg-road-line" />
+          <b>Flat road</b>
+          <i>no hills</i>
+        </button>
+        {s.courses.map((c) => (
+          <button key={c.id} type="button" role="radio" aria-checked={road?.course.id === c.id} onClick={() => onStageCourse(c.id)}>
+            <CardProfile points={c.profile} />
+            <b>{c.name}</b>
+            <i>
+              {c.lengthMi.toFixed(1)} mi · {Math.round(c.ascentFt).toLocaleString()} ft
+            </i>
+          </button>
+        ))}
+      </div>
+      {road && <StartMile key={road.course.id} road={road} onStartMi={onStartMi} />}
+    </div>
+  )
+}
+
+function StartMile({ road, onStartMi }: { road: StagedCourse; onStartMi: (mi: number) => void }) {
+  const { startMi } = road
+  const [text, setText] = useState(startMi.toFixed(1))
+  useEffect(() => setText(startMi.toFixed(1)), [startMi])
+  const lengthMi = road.course.lengthM / METERS_PER_MILE
+  const commit = () => {
+    const v = Number.parseFloat(text)
+    if (Number.isFinite(v)) onStartMi(v)
+    // Also when the number was cut to the course: the field shows what the ride will use.
+    setText((Number.isFinite(v) ? Math.min(Math.max(0, v), lengthMi) : startMi).toFixed(1))
+  }
+  return (
+    <div className="pg-start">
+      <label htmlFor="start-mi">Start at mile</label>
+      <input
+        id="start-mi"
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={Math.max(0, lengthMi - 0.1)}
+        step={0.1}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          e.stopPropagation()
+        }}
+      />
+      {startMi > 0 && (
+        <button type="button" onClick={() => onStartMi(0)}>
+          From the start
+        </button>
+      )}
+      {road.lastEndMi !== null && startMi > 0 && Math.abs(road.lastEndMi - startMi) < 0.06 && <span>where you stopped last time</span>}
     </div>
   )
 }

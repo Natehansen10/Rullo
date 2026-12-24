@@ -399,9 +399,7 @@ export default function App() {
         setBackupNote(`${err instanceof Error ? err.message : 'Could not read that file.'} Nothing was changed.`)
       })
   }
-  /** Step of the Workout tab. Kept here so the builder can send the rider back to step 2. */
-  const [workoutStep, setWorkoutStep] = useState<0 | 1>(0)
-  /** The selected workout's overview is open on step 2. */
+  /** The page open on the Workout tab. Kept here so the builder and Home can open one. */
   const [workoutDetail, setWorkoutDetail] = useState<string | null>(null)
 
   /** Open the workout builder on a new workout, a custom workout (edit) or a copy of any workout. */
@@ -674,7 +672,7 @@ export default function App() {
   /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
   /** The page opens on a picture that runs up behind the top bar. */
-  const overPicture = route === 'home' || route === 'summary'
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
@@ -1004,11 +1002,13 @@ export default function App() {
           <HomePage
             s={s}
             riderName={riderName}
-            onSetup={() => go('workout')}
+            onSetup={() => {
+              setWorkoutDetail(null)
+              go('workout')
+            }}
             onRide={() => go('ride')}
             onOpen={(id) => {
               setWorkoutDetail(id)
-              setWorkoutStep(1)
               go('workout')
             }}
             onDeleted={onRideDeleted}
@@ -1085,36 +1085,31 @@ export default function App() {
             onSaved={(id) => {
               // Like Zwift: Save lands on the new workout's overview, ready to ride.
               setWorkoutDetail(id)
-              setWorkoutStep(1)
               go('workout')
             }}
             onClose={(returnTo) => {
-              if (returnTo === 'workout') setWorkoutStep(1)
               go(returnTo)
             }}
           />
         </main>
       ) : route === 'workout' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main>
           <WorkoutPage
             s={s}
             notice={s.notice && <Notice title={s.notice} />}
+            detail={workoutDetail}
+            onDetail={setWorkoutDetail}
             onStageCourse={(id) => void ride.stageCourse(id)}
             onStartMi={ride.setStartMi}
-            onStageWorkout={ride.stageWorkout}
-            onConfirm={(workoutId) => {
+            onRide={(workoutId) => {
               // The only way a setup reaches the Ride tab.
               ride.confirmSetup(workoutId)
               go('ride')
             }}
-            step={workoutStep}
-            onStep={setWorkoutStep}
-            onNewWorkout={() => openBuilder('new', null, 'workout')}
-            onEditWorkout={(id) => openBuilder('edit', id, 'workout')}
-            onCopyWorkout={(id) => openBuilder('copy', id, 'workout')}
-            onRemoveWorkout={(id) => void ride.removeWorkout(id)}
-            detail={workoutDetail}
-            onDetail={setWorkoutDetail}
+            onNew={() => openBuilder('new', null, 'workout')}
+            onEdit={(id) => openBuilder('edit', id, 'workout')}
+            onCopy={(id) => openBuilder('copy', id, 'workout')}
+            onRemove={(id) => void ride.removeWorkout(id)}
           />
         </main>
       ) : (
