@@ -135,7 +135,7 @@
 .pg-roads-list b { overflow: hidden; align-self: end; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .pg-roads-list i { align-self: start; font-size: 13px; font-style: normal; color: var(--ww-fg-muted); }
 .pg-start { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px; font-size: 14px; }
-.pg-start input { width: 7ch; height: 36px; padding: 0 10px; border-radius: 10px; font-size: 16px; font-weight: 700; background: var(--ww-raised); font-variant-numeric: tabular-nums; }
+.pg-start input { width: 9ch; height: 36px; padding: 0 10px; border-radius: 10px; font-size: 16px; font-weight: 700; background: var(--ww-raised); font-variant-numeric: tabular-nums; }
 .pg-start button { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .pg-start span { width: 100%; font-size: 13px; color: var(--ww-fg-muted); }
 .pg-plan { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 64px; }
