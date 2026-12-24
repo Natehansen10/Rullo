@@ -9,3 +9,11 @@ Read `Weem Watts App Scope.md` and `DESIGN.md` before any work. Use only DESIGN.
 - **Colors:** hex values live only in `src/styles/tokens.css`. The one exception is Strava's own button image in `public/strava/` (see "The Strava exception" in DESIGN.md).
 - **Code reuse:** MIT or Apache-2.0 only (GPX Rider, Croissant Ride, serpentine). Keep license notices in copied files. Never copy from AGPL repos (Auuki, OpenRadlr) or unlicensed repos (ride-hud).
 - **Check before committing:** `npm run build` passes, `npm run contrast` passes if a color token changed, and `?fake=1` still updates every number once a second (the Ride tab is `#/ride`; the app opens on Home at `#/`).
+
+## How to work with Nate
+- **Finish the job.** Make the calls that have a sensible default and say what you chose. The one stop: anything that changes how a screen looks gets a mockup first, made from a screenshot of the real screen, and waits for his yes.
+- **Do what he asked.** List other ideas at the end and leave them alone.
+- **Checks.** While working, check only what you changed. Run the full checks once, at the end. Don't benchmark or re-run something that already passed unless he asks. For trainer control, saved rides, sync or sign-in, check as much as you need to.
+- **Before you say done:** open the app with `?fake=1`, use the thing you changed the way a rider would, and look at a screenshot of it. Then say in plain words what you did not check.
+- **Merging.** Open a pull request. When the checks pass, merge it yourself and tell him what changed and how to undo it. If it turns out wrong, revert first, then fix.
+- **Ask before** changing live Supabase data or access rules, touching secrets, deleting saved rides, or adding a paid service.
