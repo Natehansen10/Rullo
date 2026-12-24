@@ -1,5 +1,7 @@
 # Finish screen (Nov 24, 2026)
 
+> Restyled on Dec 24, 2026: see `docs/app-look.md`. How a ride ends, and what the top bar holds, did not change. The one primary is now Save as a picture on the page.
+
 Asked for by Nate on Nov 24, 2026. A ride now has an ending: Confirm end opens the ride's summary, and the summary knows the ride was just finished. Nothing sent to the trainer changed, and how and when a ride is saved did not change. It still needs one real ride, for the reasons under "Needs a real ride".
 
 ![The finish screen after a ride with a PR](screenshots/finish-pr.png)

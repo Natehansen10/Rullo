@@ -1,5 +1,7 @@
 # Motion
 
+> Dec 24, 2026: the Workout tab was rebuilt. The step slide and the course overview's move are gone, and a card now opens into a full page. DESIGN.md has the rules in force; the notes below are the history.
+
 Make the Ride screen feel alive without breaking "calm while riding". The rules are the Motion section of `DESIGN.md`. This file is the record: what each phase built, what was left alone and why, and what is queued.
 
 ## Phase 1 (Nov 21, 2026): the Ride screen

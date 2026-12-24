@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { coverUrl } from '../lib/covers'
 import type { WorkoutOption } from '../lib/ride'
 import { Skyline } from './Skyline'
@@ -9,10 +10,27 @@ export const levelOf = (w: WorkoutOption) => (w.tag ? (LEVEL[w.tag] ?? w.tag) : 
 export const shortName = (n: string) => n.replace(/^Quick 15 - /, '')
 
 /** One workout: its place in the world, its shape, its name. The whole card is the button. */
-export function WorkoutCard({ w, cover, ftpW, onOpen }: { w: WorkoutOption; cover: string; ftpW: number; onOpen: () => void }) {
+export function WorkoutCard({
+  w,
+  cover,
+  ftpW,
+  onOpen,
+  className = '',
+  style,
+  picture,
+}: {
+  w: WorkoutOption
+  cover: string
+  ftpW: number
+  onOpen: () => void
+  /** For layout moves on the Workout tab (see moveLayout). */
+  className?: string
+  style?: CSSProperties
+  picture?: { className: string; style: CSSProperties }
+}) {
   return (
-    <button type="button" className="pg-card" onClick={onOpen}>
-      <span className="pg-card-pic">
+    <button type="button" className={`pg-card ${className}`} style={style} data-card={w.id} onClick={onOpen}>
+      <span className={`pg-card-pic ${picture?.className ?? ''}`} style={picture?.style}>
         <img src={coverUrl(cover)} alt="" loading="lazy" draggable={false} />
         <Skyline intervals={w.intervals} ftpW={ftpW} totalS={Math.max(1, w.durationS || w.intervals.reduce((a, b) => a + b.durS, 0))} />
       </span>

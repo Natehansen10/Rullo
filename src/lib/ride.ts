@@ -322,6 +322,13 @@ export interface HeartRateLive {
   bpm: number | null
   /** No fresh reading: the number must not read as live. */
   stale: boolean
+  /** The number is coming through the trainer, from a sensor paired to it. No connection of our own is needed. */
+  viaTrainer: boolean
+}
+
+interface HeartRateReading {
+  t: number
+  bpm: number
 }
 
 /** The ride so far, from the seconds that were recorded, as the FIT file and the summary count them. */
@@ -485,7 +492,9 @@ export class RideController {
   /** Heart rate sensor: its own connection. Readings from the last few seconds, newest last. */
   private readonly hrSensor: HeartRateSensor
   private hrStatus: HeartRateStatus = 'off'
-  private hrReadings: { t: number; bpm: number }[] = []
+  private hrReadings: HeartRateReading[] = []
+  /** From a sensor paired to the trainer itself, over the trainer's connection. */
+  private trainerHrReadings: HeartRateReading[] = []
 
   private courses: Course[] = []
   private coursesLoaded = false
@@ -520,10 +529,11 @@ export class RideController {
     const handlers = {
       onReading: (r: TrainerReading) => this.onReading(r),
       onStatus: (s: ConnectionStatus) => this.onStatus(s),
+      onHeartRate: (t: number, bpm: number) => this.onHeartRate(this.trainerHrReadings, t, bpm),
     }
     this.trainer = this.fake ? createFakeTrainer(handlers) : createBleTrainer(handlers)
     const hrHandlers = {
-      onBpm: (t: number, bpm: number) => this.onHeartRate(t, bpm),
+      onBpm: (t: number, bpm: number) => this.onHeartRate(this.hrReadings, t, bpm),
       onStatus: (st: HeartRateStatus) => this.onHeartRateStatus(st),
     }
     this.hrSensor = this.fake ? createFakeHeartRate(hrHandlers, () => this.fakeEffortW()) : createBleHeartRate(hrHandlers)
@@ -645,20 +655,30 @@ export class RideController {
 
   // --- heart rate sensor ---
 
+  /**
+   * Two ways in: the sensor's own connection, or a sensor paired to the
+   * trainer (KICKR Bridge). The sensor's own reading wins while it is fresh.
+   */
   private heartRateLive(now: number): HeartRateLive {
-    const last = this.hrReadings[this.hrReadings.length - 1]
-    const showing = this.hrStatus === 'connected' || this.hrStatus === 'reconnecting'
+    const newest = (rs: HeartRateReading[]) => rs[rs.length - 1]
+    const fresh = (r?: HeartRateReading) => !!r && now - r.t <= HR_STALE_AFTER_MS
+    const own = this.hrStatus === 'connected' || this.hrStatus === 'reconnecting' ? newest(this.hrReadings) : undefined
+    const ownLive = this.hrStatus === 'connected' && fresh(own)
+    const passed = newest(this.trainerHrReadings)
+    const viaTrainer = !ownLive && this.connection.kind === 'connected' && fresh(passed)
+    const last = viaTrainer ? passed : (own ?? passed)
     return {
       status: this.hrStatus,
-      bpm: showing && last ? last.bpm : null,
-      stale: this.hrStatus !== 'connected' || !last || now - last.t > HR_STALE_AFTER_MS,
+      bpm: last ? last.bpm : null,
+      stale: !ownLive && !viaTrainer,
+      viaTrainer,
     }
   }
 
-  private onHeartRate(t: number, bpm: number) {
-    this.hrReadings.push({ t, bpm })
+  private onHeartRate(list: HeartRateReading[], t: number, bpm: number) {
+    list.push({ t, bpm })
     // Only the last few seconds are ever needed (a late trainer reading fills up to 3 skipped seconds).
-    while (this.hrReadings.length > 1 && this.hrReadings[0].t < t - 10000) this.hrReadings.shift()
+    while (list.length > 1 && list[0].t < t - HR_FRESH_MS - MAX_SAMPLE_GAP_MS) list.shift()
   }
 
   private onHeartRateStatus(st: HeartRateStatus) {
@@ -670,12 +690,15 @@ export class RideController {
   /**
    * The heart rate for a recorded second ending at `t`: the newest reading
    * from the HR_FRESH_MS before it, or null. A second with no fresh reading
-   * has no heart rate; an old value is never carried forward.
+   * has no heart rate; an older value is never used.
    */
   private heartRateAt(t: number): number | null {
-    for (let i = this.hrReadings.length - 1; i >= 0; i--) {
-      const r = this.hrReadings[i]
-      if (r.t <= t) return t - r.t <= HR_FRESH_MS ? r.bpm : null
+    for (const list of [this.hrReadings, this.trainerHrReadings]) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].t > t) continue
+        if (t - list[i].t <= HR_FRESH_MS) return list[i].bpm
+        break
+      }
     }
     return null
   }
@@ -1174,6 +1197,7 @@ export class RideController {
         keepAwake(true)
       }
     }
+    if (s.kind === 'failed' || s.kind === 'disconnected') this.trainerHrReadings = []
     if ((s.kind === 'failed' || s.kind === 'disconnected') && this.phase === 'ready') {
       this.phase = 'idle'
       // The trainer is gone and no ride is on: its trace goes with it.

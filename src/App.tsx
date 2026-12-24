@@ -226,6 +226,13 @@ function heartRateAction(s: RideSnapshot): ReactNode {
   const st = s.heartRate.status
   if (!s.supported) return null
   const idle = st === 'off' || st === 'failed'
+  if (idle && s.heartRate.viaTrainer) {
+    return (
+      <span className="font-mono text-mono whitespace-nowrap text-fg-muted" title="From the sensor paired to your trainer">
+        Trainer
+      </span>
+    )
+  }
   const word = { off: 'Connect', failed: 'Retry', connecting: 'Connecting', connected: 'Disconnect', reconnecting: 'Reconnecting' }[st]
   const label = {
     off: 'Connect a heart rate sensor',
@@ -399,9 +406,7 @@ export default function App() {
         setBackupNote(`${err instanceof Error ? err.message : 'Could not read that file.'} Nothing was changed.`)
       })
   }
-  /** Step of the Workout tab. Kept here so the builder can send the rider back to step 2. */
-  const [workoutStep, setWorkoutStep] = useState<0 | 1>(0)
-  /** The selected workout's overview is open on step 2. */
+  /** The page open on the Workout tab. Kept here so the builder and Home can open one. */
   const [workoutDetail, setWorkoutDetail] = useState<string | null>(null)
 
   /** Open the workout builder on a new workout, a custom workout (edit) or a copy of any workout. */
@@ -666,19 +671,23 @@ export default function App() {
   const lost = live && (s.connection.kind === 'failed' || s.connection.kind === 'disconnected')
   /**
    * The summary on screen is the ride that just ended. It is the finish
-   * screen: the ride's buttons are the top bar's, with the same primary as on
-   * the ended Ride tab, and the page has no Download FIT of its own.
+   * screen: the ride's buttons are the top bar's and the page has no Download
+   * FIT of its own. Its primary is Save as a picture, as on every summary.
    */
   const endedId = s.ended?.id ?? null
   const finished = route === 'summary' && endedId !== null && endedId === summaryId
-  /** A summary opened from Home's history has its own primary, Download FIT. */
+  /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
+  /** The page opens on a picture that runs up behind the top bar. */
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
-    historySummary ||
+    route === 'summary' ||
     route === 'workout' ||
     route === 'builder' ||
+    // Signing in has its own primary.
+    (route === 'profile' && profileSection === 'account') ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
     s.pairing === 'heartRate'
   /** Home and a ride summary from its history have their own primary, whatever the ride is doing. */
@@ -814,7 +823,7 @@ export default function App() {
           {s.canDownload && (
             <Button
               // One primary: Upload to Strava when it is on offer, else Download FIT.
-              variant={homeSide || (showUpload && !!st.athlete && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
+              variant={pagePrimary || (showUpload && !!st.athlete && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
               onClick={() => void ride.download()}
             >
               Download FIT
@@ -983,8 +992,8 @@ export default function App() {
 
   return (
     <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>
-      {/* On Home the picture runs up behind the bar. */}
-      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${route === 'home' ? 'pg-top-over' : ''}`}`}>
+      {/* The picture runs up behind the bar. */}
+      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${overPicture ? 'pg-top-over' : ''}`}`}>
         <div className="flex items-center gap-8">
           <a href={href('home')} className="flex items-center no-underline">
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
@@ -1002,18 +1011,20 @@ export default function App() {
           <HomePage
             s={s}
             riderName={riderName}
-            onSetup={() => go('workout')}
+            onSetup={() => {
+              setWorkoutDetail(null)
+              go('workout')
+            }}
             onRide={() => go('ride')}
             onOpen={(id) => {
               setWorkoutDetail(id)
-              setWorkoutStep(1)
               go('workout')
             }}
             onDeleted={onRideDeleted}
           />
         </main>
       ) : route === 'summary' && summaryId !== null ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main>
           <RideSummaryPage
             key={summaryId}
             rideId={summaryId}
@@ -1038,7 +1049,7 @@ export default function App() {
           />
         </main>
       ) : route === 'profile' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main>
           <ProfilePage
             section={profileSection}
             ridePhase={s.phase}
@@ -1083,36 +1094,31 @@ export default function App() {
             onSaved={(id) => {
               // Like Zwift: Save lands on the new workout's overview, ready to ride.
               setWorkoutDetail(id)
-              setWorkoutStep(1)
               go('workout')
             }}
             onClose={(returnTo) => {
-              if (returnTo === 'workout') setWorkoutStep(1)
               go(returnTo)
             }}
           />
         </main>
       ) : route === 'workout' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main>
           <WorkoutPage
             s={s}
             notice={s.notice && <Notice title={s.notice} />}
+            detail={workoutDetail}
+            onDetail={setWorkoutDetail}
             onStageCourse={(id) => void ride.stageCourse(id)}
             onStartMi={ride.setStartMi}
-            onStageWorkout={ride.stageWorkout}
-            onConfirm={(workoutId) => {
+            onRide={(workoutId) => {
               // The only way a setup reaches the Ride tab.
               ride.confirmSetup(workoutId)
               go('ride')
             }}
-            step={workoutStep}
-            onStep={setWorkoutStep}
-            onNewWorkout={() => openBuilder('new', null, 'workout')}
-            onEditWorkout={(id) => openBuilder('edit', id, 'workout')}
-            onCopyWorkout={(id) => openBuilder('copy', id, 'workout')}
-            onRemoveWorkout={(id) => void ride.removeWorkout(id)}
-            detail={workoutDetail}
-            onDetail={setWorkoutDetail}
+            onNew={() => openBuilder('new', null, 'workout')}
+            onEdit={(id) => openBuilder('edit', id, 'workout')}
+            onCopy={(id) => openBuilder('copy', id, 'workout')}
+            onRemove={(id) => void ride.removeWorkout(id)}
           />
         </main>
       ) : (

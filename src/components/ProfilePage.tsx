@@ -14,6 +14,7 @@ import { askToKeep, formatBytes, storageStatus, type StorageStatus } from '../li
 import { MAX_RIDER_NAME_CHARS, MAX_RIDERS, type Riders } from '../lib/rider'
 import type { CourseOption, WorkoutOption } from '../lib/ride'
 import { formatDuration } from '../lib/workout'
+import { coverUrl } from '../lib/covers'
 import { useAccount, useSync } from '../hooks/useAccount'
 import { Button } from './Button'
 import { SegmentedControl } from './SegmentedControl'
@@ -191,16 +192,6 @@ const SECTION_LABEL: Record<ProfileSection, string> = {
   data: 'Data and connections',
 }
 
-/** One line of the rail's rider panel: what it is on the left, the value on the right. */
-function Fact({ label, value, dim = false }: { label: string; value: string; dim?: boolean }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-t border-line px-6 py-3">
-      <dt className="text-fg-muted">{label}</dt>
-      <dd className={`text-right font-semibold ${dim ? 'text-fg-subtle' : 'text-fg'}`}>{value}</dd>
-    </div>
-  )
-}
-
 /** A section's title and its one line of help. */
 function SectionHead({ title, help }: { title: string; help: string }) {
   return (
@@ -314,9 +305,9 @@ function RiderName({ name, disabled, onRename }: { name: string; disabled: boole
 }
 
 /**
- * The rider on their own screen: a left rail (who is riding, at a glance, and
- * the section menu) and one section at a time in the main column. Saved in
- * this browser; changes apply to the next ride.
+ * The rider on their own screen: their name over a picture, then the section
+ * menu and one section at a time. Saved in this browser; changes apply to the
+ * next ride.
  */
 export function ProfilePage({
   section,
@@ -359,7 +350,7 @@ export function ProfilePage({
   /** Fixed for this visit, so the dates do not shift while the page is open. */
   const [now] = useState(() => Date.now())
 
-  /** The rider's finished rides, for the rail. Null until they are read; the facts wait as "--". */
+  /** The rider's finished rides, for the facts at the top. Null until they are read. */
   const [rides, setRides] = useState<RideSummary[] | null>(peekHistory)
   useEffect(() => {
     let live = true
@@ -440,60 +431,60 @@ export function ProfilePage({
   const count: Partial<Record<ProfileSection, number>> = { riders: riders?.riders.length, files: myFiles }
 
   return (
-    <div className="flex max-w-7xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-title font-semibold text-fg">Profile</h1>
-        <p className="text-fg-muted">Saved in this browser. Changes apply to your next ride. Past rides don't change.</p>
-      </div>
+    <div className="pg-page pg-profile">
+      <section className="pg-hero pg-hero-band">
+        <img className="pg-hero-pic" src={coverUrl('d2', true)} alt="" />
+        <div className="pg-veil" aria-hidden />
+        <div className="pg-hero-in">
+          <span className="pg-avatar" aria-hidden>
+            {(me?.name ?? 'Rider').slice(0, 1).toUpperCase()}
+          </span>
+          <h1>{me?.name ?? 'Rider'}</h1>
+          <p className="pg-rider">
+            <span>
+              <b>{profile.ftpW}</b> FTP watts
+            </span>
+            <span>
+              <b>{profile.riderLb}</b> lb
+            </span>
+            <span>
+              <b>{rides ? rides.length : EMPTY}</b> {rides?.length === 1 ? 'ride' : 'rides'}
+            </span>
+          </p>
+        </div>
+      </section>
 
-      <div className="ww-home">
-        <div className="ww-home-rail">
-          <section aria-label="Rider" className="rounded-lg border border-line bg-surface">
-            <div className="flex flex-col gap-1 px-6 py-4">
-              <h2 className="truncate font-semibold text-fg">{me?.name ?? 'Rider'}</h2>
-              <span className="text-fg-muted">
-                {profile.ftpW} W FTP · {profile.riderLb} lb
-              </span>
-            </div>
-            <dl>
-              <Fact label="Rides" value={rides ? String(rides.length) : EMPTY} dim={!rides} />
-              <Fact label="Last ride" value={rides ? (rides[0] ? day(rides[0].startedAt) : 'None yet') : EMPTY} dim={!rides?.[0]} />
-              <Fact label="Riding since" value={since !== null ? day(since) : EMPTY} dim={since === null} />
-              {acct.setup === 'on' ? (
-                <Fact label="Account" value={signedIn ? 'Signed in' : 'Not signed in'} dim={!signedIn} />
-              ) : (
-                <Fact label="Last backup" value={backedUpAt !== null ? day(backedUpAt) : 'Never'} dim={backedUpAt === null} />
-              )}
-            </dl>
+      <div className="pg-body pg-profile-body">
+        <div className="pg-profile-rail">
+          <nav aria-label="Profile sections">
+            {PROFILE_SECTIONS.map((p) => (
+              <a key={p} href={profileHref(p)} aria-current={p === section ? 'page' : undefined}>
+                {SECTION_LABEL[p]}
+                {count[p] !== undefined && <i>{count[p]}</i>}
+              </a>
+            ))}
+          </nav>
+          <p>
+            {rides && <span>{rides[0] ? `Last ride ${day(rides[0].startedAt)}` : 'No rides yet'}</span>}
+            {since !== null && <span>Riding since {day(since)}</span>}
+            {acct.setup === 'on' ? (
+              <span>{signedIn ? 'Signed in' : 'Not signed in'}</span>
+            ) : (
+              <span>{backedUpAt !== null ? `Backed up ${day(backedUpAt)}` : 'Never backed up'}</span>
+            )}
             {/* Signed in, every ride goes to the account: no nudge. */}
             {!signedIn && unsaved >= BACKUP_NUDGE_RIDES && (
-              <p className="border-t border-line px-6 py-3 text-fg">
+              <span className="text-fg">
                 {unsaved} rides are not in a backup.{' '}
                 <a className="ww-link" href={profileHref('data')}>
                   Back up
                 </a>
-              </p>
+              </span>
             )}
-          </section>
-
-          <nav aria-label="Profile sections" className="flex flex-col gap-1">
-            {PROFILE_SECTIONS.map((p) => (
-              <a
-                key={p}
-                href={profileHref(p)}
-                aria-current={p === section ? 'page' : undefined}
-                className={`ww-press flex items-baseline justify-between gap-2 rounded-md border px-3 py-2 font-semibold ${
-                  p === section ? 'border-line-strong bg-surface text-fg' : 'border-transparent text-fg-muted hover:text-fg'
-                }`}
-              >
-                {SECTION_LABEL[p]}
-                {count[p] !== undefined && <span className="font-mono text-mono font-normal text-fg-subtle">{count[p]}</span>}
-              </a>
-            ))}
-          </nav>
+          </p>
         </div>
 
-        <div className="flex max-w-3xl min-w-0 flex-col gap-6">
+        <div className="pg-profile-main">
           {!editable && (
             <div className="rounded-lg border border-line bg-surface px-6 py-4 text-fg">
               You're mid-ride. End the ride to edit your profile.
@@ -503,7 +494,7 @@ export function ProfilePage({
 
           {section === 'numbers' && (
             <>
-              <SectionHead title="Your numbers" help="Weight and position set your speed. FTP sets your zones and every workout target." />
+              <SectionHead title="Your numbers" help="Weight and position set your speed. FTP sets your zones and every workout target. Changes apply to your next ride." />
               {starting && (
                 <div className="rounded-lg border border-line bg-surface px-6 py-4 text-fg">
                   These are starting numbers, not yours. Set your weight and FTP so speed and zones fit you.

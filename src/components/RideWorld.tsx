@@ -340,7 +340,7 @@ export function RideWorld(p: RideWorldProps) {
               value={s.heartRate.bpm === null ? EMPTY : String(s.heartRate.bpm)}
               unit="bpm"
               dim={s.heartRate.stale || s.heartRate.bpm === null}
-              action={s.heartRate.status === 'connected' ? undefined : p.heartRateAction}
+              action={s.heartRate.status === 'connected' || s.heartRate.viaTrainer ? undefined : p.heartRateAction}
             />
             <Metric label="Grade" value={s.course ? s.course.gradePct.toFixed(1) : '0.0'} unit="%" dim={dimRide} />
           </div>

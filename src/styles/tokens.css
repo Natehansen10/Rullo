@@ -66,7 +66,6 @@
   --ww-profile-compact-height: 48px;
   --ww-strip-compact-height: 56px;
   --ww-builder-graph-height: 264px;
-  --ww-home-rail: 384px;
   --ww-ride-chart-height: 72px;
   --ww-ride-chart-label: 152px;
   /* Home's training chart: the height of the tallest bar, and the baseline tick of a day. */
@@ -119,8 +118,6 @@
   --ww-dur-layout: 320ms;
   /* Draw: a chart is drawn in, left to right, when its overview opens. */
   --ww-dur-draw: 480ms;
-  /* How far a step of the setup flow slides. */
-  --ww-step-shift: 24px;
   /* A pop-up card: the page under it is dimmed with the text color, never blurred. */
   --ww-scrim: color-mix(in srgb, var(--ww-fg) 32%, transparent);
   --ww-dialog-width: 592px;
