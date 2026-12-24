@@ -67,6 +67,14 @@
 .pg-skyline svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .pg-hero .pg-skyline { animation: pg-rise 700ms 200ms var(--ww-ease) both; }
 
+/* The night pictures are dark already: a lighter veil keeps their glow. Any page's, so it outranks .pg-summary's. */
+.pg-page .pg-veil[data-light='night'] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--pg-ink) 32%, transparent), transparent 22%),
+    linear-gradient(to top, var(--pg-ink), color-mix(in srgb, var(--pg-ink) 44%, transparent) 16%, transparent 62%),
+    linear-gradient(to right, color-mix(in srgb, var(--pg-ink) 30%, transparent), transparent 58%);
+}
+
 /* ---- A finished ride ---- */
 .pg-hero-full { min-height: max(680px, 100svh); padding-top: 120px; }
 .pg-summary .pg-veil {

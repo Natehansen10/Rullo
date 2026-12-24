@@ -299,6 +299,7 @@ export default function App() {
   /** When Start was last pressed. See onEnd. */
   const startedAtRef = useRef(0)
   /** When Confirm end was last pressed. See onNewRide. */
+  const dropRef = useRef(false)
   const endedAtRef = useRef(0)
   /** The ride whose summary is about to open straight from End Ride: it draws itself in once. See showFinish. */
   const arrivalRef = useRef<number | null>(null)
@@ -733,6 +734,12 @@ export default function App() {
     ride.newRide()
   }
 
+  /** From Home or a workout's page onto the bike. Going back to a ride that is on takes no drop: its numbers come first. */
+  const goRiding = () => {
+    dropRef.current = view === 'world' && worldWorks && ride.getSnapshot().phase !== 'riding'
+    go('ride')
+  }
+
   const onNewRide = () => {
     // New ride lands where Confirm end was: a double click there must not clear the ride just ended.
     if (Date.now() - endedAtRef.current < START_GUARD_MS) return
@@ -982,6 +989,11 @@ export default function App() {
         cadenceCue={cadenceCue(s, live)}
         load={worldLoad(s)}
         onView={onView}
+        takeDrop={() => {
+          const drop = dropRef.current
+          dropRef.current = false
+          return drop
+        }}
         onFailed={() => {
           setWorldWorks(false)
           setWorldLost(true)
@@ -1015,7 +1027,7 @@ export default function App() {
               setWorkoutDetail(null)
               go('workout')
             }}
-            onRide={() => go('ride')}
+            onRide={goRiding}
             onOpen={(id) => {
               setWorkoutDetail(id)
               go('workout')
@@ -1113,7 +1125,7 @@ export default function App() {
             onRide={(workoutId) => {
               // The only way a setup reaches the Ride tab.
               ride.confirmSetup(workoutId)
-              go('ride')
+              goRiding()
             }}
             onNew={() => openBuilder('new', null, 'workout')}
             onEdit={(id) => openBuilder('edit', id, 'workout')}

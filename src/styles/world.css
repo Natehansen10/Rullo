@@ -320,6 +320,26 @@
     opacity: 0;
     visibility: hidden;
   }
+  /* Home's picture, until the road is built: the page falls away toward the rider as the world shows. */
+  .ww-world-loading img {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 20%;
+    opacity: 0.55;
+    transition: scale 900ms var(--ww-ease);
+  }
+  .ww-world-loading[data-done] img {
+    scale: 1.35;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ww-world-loading[data-done] img {
+      scale: none;
+    }
+  }
   .ww-world-loading i {
     display: block;
     width: 180px;
