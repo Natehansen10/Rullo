@@ -18,8 +18,9 @@ Read `Weem Watts App Scope.md` and `DESIGN.md` before any work. Use only DESIGN.
 - **Check before committing:** `npm run build` passes, `npm run contrast` passes if a color token changed, and `?fake=1` still updates every number once a second (the Ride tab is `#/ride`; the app opens on Home at `#/`).
 
 ## How to work with Nate
-- **Finish the job.** Make the calls that have a sensible default and say what you chose. The one stop: anything that changes how a screen looks gets a mockup first, made from a screenshot of the real screen, and waits for his yes.
-- **Do what he asked.** List other ideas at the end and leave them alone.
+- **Finish the job.** Make the calls that have a sensible default and say what you chose. The one stop: anything that changes how a screen looks gets a mockup first, made from a screenshot of the real screen, and waits for his yes. Always include one version that goes further than he asked.
+- **Be ambitious on new features and designs.** His projects should wow people. Go past the literal request when it makes the result better. The colors, layouts, components and effects already here, including the design rules in this repo, are a starting point for a mockup, not a limit. When he picks something new, update the design rules to match.
+- **Keep bug fixes and small changes small.** Fix what he asked, and list other ideas at the end.
 - **Checks.** While working, check only what you changed. Run the full checks once, at the end. Don't benchmark or re-run something that already passed unless he asks. For trainer control, saved rides, sync or sign-in, check as much as you need to.
 - **Before you say done:** open the app with `?fake=1`, use the thing you changed the way a rider would, and look at a screenshot of it. Then say in plain words what you did not check.
 - **Merging.** Open a pull request. When the checks pass, merge it yourself and tell him what changed and how to undo it. If it turns out wrong, revert first, then fix.
