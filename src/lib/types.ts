@@ -6,6 +6,8 @@ export interface TrainerReading {
   cadenceRpm?: number
   /** Speed as reported by the trainer. Not shown; speed is calculated from power. */
   trainerSpeedKph?: number
+  /** Heart rate from a sensor paired to the trainer, when its packets carry one. */
+  heartRateBpm?: number
 }
 
 export type ConnectionStatus =
@@ -22,6 +24,8 @@ export type ConnectionStatus =
 export interface TrainerHandlers {
   onReading: (r: TrainerReading) => void
   onStatus: (s: ConnectionStatus) => void
+  /** Heart rate from a sensor paired to the trainer itself (KICKR Bridge), over the trainer's connection. */
+  onHeartRate?: (t: number, bpm: number) => void
 }
 
 /** Result of a trainer control command (resistance or ERG target). */

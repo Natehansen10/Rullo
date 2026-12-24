@@ -46,7 +46,7 @@ Open http://localhost:5173/?fake=1 and press **Connect** (it takes you to the Ri
 - Press **S** to stop pedaling until you press it again. After Start, the ride auto-pauses after 3 seconds; the status shows "Paused" and time, distance and recording stop. Press **S** again and the fake rider spins back up from 0 rpm.
 - Press **J** (or open `?fake=1&jitter=1`) for jittery delivery: readings arrive 0.3 to 2.6 s apart. The FIT file should still have a record every second.
 - Press **D** to drop data for 5 seconds. The numbers gray out and the status shows "Reconnecting", then recover.
-- Press **Connect** on the Heart rate tile for a fake heart rate sensor. It follows your power with a lag. Press **H** to drop it for 8 seconds: the tile grays out, the ride carries on, and those seconds have no heart rate in the FIT file.
+- Press **Connect** on the Heart rate tile for a fake heart rate sensor. It follows your power with a lag. Press **H** to drop it for 15 seconds: after 7 seconds the tile grays out, the ride carries on, and the rest of the drop has no heart rate in the FIT file.
 - Press **End Ride** twice (the second click confirms) to end and download the FIT file.
 - On the **Workout** tab pick **Test Intervals** (2 minutes) to watch ERG follow each interval, or **Test Ramp** and press **C** mid-ramp to fail the test and get an FTP estimate. These two show only with `?fake=1`.
 - Reload mid-ride to test crash recovery: an "Unfinished ride found" bar offers Resume or End and download.
@@ -133,6 +133,15 @@ Under the FTP field, and on Home: your seven power zones (Z1 Active recovery to 
 
 The Ride tab has a **Heart rate** tile. It reads any standard Bluetooth heart rate sensor: a chest strap, an armband, or an Apple Watch through a relay app.
 
+**Through the Kickr (KICKR Bridge).** A Kickr Core 2 can hold one heart rate sensor and pass it to the app:
+
+1. In the Wahoo app, connect the trainer, open **KICKR Bridge** on its details page, turn it on, and use **Add Sensor**. Then close the Wahoo app.
+2. In Rullo, connect the trainer. Heart rate shows on its own and the tile says **Trainer**. There is no second device to pick.
+
+Not yet tested on a real Kickr. A strap should work. Nobody documents whether a watch relay app does.
+
+**Straight to the browser:**
+
 1. Put the strap on, or start the relay app (below).
 2. Press **Connect** in the Heart rate tile. A pop-up card walks through the steps and links the relay apps; press **Connect** on it and pick the sensor in the browser's list. It is a second device, separate from the Kickr. You can do this before or during a ride.
 3. The tile shows bpm. Each recorded second with a reading gets heart rate in the FIT file, with average and max on every lap and the ride.
@@ -142,15 +151,17 @@ The Ride tab has a **Heart rate** tile. It reads any standard Bluetooth heart ra
 - **Disconnect** is in the same tile. After a page reload, Chrome needs you to pick the sensor again.
 - No zones or targets. The tile is a number.
 
+**Garmin.** No app needed. On the watch, turn on **Broadcast Heart Rate** (usually under Sensors & Accessories, Wrist Heart Rate; menus vary by model), then press **Connect** in Rullo and pick the watch. If it does not show in the list, turn off Bluetooth on the phone it is paired with. Not yet tested with Rullo.
+
 **Apple Watch.** The watch does not broadcast heart rate on its own. A relay app makes it show up as a standard sensor. None of these has been tested with Rullo yet:
 
 | App | Runs on | Needs |
 | --- | --- | --- |
+| [HeartCast](https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124) | Watch and iPhone | Free; its paid extras are optional. The app ROUVY recommends. Keep it on the phone's screen until Rullo connects. |
 | [HR Broadcast](https://apps.apple.com/us/app/hr-broadcast/id6766073249) | Watch and iPhone | Free. The iPhone nearby with the app open; the phone is what the browser sees. |
-| [HeartCast](https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124) | Watch and iPhone | Free; its paid extras are optional. The phone relays the watch. |
 | [HeartBLE](https://apps.apple.com/us/app/heartble-heart-rate-bluetooth/id6758879454) | The watch itself | Paid. watchOS 26 or later. No iPhone in the chain. |
 
-Start the session on the watch (in the relay app). Rullo cannot start it for you; it only listens. A strap works the same way with no app at all.
+Start the session on the watch (in the relay app). Rullo cannot start it for you; it only listens. Do not start another workout on the watch: that stops the broadcast. A strap works the same way with no app at all.
 
 ### Back up and restore
 

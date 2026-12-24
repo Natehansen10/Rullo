@@ -23,16 +23,16 @@ const COPY: Record<PairKind, { title: string; before: string; pick: string }> = 
  */
 const RELAY_APPS = [
   {
+    name: 'HeartCast',
+    href: 'https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124',
+    price: 'Free',
+    note: 'Watch and iPhone. The one ROUVY recommends.',
+  },
+  {
     name: 'HR Broadcast',
     href: 'https://apps.apple.com/us/app/hr-broadcast/id6766073249',
     price: 'Free',
     note: 'Watch and iPhone. Keep the iPhone app open.',
-  },
-  {
-    name: 'HeartCast',
-    href: 'https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124',
-    price: 'Free',
-    note: 'Watch and iPhone. Its paid extras are optional.',
   },
   {
     name: 'HeartBLE',
@@ -136,7 +136,7 @@ function WatchCard({ primary, onContinue, onCancel }: Omit<PairingStepProps, 'ki
             Connect your watch
           </h2>
           <p className="text-fg-muted">
-            An Apple Watch does not send heart rate on its own. A relay app makes it show up as a sensor.
+            An Apple Watch needs a relay app to show up as a sensor. A Garmin or a chest strap needs no app.
           </p>
         </header>
         <ol className="flex flex-col gap-6 border-t border-line px-6 py-6">
@@ -170,7 +170,8 @@ function WatchCard({ primary, onContinue, onCancel }: Omit<PairingStepProps, 'ki
             <StepMark n={2} />
             <div className="flex min-w-0 flex-col gap-1">
               <span className="font-semibold text-fg">Start the broadcast</span>
-              <span className="text-fg-muted">Open the app on your watch and tap Start.</span>
+              <span className="text-fg-muted">Open the app on your iPhone and watch and tap Start. Keep it on the iPhone's screen until Rullo connects,
+                and do not start a workout on the watch.</span>
             </div>
           </li>
           <li className="ww-enter ww-step" style={enterAfter(280)}>
@@ -178,14 +179,17 @@ function WatchCard({ primary, onContinue, onCancel }: Omit<PairingStepProps, 'ki
             <div className="flex min-w-0 flex-col gap-1">
               <span className="font-semibold text-fg">Pick it in the list</span>
               <span className="text-fg-muted">
-                Press Connect. Your browser shows its own device list. Pick the watch (it may show as your iPhone)
+                Press Connect. Your browser shows its own device list. Pick the app's name (it may show as your iPhone)
                 and press Pair.
               </span>
             </div>
           </li>
         </ol>
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line px-6 py-4">
-          <span className="text-fg-muted">Chest strap? Put it on and press Connect.</span>
+          <span className="text-fg-muted">
+            Garmin? Turn on Broadcast Heart Rate on the watch, then press Connect. Chest strap? Put it on, then press
+            Connect.
+          </span>
           <div className="flex gap-3">
             <Button onClick={onCancel}>Cancel</Button>
             <Button variant={primary ? 'primary' : 'secondary'} onClick={onContinue} data-first-focus>

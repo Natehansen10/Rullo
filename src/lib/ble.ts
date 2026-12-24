@@ -33,10 +33,13 @@ import {
   SUPPORTED_RESISTANCE_RANGE,
   type ResistanceRange,
 } from './ftms'
+import { HEART_RATE_MEASUREMENT, HEART_RATE_SERVICE, parseHeartRate } from './heartRatePacket'
 import { rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
 import type { ControlResult, Trainer, TrainerHandlers } from './types'
 
 export const GATT_CONNECT_TIMEOUT_MS = 10000
+/** Looking for a heart rate sensor on the trainer may hold up its connect by this much at most. */
+const BRIDGE_TIMEOUT_MS = 2000
 /** Shown when a connected trainer dropped and the reconnect attempts ran out. */
 export const TRAINER_LOST_MESSAGE = 'Lost the trainer. Check that it has power, then connect again.'
 
@@ -49,6 +52,11 @@ let device: BluetoothDevice | null = null
 /** True when the next connect will open the browser's device list: no trainer in memory and none the browser can hand back. */
 export async function trainerNeedsList(): Promise<boolean> {
   return !device && !(await rememberedDevice('trainer'))
+}
+
+/** True when this is the device the trainer connection uses. */
+export function isTrainerDevice(d: BluetoothDevice): boolean {
+  return !!device && device.id === d.id
 }
 
 export function bluetoothSupported(): boolean {
@@ -92,6 +100,34 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
     void reconnectLoop(++generation)
   }
 
+  /**
+   * A sensor paired to the trainer itself (KICKR Bridge, set up in the Wahoo
+   * app) comes through the trainer as a standard Heart Rate service. Most
+   * trainers have none, and nothing here may fail the trainer's own connect.
+   */
+  async function listenForHeartRate(server: BluetoothRemoteGATTServer): Promise<void> {
+    if (!h.onHeartRate) return
+    try {
+      await withTimeout(
+        (async () => {
+          const meas = await (await server.getPrimaryService(HEART_RATE_SERVICE)).getCharacteristic(HEART_RATE_MEASUREMENT)
+          meas.removeEventListener('characteristicvaluechanged', onHeartRatePacket)
+          meas.addEventListener('characteristicvaluechanged', onHeartRatePacket)
+          await meas.startNotifications()
+        })(),
+        BRIDGE_TIMEOUT_MS,
+      )
+    } catch {
+      // No sensor on this trainer, or the browser was not asked for the service. The Heart rate tile's own Connect still works.
+    }
+  }
+
+  const onHeartRatePacket = (e: Event) => {
+    const v = (e.target as BluetoothRemoteGATTCharacteristic).value
+    const bpm = v ? parseHeartRate(v) : null
+    if (bpm !== null) h.onHeartRate?.(Date.now(), bpm)
+  }
+
   async function setup(): Promise<void> {
     if (!device?.gatt) throw new Error('No trainer selected')
     const server = await withTimeout(device.gatt.connect(), GATT_CONNECT_TIMEOUT_MS)
@@ -107,7 +143,10 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
       const data = await ftms.getCharacteristic(INDOOR_BIKE_DATA)
       data.addEventListener('characteristicvaluechanged', (e) => {
         const v = (e.target as BluetoothRemoteGATTCharacteristic).value
-        if (v && v.byteLength >= 2) h.onReading(parseIndoorBikeData(v, Date.now()))
+        if (!v || v.byteLength < 2) return
+        const r = parseIndoorBikeData(v, Date.now())
+        if (r.heartRateBpm !== undefined) h.onHeartRate?.(r.t, r.heartRateBpm)
+        h.onReading(r)
       })
       await data.startNotifications()
 
@@ -133,6 +172,8 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
       } catch (err) {
         console.warn('FTMS control point:', err)
       }
+      // Before 'connected', so it never overlaps the first control command.
+      await listenForHeartRate(server)
       h.onStatus({ kind: 'connected', protocol: 'FTMS' })
       return
     }
@@ -145,6 +186,7 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
       if (v && v.byteLength >= 4) h.onReading(cps.parse(v, Date.now()))
     })
     await meas.startNotifications()
+    await listenForHeartRate(server)
     h.onStatus({ kind: 'connected', protocol: 'Cycling Power' })
   }
 
@@ -278,7 +320,7 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
         if (!device) {
           device = await navigator.bluetooth.requestDevice({
             filters: [{ services: [FTMS_SERVICE] }, { services: [CYCLING_POWER_SERVICE] }],
-            optionalServices: [FTMS_SERVICE, CYCLING_POWER_SERVICE],
+            optionalServices: [FTMS_SERVICE, CYCLING_POWER_SERVICE, HEART_RATE_SERVICE],
           })
         }
         device.removeEventListener('gattserverdisconnected', onDisconnected)

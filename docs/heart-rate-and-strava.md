@@ -33,6 +33,7 @@ Screenshots: `docs/screenshots/hr-*.png` and `strava-*.png` (1280x720).
 
 **What counts as a fresh reading.** Two constants in `src/config.ts`:
 
+- **Changed Dec 22, 2026: both are now 7000.** See `docs/heart-rate-sources.md`. The reasoning below is the original.
 - `HR_STALE_AFTER_MS = 3000`: the tile grays out after 3 s with no reading, the same as the trainer's numbers. The last number stays, gray.
 - `HR_FRESH_MS = 2000`: a recorded second gets a heart rate only if a reading arrived in the 2 s before it. Why not 1 s: a 1 Hz sensor and a 1 Hz trainer drift against each other, and a strict 1 s window would leave holes in a healthy recording. Why not 3 s: that would carry an old value for 3 seconds after a drop. With 2 s, an 8-second drop leaves 7 seconds without heart rate.
 - **This is the number most likely to need changing after a real ride.** If a watch relay app sends a reading only every 5 seconds, the tile will flicker gray and most seconds will have no heart rate. Both constants would then go up together.

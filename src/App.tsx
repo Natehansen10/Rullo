@@ -226,6 +226,13 @@ function heartRateAction(s: RideSnapshot): ReactNode {
   const st = s.heartRate.status
   if (!s.supported) return null
   const idle = st === 'off' || st === 'failed'
+  if (idle && s.heartRate.viaTrainer) {
+    return (
+      <span className="font-mono text-mono whitespace-nowrap text-fg-muted" title="From the sensor paired to your trainer">
+        Trainer
+      </span>
+    )
+  }
   const word = { off: 'Connect', failed: 'Retry', connecting: 'Connecting', connected: 'Disconnect', reconnecting: 'Reconnecting' }[st]
   const label = {
     off: 'Connect a heart rate sensor',
