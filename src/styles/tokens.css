@@ -119,8 +119,6 @@
   --ww-dur-layout: 320ms;
   /* Draw: a chart is drawn in, left to right, when its overview opens. */
   --ww-dur-draw: 480ms;
-  /* How far a step of the setup flow slides. */
-  --ww-step-shift: 24px;
   /* A pop-up card: the page under it is dimmed with the text color, never blurred. */
   --ww-scrim: color-mix(in srgb, var(--ww-fg) 32%, transparent);
   --ww-dialog-width: 592px;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Keyboa
 import { CUSTOM_TAGS, MAX_DESCRIPTION_CHARS, MAX_LABEL_CHARS, MAX_NAME_CHARS, type CustomTag, type CustomWorkoutInput } from '../lib/customWorkouts'
 import type { SaveWorkoutResult } from '../lib/ride'
 import { flatten, targetPct, targetWatts, totalS, zoneAt, type Target } from '../lib/workout'
+import { lengthBucketLabel } from '../lib/workoutLength'
 import {
   builder,
   checkDraft,
@@ -28,7 +29,6 @@ import { Button } from './Button'
 import { SegmentedControl } from './SegmentedControl'
 import { Stat } from './Stat'
 import { TextField } from './TextField'
-import { lengthBucketLabel } from './WorkoutPicker'
 import { formatClock } from './WorkoutRow'
 
 const TAG_LABEL: Record<CustomTag, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
