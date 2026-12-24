@@ -94,6 +94,16 @@ export class Post {
     this.r.setRenderTarget(this.full)
   }
 
+  /** Draws into a few pixels that are never shown, so what is drawn is ready when it is first seen. */
+  tiny(scene: THREE.Scene, camera: THREE.Camera): void {
+    const t = this.full.clone()
+    t.setSize(4, 4)
+    this.r.setRenderTarget(t)
+    this.r.render(scene, camera)
+    this.r.setRenderTarget(null)
+    t.dispose()
+  }
+
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
     this.quad.material = m
     this.r.setRenderTarget(to)

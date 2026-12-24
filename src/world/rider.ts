@@ -27,8 +27,11 @@ const SKIN: V3 = [0.46, 0.25, 0.155]
 const STEEL: V3 = [0.4, 0.41, 0.42]
 const RED: V3 = [0.62, 0.1, 0.045]
 
+/** How coarse the shapes being made are. */
+let grain = 1
 /** Turns blobs into one smooth skin (surface nets on a small grid). Runs once, on load. */
-function skin(blobs: Blob[], cell: number): THREE.BufferGeometry {
+function skin(blobs: Blob[], size: number): THREE.BufferGeometry {
+  const cell = size * grain
   const lo = [1e9, 1e9, 1e9]
   const hi = [-1e9, -1e9, -1e9]
   for (const b of blobs)
@@ -45,9 +48,9 @@ function skin(blobs: Blob[], cell: number): THREE.BufferGeometry {
     const t = clamp(((x - b.a[0]) * dx + (y - b.a[1]) * dy + (z - b.a[2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1)
     return Math.hypot(x - b.a[0] - dx * t, y - b.a[1] - dy * t, z - b.a[2] - dz * t) - lerp(b.ra, b.rb, t)
   }
-  const dist = (x: number, y: number, z: number) => {
+  const dist = (x: number, y: number, z: number, some = blobs) => {
     let d = 1e9
-    for (const b of blobs) {
+    for (const b of some) {
       const e = one(b, x, y, z),
         k = b.k ?? 0.03
       if (d > 1e8) d = e
@@ -61,8 +64,24 @@ function skin(blobs: Blob[], cell: number): THREE.BufferGeometry {
   const [nx, ny, nz] = n
   const F = new Float32Array(nx * ny * nz)
   const id = (i: number, j: number, k: number) => i + nx * (j + ny * k)
-  for (let k = 0; k < nz; k++)
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) F[id(i, j, k)] = dist(o[0] + i * cell, o[1] + j * cell, o[2] + k * cell)
+  // In blocks: one look at the middle says whether the surface can be inside. Most blocks are empty air or solid.
+  const Q = 5,
+    local = new Map<number, Blob[]>(),
+    block = (i: number, j: number, k: number) => Math.floor(i / Q) + 1000 * (Math.floor(j / Q) + 1000 * Math.floor(k / Q)),
+    reach = (Q - 1) * 0.5 * cell * Math.sqrt(3) * 1.15
+  for (let k = 0; k < nz; k += Q)
+    for (let j = 0; j < ny; j += Q)
+      for (let i = 0; i < nx; i += Q) {
+        const h = (Q - 1) / 2,
+          mid = dist(o[0] + (i + h) * cell, o[1] + (j + h) * cell, o[2] + (k + h) * cell),
+          near = Math.abs(mid) < reach + cell
+        // The parts that can matter in this block, in their order: the rest are too far off to touch it.
+        const some = near ? blobs.filter((b) => one(b, o[0] + (i + h) * cell, o[1] + (j + h) * cell, o[2] + (k + h) * cell) < mid + 2 * reach + 0.16) : blobs
+        if (near) local.set(block(i, j, k), some)
+        for (let c = k; c < Math.min(nz, k + Q); c++)
+          for (let b = j; b < Math.min(ny, j + Q); b++)
+            for (let a = i; a < Math.min(nx, i + Q); a++) F[id(a, b, c)] = near ? dist(o[0] + a * cell, o[1] + b * cell, o[2] + c * cell, some) : mid
+      }
   const P: number[] = [],
     N: number[] = [],
     K: number[] = [],
@@ -96,14 +115,15 @@ function skin(blobs: Blob[], cell: number): THREE.BufferGeometry {
         const x = o[0] + (i + sx / m) * cell,
           y = o[1] + (j + sy / m) * cell,
           z = o[2] + (k + sz / m) * cell,
-          h = cell * 0.6
-        const gx = dist(x + h, y, z) - dist(x - h, y, z),
-          gy = dist(x, y + h, z) - dist(x, y - h, z),
-          gz = dist(x, y, z + h) - dist(x, y, z - h),
+          h = cell * 0.6,
+          some = local.get(block(i, j, k)) ?? blobs
+        const gx = dist(x + h, y, z, some) - dist(x - h, y, z, some),
+          gy = dist(x, y + h, z, some) - dist(x, y - h, z, some),
+          gz = dist(x, y, z + h, some) - dist(x, y, z - h, some),
           l = Math.hypot(gx, gy, gz) || 1
         let best = 1e9,
-          who = blobs[0]
-        for (const b of blobs) {
+          who = some[0]
+        for (const b of some) {
           const d = one(b, x, y, z)
           if (d < best) {
             best = d
@@ -210,8 +230,8 @@ function frameGeometry(paint: V3): THREE.BufferGeometry {
 
 function wheelGeometry(): THREE.BufferGeometry {
   const parts = [
-    painted(new THREE.TorusGeometry(WHEEL_R - 0.013, 0.0145, 10, 56).rotateY(Math.PI / 2), [0.012, 0.012, 0.013]),
-    painted(new THREE.TorusGeometry(WHEEL_R - 0.045, 0.024, 8, 56).scale(1, 1, 0.42).rotateY(Math.PI / 2), INK),
+    painted(new THREE.TorusGeometry(WHEEL_R - 0.013, 0.0145, grain > 1 ? 5 : 10, grain > 1 ? 32 : 56).rotateY(Math.PI / 2), [0.012, 0.012, 0.013]),
+    painted(new THREE.TorusGeometry(WHEEL_R - 0.045, 0.024, grain > 1 ? 5 : 8, grain > 1 ? 32 : 56).scale(1, 1, 0.42).rotateY(Math.PI / 2), INK),
     painted(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 10).rotateZ(Math.PI / 2), STEEL),
   ]
   for (let i = 0; i < 20; i++) {
@@ -305,9 +325,11 @@ interface Parts {
   shoe: THREE.BufferGeometry
   crank: THREE.BufferGeometry
 }
-let parts: Parts | null = null
-function shapes(): Parts {
-  return (parts ??= {
+const parts: Partial<Record<'fine' | 'light', Parts>> = {}
+/** `light`: about a third of the triangles, for riders seen through and further off. */
+function shapes(light: boolean): Parts {
+  grain = light ? 1.8 : 1
+  return (parts[light ? 'light' : 'fine'] ??= {
     still: frameGeometry(CREAM),
     wheel: wheelGeometry(),
     body: mergeGeometries([bodyGeometry(OLIVE, CREAM), helmetGeometry(CREAM, RED)]),
@@ -327,8 +349,8 @@ export class Rider {
   private readonly wheels: THREE.Mesh[] = []
   private readonly legs: { side: number; thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; crank: THREE.Mesh }[] = []
 
-  constructor(m: THREE.Material, shadow = true) {
-    const G = shapes()
+  constructor(m: THREE.Material, shadow = true, light = false) {
+    const G = shapes(light)
     const add = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => {
       const o = new THREE.Mesh(g, m)
       o.castShadow = o.receiveShadow = shadow

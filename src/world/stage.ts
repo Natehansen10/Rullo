@@ -10,11 +10,13 @@
  * It only reads the ride. Nothing here can reach the trainer.
  */
 import type { Course } from '../lib/course'
+import type { GhostLook } from './ghosts'
 import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, rememberDetail, rememberedDetail } from './detail'
 import { Follower } from './follow'
 import { makeRoad, type Road } from './path'
 import * as THREE from 'three'
 import type { Daylight } from '../lib/daylight'
+import type { PastRide } from '../lib/chase'
 import { prefersLessMotion } from '../lib/rideView'
 import { World } from './world'
 
@@ -28,6 +30,8 @@ const PATIENCE_S = 6
 const EASY_MS = 12
 /** Still under this at the coarsest: say so. */
 const TOO_SLOW_FPS = 18
+/** What was out of sight at the start is made ready one thing at a time, this far apart. */
+const WARM_EVERY_MS = 250
 /** Frames the readout looks at: about the last 5 seconds. */
 const TIMED = 300
 
@@ -45,6 +49,8 @@ export interface StageStats {
   gpuMs: number | null
   cpuMs: number
   gpu: string
+  /** From opening the world to riding in it, milliseconds. */
+  loadMs: number
 }
 
 export interface StageEvents {
@@ -64,6 +70,10 @@ class Stage {
   /** What the road was made from. Undefined: no road yet. Null: the free ride's road. */
   private course: Course | null | undefined
   private readonly follower = new Follower()
+  /** The ride's moving time, seconds, played back exactly as late as its place is, so the past rides are where they were at that moment. */
+  private readonly clock = new Follower()
+  private elapsedS = 0
+  private rivals: { ride: PastRide; look: GhostLook }[] = []
   private host: HTMLElement | null = null
   private events: StageEvents | null = null
   private observer: ResizeObserver | null = null
@@ -93,6 +103,9 @@ class Stage {
   /** The level was picked by timing real frames. Once per page. */
   private tuned = false
   private cpu = 0
+  private openedAt = 0
+  private loadMs = 0
+  private nextWarm = 0
   private frames = 0
   private framesS = 0
   private slowFor = 0
@@ -141,9 +154,25 @@ class Stage {
   }
 
   /** The ride moved, or did not. Called on every snapshot. */
-  follow(rideM: number, cadenceRpm: number): void {
+  follow(rideM: number, cadenceRpm: number, elapsedS: number): void {
     this.cadence = cadenceRpm
-    if (this.ready && !this.follower.push(rideM, performance.now())) void this.fill(rideM)
+    const now = performance.now()
+    // Only with the place: the clock alone would run ahead of it between readings.
+    if (this.ready && rideM !== this.follower.latest) {
+      this.elapsedS = elapsedS
+      if (!this.clock.push(elapsedS, now)) this.clock.reset(elapsedS, now)
+    }
+    if (this.ready && !this.follower.push(rideM, now)) void this.fill(rideM)
+  }
+
+  /** Past rides to ride along with, each with its look. An empty list: none. */
+  race(rivals: { ride: PastRide; name: string; fact: string; color: string }[], elapsedS: number): void {
+    this.elapsedS = elapsedS
+    this.clock.reset(elapsedS, performance.now())
+    this.rivals = rivals.map(({ ride, name, fact, color }) => ({ ride, look: { name, fact, color: new THREE.Color(color) } }))
+    if (!this.world) return
+    this.world.race(this.rivals.map((r) => r.look))
+    this.nextWarm = 1
   }
 
   /** Swing round to see the road behind for a few seconds, or back again. */
@@ -182,6 +211,7 @@ class Stage {
       gpuMs: world.timer.ms,
       cpuMs: this.cpu,
       gpu: world.gpu(),
+      loadMs: this.loadMs,
     }
   }
 
@@ -192,6 +222,7 @@ class Stage {
       return
     }
     this.follower.reset(rideM, performance.now())
+    this.clock.reset(this.elapsedS, performance.now())
     this.lastS = this.road.fromRide(rideM)
     this.start()
   }
@@ -200,6 +231,7 @@ class Stage {
     if (this.course !== undefined && this.course !== course) this.marks = []
     this.dispose()
     const job = ++this.job
+    this.openedAt = performance.now()
     this.events?.progress(0)
     // Let the page draw the loading screen before the heavy part starts.
     await new Promise((r) => setTimeout(r, 30))
@@ -216,6 +248,7 @@ class Stage {
       this.world.director.calm = prefersLessMotion()
       for (const k of this.marks) this.world.mark(this.road.fromRide(k.m), k.watts, k.color)
       this.world.setDetail(DETAILS[this.level])
+      this.world.race(this.rivals.map((r) => r.look))
       this.host.append(canvas)
       this.fit()
     } catch (err) {
@@ -247,8 +280,11 @@ class Stage {
         this.events?.progress(0.95)
         await this.tune(world, s, () => job === this.job)
         if (job !== this.job) return
+        this.loadMs = performance.now() - this.openedAt
+        this.nextWarm = performance.now() + WARM_EVERY_MS
       }
       this.follower.reset(rideM, performance.now())
+      this.clock.reset(this.elapsedS, performance.now())
       this.lastM = rideM
       this.lastS = s
       this.v = 0
@@ -267,7 +303,7 @@ class Stage {
     for (;;) {
       const ms: number[] = []
       // The first ones are slow: the card wakes up, and new sizes are set up.
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 6; i++) {
         const t0 = performance.now()
         world.frame(s, 0, 0, i / 60, 0)
         world.sync()
@@ -283,6 +319,7 @@ class Stage {
       world.setDetail(DETAILS[this.level])
     }
     this.tuned = true
+    if (this.level !== rememberedDetail()) rememberDetail(this.level)
   }
 
   private fail(err: unknown): void {
@@ -343,14 +380,20 @@ class Stage {
     this.phase += (dt * this.spin * Math.PI * 2) / 60
     // Before the draw, so the new size is drawn in this same frame.
     if (real < 500) this.pace(real / 1000)
+    const played = this.clock.step(now, real) * 1000
     try {
       const t0 = performance.now()
+      if (this.rivals.length) {
+        const at = this.rivals.map((r) => r.ride.placeAt(played))
+        world.pack(at.map((m) => (m === null ? null : road.fromRide(m))), this.rivals.map((r) => r.ride.cadenceAt(played)), s, dt)
+      }
       world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4), this.phase)
       this.cpu += (performance.now() - t0 - this.cpu) * 0.05
     } catch (err) {
       this.fail(err)
       return
     }
+    if (this.nextWarm && now > this.nextWarm) this.nextWarm = world.warmNext() ? now + WARM_EVERY_MS : 0
   }
 
   /** Slow for a while: one level down, for good. It never goes back up during a ride, so the picture does not swing. */

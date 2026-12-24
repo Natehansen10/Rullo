@@ -8,7 +8,7 @@ import { METERS_PER_MILE } from '../lib/physics'
 import type { CourseLive, RideSnapshot, WorkoutLive } from '../lib/ride'
 import { coverUrl } from '../lib/covers'
 import { DAYLIGHT_CHOICES, DAYLIGHT_LABEL, daylightChoice, dayOrNight, onDaylight, setDaylightChoice, type Daylight } from '../lib/daylight'
-import { RIDE_VIEW_LABEL, RIDE_VIEWS, type RideView } from '../lib/rideView'
+import { ghostsOn, RIDE_VIEW_LABEL, RIDE_VIEWS, setGhostsOn, type RideView } from '../lib/rideView'
 import { targetPct, ZONES, type Target } from '../lib/workout'
 import type { stage as Stage, StageStats } from '../world/stage'
 import { SegmentedControl } from './SegmentedControl'
@@ -92,6 +92,7 @@ export function RideWorld(p: RideWorldProps) {
         const host = hostRef.current
         if (off || !host) return
         stageRef.current = stage
+        setStageUp(true)
         stage.show(host, course, rideM(ride.getSnapshot()), light, {
           progress: (v) => {
             setReady(false)
@@ -125,7 +126,7 @@ export function RideWorld(p: RideWorldProps) {
         // Another course: the effect above is about to show it.
         if ((now.course?.course ?? null) !== course) return
         const still = now.phase !== 'riding' || now.paused || now.stale
-        stageRef.current?.follow(rideM(now), still ? 0 : (now.cadenceRpm ?? 0))
+        stageRef.current?.follow(rideM(now), still ? 0 : (now.cadenceRpm ?? 0), now.elapsedMs / 1000)
         const z = zoneRef.current
         if (!still && z && hostRef.current)
           stageRef.current?.mark(rideM(now), now.powerW ?? 0, getComputedStyle(hostRef.current).getPropertyValue(`--ww-z${z}`).trim())
@@ -134,6 +135,27 @@ export function RideWorld(p: RideWorldProps) {
     },
     [course],
   )
+
+  // The rider's past rides on this course, on the board and on the road.
+  const rivals = usePastRides(s)
+  const [ghosts, setGhosts] = useState(ghostsOn)
+  const [stageUp, setStageUp] = useState(false)
+  useEffect(() => {
+    const host = hostRef.current
+    if (!stageUp || !host) return
+    const css = getComputedStyle(host)
+    stageRef.current?.race(
+      ghosts
+        ? rivals.map((r, i) => ({
+            ride: r,
+            name: rideDay(r),
+            fact: r.fastest ? 'Fastest' : `${r.avgPowerW} W`,
+            color: css.getPropertyValue(`--ww-ghost-${i + 1}`).trim(),
+          }))
+        : [],
+      ride.getSnapshot().elapsedMs / 1000,
+    )
+  }, [rivals, ghosts, stageUp])
 
   // Day and night follow the clock between rides, and the rider's own pick at once.
   useEffect(
@@ -300,6 +322,19 @@ export function RideWorld(p: RideWorldProps) {
                     format={(v) => DAYLIGHT_LABEL[v]}
                   />
                 </div>
+                <div className="flex flex-col items-start gap-2">
+                  <span className="ww-label">Past rides on the road</span>
+                  <SegmentedControl
+                    label="Past rides on the road"
+                    options={['on', 'off'] as const}
+                    value={ghosts ? 'on' : 'off'}
+                    onChange={(v) => {
+                      setGhosts(v === 'on')
+                      setGhostsOn(v === 'on')
+                    }}
+                    format={(v) => (v === 'on' ? 'Show' : 'Hide')}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -325,7 +360,7 @@ export function RideWorld(p: RideWorldProps) {
         </div>
       )}
 
-      {s.course && s.phase === 'riding' && <Board s={s} live={s.course} />}
+      {s.course && s.phase === 'riding' && <Board s={s} live={s.course} rides={rivals} />}
       {!bare && !p.messages && <div className="ww-world-control ww-world-aside">{p.control}</div>}
 
       {timing && <Timing stage={stageRef} />}
@@ -471,7 +506,7 @@ function Timing({ stage }: { stage: { current: typeof Stage | null } }) {
         <>
           <b className="font-semibold">{Math.round(t.fps)} fps</b> · slowest {Math.round(t.low)} · {t.width} x {t.height} · level {t.level} of {t.levels}
           <br />
-          graphics {t.gpuMs === null ? 'not timed' : `${t.gpuMs.toFixed(1)} ms`} · processor {t.cpuMs.toFixed(1)} ms
+          graphics {t.gpuMs === null ? 'not timed' : `${t.gpuMs.toFixed(1)} ms`} · processor {t.cpuMs.toFixed(1)} ms · loaded in {(t.loadMs / 1000).toFixed(1)} s
           <br />
           {t.gpu}
         </>
@@ -551,20 +586,31 @@ function WorkoutNow({ live: w }: { live: WorkoutLive }) {
   )
 }
 
-/** The rider's own past rides over this road, and how far ahead or behind they are here. Empty until there is one. */
-function Board({ s, live: c }: { s: RideSnapshot; live: CourseLive }) {
-  const [rides, setRides] = useState<PastRide[]>([])
-  const { id } = c.course
+const rideDay = (r: PastRide): string => new Date(r.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
+
+const NONE: PastRide[] = []
+/** The rider's past rides from where this one starts, on its course. Read again when either changes. */
+function usePastRides(s: RideSnapshot): PastRide[] {
+  const [rides, setRides] = useState(NONE)
+  const id = s.course?.course.id ?? null
+  const startMi = s.course?.startMi ?? 0
+  const { fake } = s
   useEffect(() => {
+    setRides(NONE)
+    if (id === null) return
     let off = false
-    loadPastRides(id, c.startMi * METERS_PER_MILE, s.fake)
+    loadPastRides(id, startMi * METERS_PER_MILE, fake)
       .then((r) => !off && setRides(r))
       .catch((err) => console.error('Could not read your past rides:', err))
     return () => {
       off = true
     }
-  }, [id, c.startMi, s.fake])
+  }, [id, startMi, fake])
+  return rides
+}
 
+/** The rider's own past rides over this road, and how far ahead or behind they are here. Empty until there is one. */
+function Board({ s, live: c, rides }: { s: RideSnapshot; live: CourseLive; rides: PastRide[] }) {
   // The gaps move when the rider does: the clock alone would make them tick between readings.
   const [seen, setSeen] = useState({ mi: c.positionMi, ms: s.elapsedMs })
   if (seen.mi !== c.positionMi) setSeen({ mi: c.positionMi, ms: s.elapsedMs })
@@ -586,8 +632,9 @@ function Board({ s, live: c }: { s: RideSnapshot; live: CourseLive }) {
     <ul className="ww-world-board ww-world-panel" aria-label="Your past rides on this course" style={{ height: `calc(${rows.length + 1} * 4.4 * var(--u))` }}>
       {rows.map(({ r, i, gap }) => (
         <li key={r.id} style={slot(place(i))}>
-          <span className="min-w-0">
-            <b className="truncate">{new Date(r.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}</b>
+          <i aria-hidden style={{ background: `var(--ww-ghost-${i + 1})` }} />
+          <span className="min-w-0 flex-1">
+            <b className="truncate">{rideDay(r)}</b>
             <span className="ww-world-label">
               {r.fastest && 'Fastest · '}
               {r.avgPowerW} W

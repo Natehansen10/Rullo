@@ -14,7 +14,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 | --- | --- | --- |
 | 1 | Day and night by the clock. The rider and bike, a camera that reacts to the road, rings and a trail of light at night, a sign and flags at each summit, the new layout, the fps readout | Built, ride test pending |
 | 2 | The big moments: rain and cloud on a big climb, a sea of clouds at the top, a finish line with a crowd, confetti and, at night, fireworks | Built, ride test pending |
-| 3 | Your past rides as ghost riders on the road | Not started |
+| 3 | Your past rides as ghost riders on the road, and a shorter loading screen | Built, ride test pending |
 | 4 | Landmarks, and light that changes over the ride | Not started |
 
 ![Night: the road behind after a hard interval](images/riding-world-night.jpg)
@@ -24,6 +24,21 @@ Nate asked for a world people record and send to a friend. He saw three directio
 ![Night: over the finish line](images/riding-world-finish.jpg)
 
 ![Day: above the clouds at the summit](images/riding-world-clouds.jpg)
+
+![Night: two past rides on the road](images/riding-world-ghosts.jpg)
+
+**Decisions in step 3** (`src/world/ghosts.ts`, `src/lib/chase.ts`)
+
+- **A ghost is a real ride, never a made-up one.** It is one of the rider's own saved rides on this course, exactly where it was at this moment of the ride. Up to three: the fastest and the two latest. A free ride, and the first ride of a course, have none. Rides on the fake trainer only meet each other.
+- **They cannot touch the ride.** They are drawn from saved samples. Nothing sent to the trainer, and nothing saved, knows about them.
+- **Same clock as the rider.** The world plays a little behind the numbers. The ghosts' clock is played back exactly as late, so the gap on the road matches the gap on the board.
+- **Never mistaken for the rider.** One color, see-through, with a tag that gives the day. The board's row has the same color. Tags stack instead of covering each other.
+- **A lane each,** so nobody rides through anybody. They fade out before the camera would go through them, and thin out low on the screen, where the numbers are.
+- **Rides that started from the same place count.** That is the board's rule too: a ride that starts halfway round meets only rides that passed there.
+- **They can be turned off** in View settings (`ww.ghosts`, per rider and in a backup). The board stays.
+- **They cost little.** A third of the rider's triangles, no shadows, and nothing further off than about 750 yards. Their shaders are made ready in the background, and they appear when that is done.
+
+**Loading** (measured in software, where everything is slow; only the change means something): the world is ready in about a quarter less time by day and a sixth less at night. The rider's shape takes half as long to build, the plants share one shader by day, and what cannot be seen yet (rain, clouds, the finish, spare plants) is made ready one piece at a time after the ride screen opens. That last part needs a browser that prepares shaders side by side, which Chrome does; elsewhere everything is still done up front. The 3D code is also fetched while the rider is on another page. P shows the loading time.
 
 **Decisions in step 2** (`src/world/weather.ts`, `party.ts`, `marks.ts`)
 
@@ -53,6 +68,8 @@ Nate asked for a world people record and send to a friend. He saw three directio
 3. Can you read power and target from the saddle the whole time?
 4. Ride over the finish line, and finish a workout. Is the party too much, too little or right?
 5. Press B whenever you like. Is 9 seconds of looking back right?
+6. Ride a course you have ridden before, from the same start. Can you tell which ghost is which from the saddle? Do they help, or get in the way?
+7. Press P. What does "loaded in" say, and do the first 10 seconds stay smooth?
 
 The rest of this file is the first world, as built on Dec 22. Where the two differ, this section is right.
 
@@ -84,7 +101,7 @@ The rest of this file is the first world, as built on Dec 22. Where the two diff
 | Day or night | `src/lib/daylight.ts` (`ww.worldLight`, per rider and in a backup) |
 | The rider and bike, the camera, the summit | `src/world/rider.ts`, `camera.ts`, `marks.ts` |
 | The two looks, bloom and tone | `src/world/looks.ts`, `post.ts` |
-| Past rides on this course | `src/lib/chase.ts` |
+| Past rides on this course, and their ghosts | `src/lib/chase.ts`, `src/world/ghosts.ts` |
 | The road from a course | `src/world/path.ts` |
 | Land, plants, light, drawing | `src/world/land.ts`, `noise.ts`, `plants.ts`, `world.ts` |
 | From one reading a second to smooth movement | `src/world/follow.ts` |
@@ -100,7 +117,7 @@ Nothing sent to the trainer changed: `ble.ts`, `ftms.ts`, `heartRate.ts`, `recor
 - **The world plays about 1.6 readings behind the numbers.** The trainer reports about once a second. Playing slightly behind lets the road move smoothly and never past a reading that has arrived.
 - **It never rolls backward.** An auto-pause takes back a few feet of distance. The world holds its place and lets the ride catch up.
 - **It looks after slow computers.** There are five levels of detail (`src/world/detail.ts`). Behind the loading screen it draws real frames, times them, and keeps the most detail that fits. If the ride still runs under 50 frames a second for 6 seconds it goes one level down and stays there; it never goes back up mid ride, because a picture that keeps changing looks worse than a plainer one. The lower level is remembered on that computer for 3 days (`ww.world-detail`, about the computer, so not a rider's key). When the browser times the graphics card (`src/world/timer.ts`) and the card has time to spare, the level is left alone: the browser is holding the frames back, usually to save battery. Under 18 frames a second at the last level it says Numbers may be better. If it cannot draw at all, the Ride tab shows Numbers and says why.
-- **No frame does a big job.** Grass ahead is planted a little every frame, and every shader is made ready behind the loading screen (`World.warm`). Anything new in the world must be in the scene, or in `spares`, by then, or its first sight stops the picture.
+- **No frame does a big job.** Grass ahead is planted a little every frame, and every shader is made ready before it is seen: what is in sight behind the loading screen (`World.warm`), the rest in the background just after (`World.warmNext`). Anything new in the world must be in the scene by then, and in `rare()` if it starts out of sight, or its first sight stops the picture.
 - **Nate's laptop is the one to make smooth:** Windows, Intel Core Ultra 7, Intel graphics, no Nvidia card. Before this work it read 34 and 25 fps, slowest 4 and 6 (Dec 24, 2026).
 - **Reduced motion** starts on Numbers. The rider can still choose World.
 - **Test Hills is a perfect circle,** so the world bends it. Distance and hills are unchanged. A real GPX is ridden as it is.
