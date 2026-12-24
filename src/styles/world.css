@@ -46,7 +46,7 @@
   }
   .ww-world-veil-bottom {
     bottom: 0;
-    height: 46vh;
+    height: 34vh;
     background: linear-gradient(
       transparent,
       color-mix(in srgb, var(--ww-veil) 52%, transparent) 36%,
@@ -90,17 +90,23 @@
   }
   /* On a panel: the sky behind it can be nearly white. */
   .ww-world-timeline {
-    padding: calc(1 * var(--u)) calc(1.6 * var(--u)) calc(1.4 * var(--u));
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: calc(1.8 * var(--u));
+    padding: calc(0.8 * var(--u)) calc(1.4 * var(--u)) calc(0.9 * var(--u));
   }
   .ww-world-time {
     font-size: calc(2.9 * var(--u));
   }
   .ww-world-profile {
     position: relative;
-    height: max(36px, calc(5 * var(--u)));
+    height: calc(2.8 * var(--u));
+    margin-block: calc(0.2 * var(--u)) calc(0.4 * var(--u));
   }
+  /* WorkoutStrip draws no shorter than 24px. */
   .ww-world-strip {
-    height: max(28px, calc(3.6 * var(--u)));
+    height: max(24px, calc(1.6 * var(--u)));
   }
   .ww-world-round {
     display: grid;
@@ -125,8 +131,7 @@
   .ww-world-board {
     position: absolute;
     right: calc(2.6 * var(--u));
-    top: 50%;
-    translate: 0 -60%;
+    top: calc(12.4 * var(--u));
     width: calc(22 * var(--u));
     min-width: 200px;
     transition: opacity var(--ww-dur-base) var(--ww-ease);
@@ -139,7 +144,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--ww-space-3);
-    height: calc(5 * var(--u));
+    height: calc(4.4 * var(--u));
     padding-inline: calc(1.3 * var(--u));
     border-radius: var(--ww-radius-lg);
     transition: transform var(--ww-dur-layout) var(--ww-ease);
@@ -157,56 +162,77 @@
     font-size: max(14px, calc(1.8 * var(--u)));
   }
 
-  /* Bottom: the zone bar over the numbers. */
+  /* Bottom: two corners. What you make on the left, what to hold on the right. The rider and the road have the middle. */
   .ww-world-bottom {
     position: absolute;
-    inset: auto calc(2.6 * var(--u)) calc(2.4 * var(--u));
+    inset: auto calc(2.6 * var(--u)) calc(2 * var(--u));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
     transition: opacity var(--ww-dur-base) var(--ww-ease);
-  }
-  .ww-world-zones {
-    width: calc(38 * var(--u));
-    max-width: 100%;
-    margin: 0 auto calc(1.6 * var(--u));
-  }
-  .ww-world-zones i {
-    display: block;
-    flex: 1;
-    height: max(4px, calc(0.6 * var(--u)));
-    border-radius: var(--ww-radius-sm);
-    background: color-mix(in srgb, var(--ww-fg) 26%, transparent);
-    transition: background-color var(--ww-dur-base) var(--ww-ease);
-  }
-  .ww-world-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1.5fr 2.1fr 1.5fr 1fr 1fr;
-    align-items: end;
   }
   .ww-world-metric {
     display: grid;
-    justify-items: center;
-    gap: calc(0.9 * var(--u));
-    text-align: center;
+    gap: calc(0.3 * var(--u));
     white-space: nowrap;
   }
   .ww-world-metric .ww-num {
     font-size: calc(3.3 * var(--u));
   }
-  .ww-world-metric[data-size='mid'] .ww-num {
-    font-size: calc(6.4 * var(--u));
-  }
-  .ww-world-metric[data-size='hero'] .ww-num {
-    font-size: calc(11 * var(--u));
-  }
   /* The line under a big number keeps its height when it is empty, so nothing moves. */
   .ww-world-under {
     display: flex;
-    justify-content: center;
     gap: calc(1.6 * var(--u));
     min-height: 1.3em;
+    white-space: nowrap;
   }
   .ww-world-under b {
     margin-left: 0.35em;
     font-weight: 600;
+  }
+  .ww-world-side {
+    display: flex;
+    align-items: flex-end;
+    gap: calc(3 * var(--u));
+  }
+  .ww-world-hero {
+    display: grid;
+    gap: calc(0.6 * var(--u));
+  }
+  .ww-world-hero .ww-num {
+    font-size: calc(13.5 * var(--u));
+    line-height: 0.8;
+    letter-spacing: -0.035em;
+  }
+  .ww-world-hero .ww-world-label {
+    font-size: calc(2.2 * var(--u));
+  }
+  .ww-world-hero .ww-world-under {
+    margin-top: calc(0.4 * var(--u));
+    font-size: max(12px, calc(1.5 * var(--u)));
+  }
+  .ww-world-side[data-right] .ww-world-hero {
+    justify-items: end;
+  }
+  .ww-world-ticks {
+    display: flex;
+    gap: 3px;
+  }
+  .ww-world-ticks i {
+    width: calc(1 * var(--u));
+    height: calc(0.6 * var(--u));
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ww-fg) 30%, transparent);
+  }
+  .ww-world-pair {
+    display: grid;
+    gap: calc(1.1 * var(--u));
+  }
+  .ww-world-pair .ww-world-label {
+    font-size: calc(1.6 * var(--u));
+  }
+  .ww-world-side[data-right] .ww-world-pair .ww-world-metric {
+    justify-items: end;
   }
   .ww-world-mini {
     position: absolute;
@@ -227,13 +253,16 @@
     opacity: 0;
     pointer-events: none;
   }
+  /* In the sky, right under the timeline: clear of the numbers below and of the horizon. */
   .ww-world-control {
     position: absolute;
     left: 50%;
     translate: -50%;
-    bottom: calc(23.5 * var(--u));
+    top: calc(12.4 * var(--u));
+    z-index: 2;
+    width: max-content;
     max-width: calc(100vw - 2 * var(--ww-space-4));
-    padding: var(--ww-space-3) var(--ww-space-4);
+    padding: var(--ww-space-2) var(--ww-space-3);
     border: 1px solid var(--ww-line);
     border-radius: var(--ww-radius-lg);
     background: var(--ww-surface);
@@ -249,6 +278,15 @@
     width: min(720px, calc(100vw - 2 * var(--ww-space-4)));
     max-height: calc(100vh - 18 * var(--u));
     overflow: auto;
+  }
+  /* The hidden smoothness readout (P). */
+  .ww-world-timing {
+    position: absolute;
+    left: calc(2.6 * var(--u));
+    bottom: calc(23 * var(--u));
+    max-width: 46ch;
+    padding: var(--ww-space-2) var(--ww-space-3);
+    font-size: 14px;
   }
   .ww-world-tray {
     position: absolute;
@@ -332,27 +370,28 @@
     .ww-world-board {
       display: none;
     }
-    .ww-world-row {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      row-gap: var(--ww-space-4);
+    /* Power and target first, side by side; the small numbers in a row over them. */
+    .ww-world-side {
+      flex-direction: column-reverse;
+      align-items: flex-start;
+      gap: calc(2 * var(--u));
     }
-    .ww-world-metric[data-size='hero'] {
-      grid-area: 1 / 1 / 2 / 5;
+    .ww-world-side[data-right] {
+      flex-direction: column;
+      align-items: flex-end;
     }
-    .ww-world-metric[data-size='mid'] {
-      grid-column: span 2;
+    .ww-world-hero .ww-num {
+      font-size: calc(9.6 * var(--u));
     }
-    .ww-world-metric[data-size='mid'] .ww-num {
-      font-size: 40px;
+    .ww-world-hero .ww-world-label {
+      font-size: 13px;
+      white-space: normal;
     }
-    .ww-world-metric .ww-num {
-      font-size: 22px;
-    }
-    .ww-world-zones {
-      width: 100%;
+    .ww-world-side[data-right] .ww-world-label {
+      text-align: right;
     }
     .ww-world-control {
-      inset: 52vh var(--ww-space-4) auto; /* zoomed: 35vh */
+      inset: 82vh var(--ww-space-4) auto; /* zoomed: 56vh, on the road under the horizon */
       translate: none;
       max-width: none;
       overflow-x: auto;

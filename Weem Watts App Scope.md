@@ -181,6 +181,7 @@ Nate asked for a virtual world to ride through, filling the whole screen, with a
 
 - The Ride tab opens as a 3D road made in the browser from the course's GPX, with its real turns and hills. A free ride gets a flat loop.
 - The ride's numbers, course profile, workout strip and controls sit on top. Past rides on the same course show as a small board.
+- Dec 24, 2026: Nate asked for a world people record and send to a friend. Golden hour by day, a night map lit by the rider's own power after dark, by the clock where the rider is. Built in four steps; step 1 is built, ride test pending. See "Worth sharing" in `docs/riding-world.md`.
 - Numbers, the Ride screen as it was, is one click away and is used where 3D cannot be drawn.
 - No server, no account, no change to trainer control. One new dependency (three.js, MIT).
 - On the Kickr, check smoothness, how it stops and starts, and whether the numbers read from the saddle. See `docs/riding-world.md`.

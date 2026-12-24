@@ -54,7 +54,7 @@ const RIDER_KEYS = [
   'ww.sync.deleted',
   // The account sync's own notes: when it last ran, and the settings as last synced (sync.ts).
   'ww.sync.state',
-  // The Ride tab's look, World or Numbers, and the world's light (`rideView.ts`).
+  // The Ride tab's look, World or Numbers, (`rideView.ts`) and the world's day or night (`daylight.ts`).
   'ww.rideView',
   'ww.worldLight',
 ] as const
