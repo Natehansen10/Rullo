@@ -13,13 +13,25 @@ Nate asked for a world people record and send to a friend. He saw three directio
 | Step | What | State |
 | --- | --- | --- |
 | 1 | Day and night by the clock. The rider and bike, a camera that reacts to the road, rings and a trail of light at night, a sign and flags at each summit, the new layout, the fps readout | Built, ride test pending |
-| 2 | The big moments: a sea of clouds at the summit by day, weather on climbs, a finish line with a crowd and confetti | Not started |
+| 2 | The big moments: rain and cloud on a big climb, a sea of clouds at the top, a finish line with a crowd, confetti and, at night, fireworks | Built, ride test pending |
 | 3 | Your past rides as ghost riders on the road | Not started |
 | 4 | Landmarks, and light that changes over the ride | Not started |
 
 ![Night: the road behind after a hard interval](images/riding-world-night.jpg)
 
 ![Day: the top of the climb](images/riding-world-day.jpg)
+
+![Night: over the finish line](images/riding-world-finish.jpg)
+
+![Day: above the clouds at the summit](images/riding-world-clouds.jpg)
+
+**Decisions in step 2** (`src/world/weather.ts`, `party.ts`, `marks.ts`)
+
+- **The weather belongs to the hill, not to chance.** A course that climbs enough (110 m as drawn, about 210 real feet) gets a layer of cloud at a set height. Rain comes in under it while climbing, the rider goes through it, and the top stands above it. A flatter course stays clear, so the clouds mean something.
+- **Every course has a finish.** A loop has it where the ride began. A course that ends somewhere else gets about a mile of flat road after the line, so the world rolls on.
+- **Finishing a workout sets off the confetti too,** wherever the rider is.
+- **Reduced motion:** no rain, confetti or fireworks. The tape still breaks and the camera stays behind the rider.
+- **It costs little.** At the lower detail levels there is less rain, and the clouds are shaped at the corners of the mesh instead of at every pixel.
 
 **Decisions in step 1**
 
@@ -36,10 +48,11 @@ Nate asked for a world people record and send to a friend. He saw three directio
 
 **Ride test**
 
-1. Press P. What does the first number say on the flat, and on the climb?
+1. Press P. What do the lines say on the flat, in the rain, and at the summit?
 2. Ride Test Hills with a VO2 workout after dark. When the first hard interval ends, the camera should swing round to show your light on the road.
 3. Can you read power and target from the saddle the whole time?
-4. Press B whenever you like. Is 9 seconds of looking back right?
+4. Ride over the finish line, and finish a workout. Is the party too much, too little or right?
+5. Press B whenever you like. Is 9 seconds of looking back right?
 
 The rest of this file is the first world, as built on Dec 22. Where the two differ, this section is right.
 

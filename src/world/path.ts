@@ -31,6 +31,8 @@ export interface Road {
   len: number
   /** The end meets the start: the road carries on around. */
   loop: boolean
+  /** The finish line, meters along the road. Null: a free ride has none. */
+  finish: number | null
   ele(s: number): number
   /** The real height at s, for signs. The land is drawn steeper than it is, so a hill looks the way it feels. */
   height(s: number): number
@@ -49,6 +51,8 @@ const BENT_COURSE = 'test-hills'
 const LOOP_GAP_M = 15
 /** Heights are drawn this many times taller. Only the picture: grade, speed and the trainer use the real course. */
 const LIFT = 1.7
+/** Past the finish of a course that is not a loop: points of flat road to roll out on (about a mile). */
+const RUN_OUT = 320
 
 export const newPoint = (): RoadPoint => ({ x: 0, y: 0, z: 0, dx: 1, dz: 0 })
 
@@ -112,12 +116,11 @@ function circle(n: number): [Float64Array, Float64Array] {
   return [x, z]
 }
 
-function make(x: Float64Array, z: Float64Array, real: Float64Array, fromRide: (m: number) => number): Road {
+function make(x: Float64Array, z: Float64Array, real: Float64Array, loop: boolean, finish: number | null, fromRide: (m: number) => number): Road {
   const low = real.reduce((a, b) => Math.min(a, b), 1e9)
   const e = real.map((v) => low + (v - low) * LIFT)
   const n = e.length
   const len = (n - 1) * STEP_M
-  const loop = n > 200 && Math.hypot(x[0] - x[n - 1], z[0] - z[n - 1]) < LOOP_GAP_M && Math.abs(e[0] - e[n - 1]) < 3
   const sx = smooth(x, 3, loop)
   const sz = smooth(z, 3, loop)
   const pick = (arr: Float64Array, s: number) => {
@@ -132,6 +135,7 @@ function make(x: Float64Array, z: Float64Array, real: Float64Array, fromRide: (m
     n,
     len,
     loop,
+    finish,
     ele: (s) => pick(e, s),
     height: (s) => pick(real, s),
     at(s, out = newPoint()) {
@@ -151,14 +155,65 @@ function make(x: Float64Array, z: Float64Array, real: Float64Array, fromRide: (m
   }
 }
 
+/** Whether the end runs on into the start: the same place, height and heading. An out and back does not. */
+function closes(x: Float64Array, z: Float64Array, e: Float64Array): boolean {
+  const n = e.length
+  if (n <= 200 || Math.hypot(x[0] - x[n - 1], z[0] - z[n - 1]) >= LOOP_GAP_M || Math.abs(e[0] - e[n - 1]) >= 3) return false
+  const k = 6
+  const ax = x[k] - x[0]
+  const az = z[k] - z[0]
+  const bx = x[n - 1] - x[n - 1 - k]
+  const bz = z[n - 1] - z[n - 1 - k]
+  return ax * bx + az * bz > 0.3 * Math.hypot(ax, az) * Math.hypot(bx, bz)
+}
+
+/** Adds flat road after the end, bending whichever way keeps it furthest from the course. */
+function runOut(x: Float64Array, z: Float64Array, e: Float64Array): [Float64Array, Float64Array, Float64Array] {
+  const n = e.length
+  const k = Math.min(6, n - 1)
+  const from = Math.atan2(z[n - 1] - z[n - 1 - k], x[n - 1] - x[n - 1 - k])
+  const grow = (a: Float64Array) => {
+    const o = new Float64Array(n + RUN_OUT).fill(a[n - 1])
+    o.set(a)
+    return o
+  }
+  let best: [Float64Array, Float64Array] | null = null
+  let most = -1
+  for (const turn of [0, 0.0045, -0.0045, 0.009, -0.009]) {
+    const ox = grow(x)
+    const oz = grow(z)
+    let way = from
+    let room = 1e9
+    for (let i = n; i < n + RUN_OUT; i++) {
+      way += turn + 0.004 * Math.sin((i - n) / 23)
+      ox[i] = ox[i - 1] + Math.cos(way) * STEP_M
+      oz[i] = oz[i - 1] + Math.sin(way) * STEP_M
+      if (i % 8 === 0) for (let j = 0; j < n - 60; j += 8) room = Math.min(room, Math.hypot(ox[i] - x[j], oz[i] - z[j]))
+    }
+    if (room > most) {
+      most = room
+      best = [ox, oz]
+    }
+    if (room > 150) break
+  }
+  const [ox, oz] = best as [Float64Array, Float64Array]
+  return [ox, oz, grow(e)]
+}
+
 /** The road for a course, or the flat loop of a free ride. */
 export function makeRoad(course: Course | null): Road {
   if (!course) {
     const [x, z] = bend(...circle(FREE_POINTS))
-    return make(x, z, new Float64Array(FREE_POINTS).fill(FREE_ELEVATION_M), (m) => m)
+    return make(x, z, new Float64Array(FREE_POINTS).fill(FREE_ELEVATION_M), true, null, (m) => m)
   }
   const [x, z] = course.id === BENT_COURSE ? bend(course.x, course.z) : [course.x, course.z]
-  return make(x, z, course.ele, (m) => {
+  const loop = closes(x, z, course.ele)
+  const [px, pz, pe] = loop ? [x, z, course.ele] : runOut(x, z, course.ele)
+  const finish = (course.ele.length - 1) * STEP_M
+  return make(px, pz, pe, loop, finish, (m) => {
+    // The course is done and the rider rides on: around again, or down the run-out until it ends.
+    const over = Math.max(0, m - course.lengthM)
+    if (over > 0) return finish + (loop ? over : Math.min(over, (RUN_OUT - 10) * STEP_M))
     const p = clamp(m, 0, course.lengthM)
     const i = segmentAt(course, p)
     const span = course.s[i + 1] - course.s[i]

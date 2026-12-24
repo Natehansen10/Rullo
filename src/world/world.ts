@@ -11,29 +11,16 @@ import { spruce, aspen, tuft, flowers, rock } from './plants'
 import type { Daylight } from '../lib/daylight'
 import { Director } from './camera'
 import { DETAILS, type Detail } from './detail'
-import { inkOf, lookGlsl, lookUniforms, MOODS, NIGHT_SKY, PULSES, type Kind } from './looks'
+import { GLSL_NOISE, GLSL_SKY } from './glsl'
+import { inkOf, lookGlsl, lookUniforms, NIGHT_SKY, PULSES, type Kind } from './looks'
 import { Post } from './post'
 import { Rider } from './rider'
-import { summit, tops } from './marks'
+import { finishLine, summit, tops, type Finish } from './marks'
+import { Party } from './party'
 import { GpuTimer } from './timer'
+import { cloudHeight, deck, rain, Weather } from './weather'
 
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b)
-const GLSL_NOISE = `
-float h21(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
-float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }`
-const GLSL_SKY = `
-uniform vec3 uSun,uZenith,uHorizon,uGlow; uniform float uHaze;
-vec3 skyBase(vec3 d){
-  float h=max(d.y,0.); vec3 c=mix(uHorizon,uZenith,1.-exp(-h*3.6));
-  float m=max(dot(d,uSun),0.);
-  return c+uGlow*(pow(m,5.)*.26+pow(m,40.)*.5)*exp(-h*2.2);
-}
-vec3 haze(vec3 c, vec3 rel){
-  float d=length(rel); vec3 v=rel/max(d,.001);
-  float f=1.-exp(-pow(d/uHaze,1.15)*mix(1.,.45,smoothstep(0.,.16,v.y)));
-  return mix(c, skyBase(normalize(vec3(v.x,max(v.y,0.)*.6+.015,v.z))), f);
-}`
-
 /** Sizes in meters: a square of land, how far they reach, a piece of road, a piece of verge. */
 const CHUNK = 128
 const RANGE = 1000
@@ -117,6 +104,8 @@ const makeUniforms = () => ({
   uShade: { value: C(1, 1, 1) },
   uHaze: { value: 8000 },
   uTime: { value: 0 },
+  /** 1: the clouds seen from above get their shape for every pixel. */
+  uFine: { value: 1 },
   /** Where the rider is, meters along the road. */
   uS: { value: 0 },
   ...lookUniforms(),
@@ -129,6 +118,14 @@ export class World {
   /** The tops of the climbs, meters along the road. */
   readonly tops: number[]
   readonly director = new Director()
+  readonly weather: Weather
+  private readonly rain: THREE.LineSegments
+  private readonly deck: THREE.Mesh | null
+  private readonly party: Party
+  private readonly finish: Finish | null = null
+  /** When the line was crossed, on the world's clock, or -1. */
+  private crossed = -1
+  private frameS = 0
   private readonly marks: THREE.Group[] = []
   /** The light the rider leaves behind at night. `n`: points so far. */
   private readonly trail = { n: 0, s: 0, w: 0, c: new THREE.Color() }
@@ -220,6 +217,12 @@ export class World {
     Object.assign(sh.camera, { left: -85, right: 85, top: 85, bottom: -85, near: 1, far: 900 })
     this.scene.add(this.sun, this.sun.target, this.hemi)
     this.mats = this.materials()
+    const cloud = cloudHeight(path)
+    this.weather = new Weather(path, style, cloud)
+    this.rain = rain(this.U, style === 'night')
+    this.deck = cloud === null ? null : deck(this.U, style, path.e.reduce((a, b) => Math.max(a, b), -1e9) - cloud)
+    this.party = new Party(this.U, path, style)
+    this.scene.add(this.rain, this.party.group, ...(this.deck ? [this.deck] : []))
     this.sky()
     this.range = this.mountains()
     this.water()
@@ -249,6 +252,10 @@ export class World {
     const make = (o: THREE.MeshLambertMaterialParameters, kind: Kind, glow = 0) =>
       this.mat(glow && style === 'night' && o.map ? { ...o, emissiveMap: o.map, emissive: C(glow, glow, glow) } : o, {}, o.map ? 'board' : kind)
     for (const t of this.tops) this.marks.push(summit(path, t, ground, make))
+    if (path.finish !== null) {
+      this.finish = finishLine(path, path.finish, ground, make)
+      this.marks.push(this.finish.group)
+    }
     this.marks.forEach((m) => this.scene.add(m))
     this.spares.add(this.sign(1, new THREE.Vector3(), path.at(0)))
     if (!this.tops.length) this.spares.add(summit(path, path.len / 2, ground, make))
@@ -257,9 +264,10 @@ export class World {
     this.light()
   }
 
-  /** Sets the light. The sun stands ahead of the rider where the ride begins, and stays there as the road turns. */
+  /** Sets the light from the weather's mood. The sun stands ahead of the rider where the ride begins, and stays there as the road turns. */
   private light() {
-    const m = MOODS[this.style],
+    const m = this.weather.mood,
+      air = this.weather.air,
       U = this.U,
       h = this.here,
       el = (m.el * Math.PI) / 180,
@@ -272,15 +280,45 @@ export class World {
     U.uShade.value.copy(m.shade)
     U.uHaze.value = m.haze
     U.uMist.value.copy(m.mist)
-    U.uMistK.value.set(m.mistD, m.mistH, h.y - 2)
+    U.uMistK.value.x = m.mistD
+    U.uMistK.value.y = m.mistH
+    U.uFog.value = air.fog
+    U.uFogC.value.copy(m.fog)
+    U.uCover.value = m.cover
+    U.uRain.value = air.rain
+    U.uWet.value = air.wet
+    this.rain.visible = air.rain > 0.01
+    // The deck comes and goes while the rider is inside the cloud and cannot see it.
+    if (this.deck) this.deck.visible = air.over > -3
+    this.mats.wire.opacity = 0.55 * (1 - clamp(air.fog * 30, 0, 1))
     this.sun.color.copy(m.sun)
-    this.sun.intensity = m.sunI
+    this.sun.intensity = m.sunI * (1 - 0.6 * clamp(air.fog * 25, 0, 1))
     this.hemi.color.copy(m.sky)
     this.hemi.groundColor.copy(m.ground)
     this.hemi.intensity = m.hemi
     this.post.exposure = m.exposure
     this.post.bloom = this.style === 'night' ? 0.8 : 0.3
-    this.post.shafts = this.style === 'day' ? 0.45 : 0
+    this.post.shafts = m.shafts * (1 - clamp(air.fog * 30, 0, 1))
+  }
+
+  /** Where the mist lies: on the land the rider is in, or on top of the clouds once they are above them. */
+  private mistBase(): number {
+    const { air, cloud } = this.weather
+    return cloud === null ? this.here.y - 2 : lerp(this.here.y - 2, this.weather.sea() - 4, air.above)
+  }
+
+  /** The end of a workout, wherever that is: the same send-off as the line. */
+  cheer() {
+    if (!this.director.calm) this.party.start(this.s + 3, this.U.uTime.value)
+    this.director.finish()
+    this.shock()
+  }
+
+  /** At night: one big wave of light. */
+  private shock() {
+    const b = this.beats[this.beat++ % PULSES]
+    b.r = 0
+    b.a = this.director.calm ? 0 : 2.6
   }
 
   /** One reading of the ride: where, how hard, in the color of its zone. At night the road keeps it as light. */
@@ -365,10 +403,10 @@ export class World {
         // k: foot or top, height, meters along the road.
         vertexShader: `attribute vec3 k; attribute vec3 color; uniform float uS; varying float vY,vH,vPast; varying vec3 vC,vRel;
           void main(){ vPast=uS-k.z; vH=mix(.3,k.y,smoothstep(.6,9.,vPast)); vY=k.x; vC=color; vec3 p=position; p.y+=vY*vH; vec4 w=modelMatrix*vec4(p,1.); vRel=w.xyz-cameraPosition; gl_Position=projectionMatrix*viewMatrix*w; }`,
-        fragmentShader: `varying float vY,vH,vPast; varying vec3 vC,vRel; void main(){ if(vPast<.5) discard; float d=length(vRel);
+        fragmentShader: `varying float vY,vH,vPast; varying vec3 vC,vRel; uniform float uFog; void main(){ if(vPast<.5) discard; float d=length(vRel);
           float top=1.-smoothstep(0.,.05+d*.0022,(1.-vY)*vH);
           vec3 c=vC*(.16+.75*vY*vY)+mix(vC,vec3(1.),.3)*top*2.2;
-          gl_FragColor=vec4(c*smoothstep(.5,4.,vPast)*smoothstep(1.5,9.,d)*exp(-d/6000.),1.); }`,
+          gl_FragColor=vec4(c*smoothstep(.5,4.,vPast)*smoothstep(1.5,9.,d)*exp(-d/6000.-d*uFog*.6),1.); }`,
       }),
     )
     m.frustumCulled = false
@@ -410,7 +448,8 @@ export class World {
             ${inkOf(look, kind)}
             ${look === 'day' ? 'outgoingLight=haze(outgoingLight,vRel);' : ''}
             outgoingLight=finish(outgoingLight,L,S,up,vRel,vW);
-            ${look === 'night' ? 'outgoingLight=haze(outgoingLight+totalEmissiveRadiance,vRel);' : ''} }
+            ${look === 'night' ? 'outgoingLight=haze(outgoingLight+totalEmissiveRadiance,vRel);' : ''}
+            outgoingLight=fogged(outgoingLight,normalize(vRel),length(vRel)); }
           #include <opaque_fragment>`)
     }
     m.customProgramCacheKey = () => look + kind + vert + color + emit + vPars
@@ -451,7 +490,7 @@ export class World {
         vec3 gravel=vec3(.27,.235,.18)*(.72+.6*g*near+.28*(1.-near));
         c=mix(c,gravel,smoothstep(rag-.04,rag+.05,ax));
         diffuseColor.rgb=c; }`,
-        emit: `{ vec3 v=normalize(vRel); float f=pow(1.-max(-v.y,0.),7.)*step(abs(vR.x),3.7); outgoingLight+=skyBase(normalize(vec3(v.x,abs(v.y)+.05,v.z)))*f*.2; }`,
+        emit: `{ vec3 v=normalize(vRel); float f=pow(1.-max(-v.y,0.),7.)*step(abs(vR.x),3.7); float pool=uWet*smoothstep(.25,.6,vn(vW.xz*vec2(.35,.35))); outgoingLight*=1.-.35*uWet*step(abs(vR.x),3.7); outgoingLight+=skyBase(normalize(vec3(v.x,abs(v.y)+.05,v.z)))*(f*.2+step(abs(vR.x),3.7)*(uWet*.05+.34*pool)*pow(1.-max(-v.y,0.),4.)); }`,
       },
       'road',
     )
@@ -481,12 +520,13 @@ export class World {
           c+=uGlow*(smoothstep(.9997,.9999,m)*22.+pow(m,1400.)*7.+pow(m,220.)*1.1);
           if(d.y>.012){
             vec2 p=d.xz/(d.y+.09); float t=uTime*.004;
-            float n=fb(p*.85+vec2(t,t*.4)), k=smoothstep(.54,.76,n), lit=smoothstep(.0,.2,n-fb(p*.85+vec2(t,t*.4)+uSun.xz*.16)+.07);
+            float n=fb(p*.85+vec2(t,t*.4)), k=smoothstep(.54-.7*uCover,.76-.5*uCover,n), lit=smoothstep(.0,.2,n-fb(p*.85+vec2(t,t*.4)+uSun.xz*.16)+.07);
             vec3 cl=mix(uShade,uCloud,lit)+uGlow*pow(m,8.)*.5;
             float wisp=smoothstep(.45,.9,fb(vec2(p.x*.35+4.,p.y*1.5+t)))*.28;
             c=mix(c,cl,max(k*.86,wisp)*smoothstep(.012,.17,d.y));
           }
-          ${this.style === 'day' ? '' : '*/' + NIGHT_SKY}
+          ${this.style === 'day' ? '' : '*/' + NIGHT_SKY + ' if(uCover>0.){ vec2 q=d.xz/(max(d.y,0.)+.12); float n=fb(q*.8+uTime*.006); c=mix(c,mix(uHorizon*.5,uHorizon*1.5,n),uCover*smoothstep(.0,.12,d.y+.03)); }'}
+          c=foggedSky(c,d);
           gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -568,6 +608,7 @@ export class World {
               ? `c=vec3(.003,.007,.016)+skyBase(r)*.5; vec3 w=vec3(vP.x,uRider.y,vP.y); c=finish(c,vec3(0.,0.,.25+.6*h),c,1.,vRel,w); gl_FragColor=vec4(haze(c,vRel),1.);`
               : `gl_FragColor=vec4(finish(haze(c,vRel),c,c,1.,vRel,vRel+cameraPosition),1.);`
           }
+          gl_FragColor.rgb=fogged(gl_FragColor.rgb,v,d);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -1163,7 +1204,11 @@ export class World {
    */
   async fill(s: number, onProgress: (share: number) => boolean): Promise<boolean> {
     this.path.at(s, this.here)
+    this.frameS = s
+    this.crossed = -1
+    this.weather.step(this.here.y, this.gradeAt(s), 0, this.director.calm)
     this.light()
+    this.U.uMistK.value.z = this.mistBase()
     this.sunAz ??= Math.atan2(this.U.uSun.value.z, this.U.uSun.value.x)
     this.steer(s, 0, 0)
     this.moveTo(s, 0, 0, true)
@@ -1184,18 +1229,25 @@ export class World {
     return true
   }
 
+  /** The real grade of the road around and just ahead of s, as rise over run. */
+  private gradeAt(s: number): number {
+    return (this.path.height(s + 45) - this.path.height(s - 10)) / 55
+  }
+
   /** Asks the director for the next view, from the road around s. */
   private steer(s: number, v: number, dt: number) {
     let top = -1,
       to = 1e9
+    const { loop, len, finish } = this.path
+    const line = finish !== null && s < finish && s > finish - 220
+    if (loop) s = ((s % len) + len) % len
     this.tops.forEach((t, i) => {
       if (Math.abs(t - s) < Math.abs(to)) {
         to = t - s
         top = i
       }
     })
-    const grade = (this.path.height(s + 45) - this.path.height(s - 10)) / 55
-    this.director.step(dt, v > 0.5, grade, to, top, this.style === 'night')
+    this.director.step(dt, v > 0.5, this.gradeAt(s), to, top, this.style === 'night', line, this.weather.air.over > 12)
     if (dt === 0) this.director.snap()
   }
 
@@ -1273,8 +1325,19 @@ export class World {
     this.rider.pose(phase, s, Math.min(1, Math.abs(v) / 4))
     this.pulse(phase, dt)
     U.uS.value = s
-    // The mist lies on the land the rider is in, and the zone's color comes in like a lamp warming up.
-    U.uMistK.value.z += (h.y - 2 - U.uMistK.value.z) * (1 - Math.exp(-dt * 0.25))
+    this.weather.step(h.y, this.gradeAt(s), Math.max(dt, 1e-4), this.director.calm)
+    this.light()
+    if (this.deck) this.deck.position.set(this.cam.x, this.weather.sea(), this.cam.z)
+    const line = this.path.finish
+    if (line !== null && this.frameS < line && s >= line && s - this.frameS < 60) {
+      this.crossed = time
+      this.cheer()
+    }
+    this.frameS = s
+    this.party.step(s, time)
+    this.finish?.tape(this.crossed < 0 ? -1 : time - this.crossed, this.crossed >= 0 || (line !== null && s < line && s > line - 700))
+    // The mist settles slowly, and the zone's color comes in like a lamp warming up.
+    U.uMistK.value.z += (this.mistBase() - U.uMistK.value.z) * (1 - Math.exp(-dt * 0.25))
     U.uZone.value.lerp(this.zone, 1 - Math.exp(-dt * 3))
     for (const m of this.marks) m.visible = m.children[0].position.distanceTo(this.camera.position) < 2500
     this.slide(this.segs, SEG, 120, 1000, this.buildSeg, 1)
@@ -1361,6 +1424,8 @@ export class World {
       sh.map = null
     }
     this.detail = d
+    this.U.uFine.value = d.plants >= 0.7 ? 1 : 0
+    this.rain.geometry.setDrawRange(0, 2 * Math.round(this.rain.geometry.attributes.e.count * 0.5 * Math.max(0.35, d.plants)))
     this.growing = null
     this.treesDirty = true
     this.fit()

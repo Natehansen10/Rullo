@@ -28,8 +28,12 @@ const SHOTS = {
   climb: { back: 2.4, side: -3.6, up: 0.5, ahead: 4, aside: 1.6, over: 1.75, fov: 56 },
   descent: { back: 4.1, side: -0.7, up: 1.15, ahead: 16, aside: 0.4, over: 0.9, fov: 62 },
   summit: { back: 6.2, side: -3.3, up: 2.5, ahead: 22, aside: 5.5, over: 1.2, fov: 60 },
+  /** Above the clouds: out to the open side and up, so there is more cloud than road. */
+  sea: { back: 6.6, side: -3.4, up: 3.9, ahead: 19, aside: 10.5, over: 0.7, fov: 63 },
   /** In front of the rider, looking back over the road behind them. */
   back: { back: -7.4, side: -3, up: 4.6, ahead: -60, aside: 6, over: -12, fov: 58 },
+  /** Over the line: low in front of the rider, with the arch and what is in the air behind them. */
+  finish: { back: -5.4, side: -2.3, up: 1.0, ahead: -26, aside: 3, over: 5.2, fov: 62 },
 } satisfies Record<string, Shot>
 type Name = keyof typeof SHOTS
 
@@ -78,6 +82,8 @@ const TOP_BEFORE = 45
 const TOP_AFTER = 30
 /** Looking back at the light you laid, seconds. */
 const BACK_S = 9
+/** Over the line, seconds. */
+const FINISH_S = 11
 /** The drop from the sky at the start of a ride. */
 const DROP_S = 3.2
 
@@ -91,6 +97,7 @@ export class Director {
   private flatFor = 0
   private backFor = 0
   private dropFor = 0
+  private finishFor = 0
   private lastTop = -1
 
   /** Stand where the road says, at once. */
@@ -104,6 +111,11 @@ export class Director {
     this.backFor = this.backFor > 0 ? 0 : BACK_S
   }
 
+  /** The line is crossed, or the workout is done. */
+  finish(): void {
+    if (!this.calm) this.finishFor = FINISH_S
+  }
+
   /** Start high in the sky and come down onto the bike. */
   drop(): void {
     if (this.calm) return
@@ -112,12 +124,13 @@ export class Director {
 
   /**
    * One step. `grade`: the real grade of the road just ahead. `toTop`: meters to the nearest top, minus once past it.
-   * `top`: which top that is, or -1.
+   * `top`: which top that is, or -1. `line`: the finish is close ahead: stay behind the rider and look at it. `sea`: the clouds are below.
    */
-  step(dt: number, moving: boolean, grade: number, toTop: number, top: number, night: boolean): View {
+  step(dt: number, moving: boolean, grade: number, toTop: number, top: number, night: boolean, line: boolean, sea: boolean): View {
     this.held += dt
     this.backFor = Math.max(0, this.backFor - dt)
     this.dropFor = Math.max(0, this.dropFor - dt)
+    this.finishFor = Math.max(0, this.finishFor - dt)
     const atTop = top >= 0 && toTop < TOP_BEFORE && toTop > -TOP_AFTER
     // At night the summit is where you turn round and see the whole climb lit behind you.
     if (night && atTop && moving && toTop < 0 && this.lastTop !== top) {
@@ -127,8 +140,8 @@ export class Director {
     if (!atTop && Math.abs(toTop) > 400) this.lastTop = -1
     const road = this.road(grade)
     this.flatFor = road === 'flat' && moving ? this.flatFor + dt : 0
-    const want: Name = this.calm ? 'flat' : this.backFor > 0 ? 'back' : atTop && !night ? 'summit' : road === 'flat' && this.flatFor % (CLOSE_S + WIDE_S) > CLOSE_S ? 'wide' : road
-    if (want !== this.shot && (this.held > HOLD_S || want === 'back' || this.shot === 'back' || want === 'summit')) {
+    const want: Name = this.calm ? 'flat' : this.finishFor > 0 ? 'finish' : this.backFor > 0 ? 'back' : line ? 'flat' : atTop && !night && !sea ? 'summit' : sea && road !== 'descent' ? 'sea' : road === 'flat' && this.flatFor % (CLOSE_S + WIDE_S) > CLOSE_S ? 'wide' : road
+    if (want !== this.shot && (this.held > HOLD_S || want === 'back' || this.shot === 'back' || want === 'finish' || this.shot === 'finish' || want === 'summit' || want === 'sea' || line)) {
       this.shot = want
       this.held = 0
     }
