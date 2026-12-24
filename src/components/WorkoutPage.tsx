@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { useDaylight } from '../hooks/useDaylight'
 import { coversFor, coverUrl } from '../lib/covers'
 import { METERS_PER_MILE } from '../lib/physics'
 import type { RideSnapshot, StagedCourse, WorkoutOption } from '../lib/ride'
@@ -49,6 +50,7 @@ interface WorkoutPageProps {
  */
 export function WorkoutPage(props: WorkoutPageProps) {
   const { s, detail, onDetail } = props
+  const light = useDaylight()
   const covers = useMemo(() => coversFor(s.workouts), [s.workouts])
   /** The card that is open, or was a moment ago: the picture grows out of it and back into it. */
   const [opened, setOpened] = useState(detail)
@@ -92,8 +94,8 @@ export function WorkoutPage(props: WorkoutPageProps) {
   return (
     <div className="pg-page">
       <section className="pg-hero pg-hero-band">
-        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, true)} alt="" />
-        <div className="pg-veil" aria-hidden />
+        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, light, true)} alt="" />
+        <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <h1>Workouts</h1>
           <button type="button" className="pg-ghost" onClick={props.onNew}>
@@ -121,7 +123,7 @@ export function WorkoutPage(props: WorkoutPageProps) {
           {!filtering && (
             <button type="button" className={`pg-card ${MOVE_CARD}`} style={moveStyle('ww-card-free')} data-card={FREE_RIDE} onClick={() => open(FREE_RIDE)}>
               <span className={`pg-card-pic ${opened === FREE_RIDE ? MOVE_OPEN : ''}`} style={PICTURE}>
-                <img src={coverUrl(FREE_COVER)} alt="" draggable={false} />
+                <img src={coverUrl(FREE_COVER, light)} alt="" draggable={false} />
               </span>
               <span className="pg-card-name">Free ride</span>
               <span className="pg-card-meta">no targets</span>
@@ -156,11 +158,12 @@ export function WorkoutPage(props: WorkoutPageProps) {
 /** From Start until New ride: what is on the bike, and nothing to change. */
 function Locked({ s, notice }: { s: RideSnapshot; notice?: ReactNode }) {
   const ended = s.phase === 'ended'
+  const light = useDaylight()
   return (
     <div className="pg-page">
       <section className="pg-hero pg-hero-full">
-        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, true)} alt="" />
-        <div className="pg-veil" aria-hidden />
+        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, light, true)} alt="" />
+        <div className="pg-veil" data-light={light} aria-hidden />
         {notice && <div className="pg-notice">{notice}</div>}
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
@@ -181,6 +184,7 @@ function Locked({ s, notice }: { s: RideSnapshot; notice?: ReactNode }) {
 /** One workout, or a free ride: its picture fills the window, with the plan along the foot and the road to ride it on. */
 function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartMi, onRide, onEdit, onCopy, onRemove }: WorkoutPageProps & { w: WorkoutOption | null; cover: string; onBack: () => void }) {
   const ftp = s.profile.ftpW
+  const light = useDaylight()
   const [confirmDelete, setConfirmDelete] = useState(false)
   useEffect(() => {
     if (!confirmDelete) return
@@ -202,8 +206,8 @@ function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartM
   return (
     <div className="pg-page">
       <section className={`pg-hero pg-hero-full pg-detail ${MOVE_OPEN}`} style={PICTURE} aria-label={w?.name ?? 'Free ride'}>
-        <img className="pg-hero-pic" src={coverUrl(cover, true)} alt="" />
-        <div className="pg-veil" aria-hidden />
+        <img className="pg-hero-pic" src={coverUrl(cover, light, true)} alt="" />
+        <div className="pg-veil" data-light={light} aria-hidden />
         {notice && <div className="pg-notice">{notice}</div>}
         <div className="pg-hero-in">
           <div className="pg-hero-copy">

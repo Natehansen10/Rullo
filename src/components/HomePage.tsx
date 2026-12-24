@@ -12,6 +12,8 @@ import {
   type BestWindow,
   type RideSummary,
 } from '../lib/history'
+import { useDaylight } from '../hooks/useDaylight'
+import { dayOrNight } from '../lib/daylight'
 import { dateOf, feet, hms, miles, setupOf } from '../lib/rideFormat'
 import { profileHref, summaryHref } from '../hooks/useRoute'
 import { useToday } from '../hooks/useToday'
@@ -194,6 +196,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
       })
   }
 
+  const light = useDaylight()
   const covers = useMemo(() => coversFor(s.workouts), [s.workouts])
   const next = nextRide(s)
   /** An unfinished ride that has not been resumed: the Ride tab does not have its course and workout yet, so none is named. */
@@ -225,8 +228,8 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
   return (
     <div className="pg-page">
       <section className="pg-hero pg-hero-home" aria-label="Next ride">
-        <img className="pg-hero-pic" src={coverUrl('start', true)} alt="" />
-        <div className="pg-veil" aria-hidden />
+        <img className="pg-hero-pic" src={coverUrl('start', light, true)} alt="" />
+        <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
             <span className="pg-eyebrow">{next.eyebrow ?? (riderName ? `Ready when you are, ${riderName}` : 'Ready when you are')}</span>
@@ -279,7 +282,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
               return (
                 <a key={r.id} className="pg-card" href={summaryHref(r.id)}>
                   <span className="pg-card-pic">
-                    <img src={coverUrl((w && covers.get(w.id)) || FREE_COVER)} alt="" loading="lazy" draggable={false} />
+                    <img src={coverUrl((w && covers.get(w.id)) || FREE_COVER, dayOrNight(new Date(r.startedAt)))} alt="" loading="lazy" draggable={false} />
                     {r.workJ !== undefined && (
                       <span className="pg-ride-out">
                         <b>{kj(r.workJ)}</b> kJ

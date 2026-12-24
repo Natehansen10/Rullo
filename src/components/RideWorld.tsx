@@ -6,6 +6,7 @@ import { loadPastRides, type PastRide } from '../lib/chase'
 import { aheadOf, elevationAt, profilePoints, type Course } from '../lib/course'
 import { METERS_PER_MILE } from '../lib/physics'
 import type { CourseLive, RideSnapshot, WorkoutLive } from '../lib/ride'
+import { coverUrl } from '../lib/covers'
 import { DAYLIGHT_CHOICES, DAYLIGHT_LABEL, daylightChoice, dayOrNight, onDaylight, setDaylightChoice, type Daylight } from '../lib/daylight'
 import { RIDE_VIEW_LABEL, RIDE_VIEWS, type RideView } from '../lib/rideView'
 import { targetPct, ZONES, type Target } from '../lib/workout'
@@ -47,6 +48,8 @@ interface RideWorldProps {
   /** One line on who sets the load, for when the control row is out of the way. */
   load: string
   onView: (v: RideView) => void
+  /** True once, when the rider has just pressed Ride: the camera comes down from the sky onto the bike. */
+  takeDrop: () => boolean
   /** The world cannot be drawn here: the Ride tab goes back to Numbers. */
   onFailed: () => void
 }
@@ -71,6 +74,8 @@ export function RideWorld(p: RideWorldProps) {
   rideLight = light
   const failedRef = useRef(p.onFailed)
   failedRef.current = p.onFailed
+  const takeDrop = useRef(p.takeDrop)
+  takeDrop.current = p.takeDrop
   const course: Course | null = s.course?.course ?? null
   const zoneRef = useRef(zone)
   zoneRef.current = zone
@@ -96,6 +101,7 @@ export function RideWorld(p: RideWorldProps) {
             failedRef.current()
           },
         })
+        if (takeDrop.current()) stage.drop()
       })
       .catch((err) => {
         console.error('The riding world could not be loaded:', err)
@@ -206,6 +212,7 @@ export function RideWorld(p: RideWorldProps) {
       <div aria-hidden className="ww-world-veil ww-world-veil-top" />
       <div aria-hidden className="ww-world-veil ww-world-veil-bottom" />
       <div className="ww-world-loading" data-done={ready || undefined} style={{ '--share': share } as CSSProperties}>
+        <img src={coverUrl('start', light, true)} alt="" />
         <i />
         <span className="text-fg-muted">{course ? `Building ${course.name}` : 'Building the road'}</span>
       </div>

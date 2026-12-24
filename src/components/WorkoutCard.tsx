@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useDaylight } from '../hooks/useDaylight'
 import { coverUrl } from '../lib/covers'
 import type { WorkoutOption } from '../lib/ride'
 import { Skyline } from './Skyline'
@@ -28,10 +29,11 @@ export function WorkoutCard({
   style?: CSSProperties
   picture?: { className: string; style: CSSProperties }
 }) {
+  const light = useDaylight()
   return (
     <button type="button" className={`pg-card ${className}`} style={style} data-card={w.id} onClick={onOpen}>
       <span className={`pg-card-pic ${picture?.className ?? ''}`} style={picture?.style}>
-        <img src={coverUrl(cover)} alt="" loading="lazy" draggable={false} />
+        <img src={coverUrl(cover, light)} alt="" loading="lazy" draggable={false} />
         <Skyline intervals={w.intervals} ftpW={ftpW} totalS={Math.max(1, w.durationS || w.intervals.reduce((a, b) => a + b.durS, 0))} />
       </span>
       <span className="pg-card-name">{shortName(w.name)}</span>

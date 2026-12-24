@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { POSITIONS, type Position } from '../config'
 import { PROFILE_SECTIONS, profileHref, type ProfileSection } from '../hooks/useRoute'
+import { useDaylight } from '../hooks/useDaylight'
 import { BACKUP_NUDGE_RIDES, lastBackupAt, ridesSinceBackup } from '../lib/backup'
 import { dismissFtpSuggestion, FTP_SOURCE_LABEL, loadFtpHistory, SUGGEST_DAYS, suggestFtp } from '../lib/ftpHistory'
 import { loadHistory, peekHistory, type RideSummary } from '../lib/history'
@@ -341,6 +342,7 @@ export function ProfilePage({
 }: ProfilePageProps) {
   const restoreRef = useRef<HTMLInputElement>(null)
   const acct = useAccount()
+  const light = useDaylight()
   /** Goes up when a sync brought rides, files or settings from the account: read them again. */
   const { version: synced } = useSync()
   const signedIn = !!acct.user
@@ -433,8 +435,8 @@ export function ProfilePage({
   return (
     <div className="pg-page pg-profile">
       <section className="pg-hero pg-hero-band">
-        <img className="pg-hero-pic" src={coverUrl('d2', true)} alt="" />
-        <div className="pg-veil" aria-hidden />
+        <img className="pg-hero-pic" src={coverUrl('d2', light, true)} alt="" />
+        <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <span className="pg-avatar" aria-hidden>
             {(me?.name ?? 'Rider').slice(0, 1).toUpperCase()}
