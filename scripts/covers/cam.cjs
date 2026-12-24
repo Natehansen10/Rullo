@@ -1,6 +1,6 @@
 // Shoots the pictures in public/covers inside the riding world, by day and by night.
 //   npx vite --port 5199, then: node scripts/covers/cam.cjs outdir w h [i/k] [day|night] [names]
-// i/k takes every k-th picture from the i-th, so several can run side by side. covers.json says where the camera stands.
+// i/k takes part i of k, counting from 0 (0/4 to 3/4), so several can run side by side. covers.json says where the camera stands.
 //   course, m: the road and the meters along it · up, side, back: the camera, meters · yaw, pitch, fov: degrees
 //   sun: the sun's bearing from the middle of the picture, degrees (day) · zone: the color of the rider's light (night)
 //   ahead: how far up the road the rider is, meters · day: true shows the rider by day too
