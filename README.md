@@ -230,7 +230,7 @@ Import your own GPX on the **Profile** tab. An imported course is picked in step
 2. Add an entry to `public/courses/index.json`: `id`, `name`, `file`, and an optional `description`.
 3. Push. It shows up in everyone's course list after the deploy.
 
-`scripts/make-test-hills.mjs` regenerates the Test Hills file.
+`scripts/make-test-hills.mjs` regenerates the Test Hills file. **Montana (unofficial)** is a best guess at the Ironman Montana bike course; `docs/ironman-montana.md` says what is guessed and how to swap in the official file.
 
 ## Ride with the Kickr
 

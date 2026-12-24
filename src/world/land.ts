@@ -145,6 +145,21 @@ export function makeLand(path: Road, deep = 0) {
     s += 2600
   }
 
+  // A long course has dozens of lakes and every point of ground asks about them, so each square only knows its own.
+  const LAKE_CELL = 500
+  const NO_LAKES: Lake[] = []
+  const lakeCells = new Map<number, Lake[]>()
+  for (const L of lakes) {
+    const out = L.r * 2.3 // past the furthest any of the checks below looks: 1.75 radii, 1.28 times wider at most
+    for (let i = Math.floor((L.x - out) / LAKE_CELL); i <= Math.floor((L.x + out) / LAKE_CELL); i++)
+      for (let j = Math.floor((L.z - out) / LAKE_CELL); j <= Math.floor((L.z + out) / LAKE_CELL); j++) {
+        const cell = lakeCells.get(key(i, j))
+        if (cell) cell.push(L)
+        else lakeCells.set(key(i, j), [L])
+      }
+  }
+  const lakesBy = (x: number, z: number) => lakeCells.get(key(Math.floor(x / LAKE_CELL), Math.floor(z / LAKE_CELL))) ?? NO_LAKES
+
   /** Ground height. res is the mesh spacing, so a coarse mesh keeps clear of the road. */
   function height(x: number, z: number, res = 4): number {
     const b = broad(x, z),
@@ -162,7 +177,7 @@ export function makeLand(path: Road, deep = 0) {
       h = lerp(road - 0.22 - res * 0.035, h + (h - road > 0 ? 2 : -1) * ss(0, 30, d), ss(flat, REACH - 4, d))
       h += 0.35 * noise(x / 7, z / 7) * ss(flat, flat + 10, d)
     } else h += 0.35 * noise(x / 7, z / 7)
-    for (const L of lakes) {
+    for (const L of lakesBy(x, z)) {
       const dl = Math.hypot(x - L.x, z - L.z) / (L.r * (1 + 0.28 * noise(x / 90, z / 90)))
       if (dl > 1.75) continue
       const keep = ss(9 + res, 34 + res, d)
@@ -192,7 +207,7 @@ export function makeLand(path: Road, deep = 0) {
     const f = forest(x, z)
     mix3(o, 0.045, 0.075, 0.028, f * (far ? 0.85 : 0.5))
     mix3(o, 0.25, 0.215, 0.165, ss(0.17, 0.34, slope)) // bare rock and dirt
-    for (const L of lakes)
+    for (const L of lakesBy(x, z))
       if (Math.abs(x - L.x) < L.r * 2 && Math.abs(z - L.z) < L.r * 2)
         mix3(o, 0.3, 0.26, 0.18, 1 - ss(0.4, 1.7, Math.abs(h - L.level)))
     if (!far) {
@@ -202,10 +217,10 @@ export function makeLand(path: Road, deep = 0) {
     return o
   }
   const wet = (x: number, z: number, h: number) =>
-    lakes.some((L) => h < L.level + 0.5 && Math.hypot(x - L.x, z - L.z) < L.r * 1.7)
+    lakesBy(x, z).some((L) => h < L.level + 0.5 && Math.hypot(x - L.x, z - L.z) < L.r * 1.7)
 
   /** Between a lake and the road: kept open so the water shows. */
-  const view = (x: number, z: number) => lakes.some((L) => Math.hypot(x - L.x, z - L.z) < L.r * 1.75) && near(x, z).d < 90
+  const view = (x: number, z: number) => lakesBy(x, z).some((L) => Math.hypot(x - L.x, z - L.z) < L.r * 1.75) && near(x, z).d < 90
 
   return { floor, view, near, height, color, forest, lakes, wet }
 }

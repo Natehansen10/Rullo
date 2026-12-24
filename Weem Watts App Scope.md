@@ -53,7 +53,7 @@ Ride in one gear and change resistance by hand, the way Nate rides indoors.
 ### v2: Race course
 
 - Course picker before connecting: Free ride (flat road, as in v1) or a course. Each course shows distance and climbing
-- Built-in courses ship with the app (`public/courses/`). Start with a generated "Test Hills" course; add an unofficial Montana file when one is found (112-mile single loop from Great Falls, about 3,000 ft of climbing, race Aug 15, 2027)
+- Built-in courses ship with the app (`public/courses/`). Start with a generated "Test Hills" course; add an unofficial Montana file when one is found (112-mile single loop from Great Falls, about 3,000 ft of climbing, race Aug 15, 2027). Built Dec 24, 2026 as "Montana (unofficial)", a best guess until Ironman publishes the route; see `docs/ironman-montana.md`
 - Import any GPX from the computer; imported courses are saved in the browser and listed next time
 - Elevation profile with a moving position dot as the main course view, plus current grade, miles to go and climbing done
 - Speed from power and grade, and distance that accounts for elevation

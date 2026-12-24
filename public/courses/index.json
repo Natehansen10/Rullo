@@ -1,5 +1,11 @@
 [
   {
+    "id": "ironman-montana",
+    "name": "Montana (unofficial)",
+    "file": "ironman-montana-unofficial.gpx",
+    "description": "A best guess at the 2027 Ironman Montana bike course. Ironman has not published a map yet. Great Falls to Fairfield, Augusta and Simms, and back."
+  },
+  {
     "id": "test-hills",
     "name": "Test Hills",
     "file": "test-hills.gpx",
