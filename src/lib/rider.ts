@@ -57,6 +57,7 @@ const RIDER_KEYS = [
   // The Ride tab's look, World or Numbers, (`rideView.ts`) and the world's day or night (`daylight.ts`).
   'ww.rideView',
   'ww.worldLight',
+  'ww.ghosts',
 ] as const
 
 export const MAX_RIDER_NAME_CHARS = 30

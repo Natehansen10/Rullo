@@ -103,6 +103,8 @@ for (const z of ZONES) add('Zones on surface, 3:1 (the Power number, the trace, 
 for (const z of ZONES) add('Zones on raised (the trace over the target band, the builder plot)', `${z} on raised`, z, 'raised', null, 'covered by the surface hairline on each side of the line')
 for (const z of ZONES) add('Zones on bg (a card graph on the page)', `${z} on bg`, z, 'bg', null, 'DESIGN.md sets the zone rule on surface; a card graph repeats the card name and line')
 
+for (const n of [1, 2, 3]) add('Past rides on the veil, 4.5:1 (the tag and the board)', `ghost-${n} on veil`, `ghost-${n}`, 'veil', 4.5)
+
 // The two-tone outline: an fg line on a surface hairline, the hairline against every fill.
 add('Two-tone outline', 'fg on surface (the line on its hairline)', 'fg', 'surface', 4.5)
 for (const z of ZONES) add('Two-tone outline', `surface hairline on ${z}`, 'surface', z, 3)

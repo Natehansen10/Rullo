@@ -652,6 +652,12 @@ export default function App() {
   /** The Ride tab's look: World or Numbers. Numbers wherever the world can't be drawn. */
   const [view, setView] = useState(rideView)
   const [worldWorks, setWorldWorks] = useState(canDrawWorld)
+  // The 3D code is fetched while the rider is on another page, so Ride has less to wait for. Fetched, not started.
+  useEffect(() => {
+    if (view !== 'world' || !worldWorks) return
+    const t = setTimeout(() => void import('./world/stage').catch(() => {}), 2500)
+    return () => clearTimeout(t)
+  }, [view, worldWorks])
   /** The world stopped, or never started, on this page: the rider is told why they see Numbers. */
   const [worldLost, setWorldLost] = useState(false)
   const onView = (v: RideView) => {

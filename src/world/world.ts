@@ -17,6 +17,7 @@ import { Post } from './post'
 import { Rider } from './rider'
 import { finishLine, summit, tops, type Finish } from './marks'
 import { Party } from './party'
+import { Ghosts, type GhostLook } from './ghosts'
 import { GpuTimer } from './timer'
 import { cloudHeight, deck, rain, Weather } from './weather'
 
@@ -79,6 +80,8 @@ interface Edits {
   fPars?: string
   color?: string
   emit?: string
+  /** Its own uniforms. */
+  own?: Record<string, THREE.IUniform>
 }
 interface Materials {
   land: THREE.Material
@@ -122,6 +125,7 @@ export class World {
   private readonly rain: THREE.LineSegments
   private readonly deck: THREE.Mesh | null
   private readonly party: Party
+  private readonly ghosts: Ghosts
   private readonly finish: Finish | null = null
   /** When the line was crossed, on the world's clock, or -1. */
   private crossed = -1
@@ -222,7 +226,8 @@ export class World {
     this.rain = rain(this.U, style === 'night')
     this.deck = cloud === null ? null : deck(this.U, style, path.e.reduce((a, b) => Math.max(a, b), -1e9) - cloud)
     this.party = new Party(this.U, path, style)
-    this.scene.add(this.rain, this.party.group, ...(this.deck ? [this.deck] : []))
+    this.ghosts = new Ghosts(this.U, style, path)
+    this.scene.add(this.rain, this.party.group, this.ghosts.group, ...(this.deck ? [this.deck] : []))
     this.sky()
     this.range = this.mountains()
     this.water()
@@ -419,7 +424,7 @@ export class World {
   /** Lambert material with this world's haze, plus optional shader edits. */
   private mat(
     opts: THREE.MeshLambertMaterialParameters,
-    { vPars = '', vert = '', fPars = '', color = '', emit = '' }: Edits = {},
+    { vPars = '', vert = '', fPars = '', color = '', emit = '', own = {} }: Edits = {},
     kind: Kind = 'thing',
   ) {
     const look = this.style,
@@ -429,7 +434,7 @@ export class World {
     const m = new THREE.MeshLambertMaterial(opts),
       U = this.U
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U)
+      Object.assign(s.uniforms, U, own)
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\nvarying vec3 vRel; varying vec3 vW; varying float gTip; varying float gPick; uniform float uTime;\n${vPars}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\ngTip=position.y; gPick=0.;\n#ifdef USE_INSTANCING\n gPick=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);\n#endif\n${vert}`)
@@ -452,16 +457,16 @@ export class World {
             outgoingLight=fogged(outgoingLight,normalize(vRel),length(vRel)); }
           #include <opaque_fragment>`)
     }
-    m.customProgramCacheKey = () => look + kind + vert + color + emit + vPars
+    m.customProgramCacheKey = () => look + inkOf(look, kind) + vert + color + emit + vPars
     return m
   }
 
   private materials(): Materials {
-    const wind = (k: string) =>
-      `{ vec4 w0=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); float g=sin(uTime*1.7+w0.x*.11+w0.z*.07)+.5*sin(uTime*3.9+w0.x*.5+w0.z*.3); transformed.xz+=vec2(.8,.6)*g*${k}*position.y*position.y; }`
+    const wind =
+      `{ vec4 w0=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); float g=sin(uTime*1.7+w0.x*.11+w0.z*.07)+.5*sin(uTime*3.9+w0.x*.5+w0.z*.3); transformed.xz+=vec2(.8,.6)*g*uSway*position.y*position.y; }`
     // Light passing through leaves when looking toward the sun.
-    const back = (k: string) =>
-      `{ vec3 v=normalize(vRel); outgoingLight+=diffuseColor.rgb*uGlow*pow(max(dot(v,uSun),0.),3.)*${k}; }`
+    const back =
+      `{ vec3 v=normalize(vRel); outgoingLight+=diffuseColor.rgb*uGlow*pow(max(dot(v,uSun),0.),3.)*uThrough; }`
     const land = this.mat(
       { vertexColors: true },
       {
@@ -494,10 +499,18 @@ export class World {
       },
       'road',
     )
-    const grass = this.mat({ vertexColors: true, side: THREE.DoubleSide }, { vert: wind('.16'), emit: back('.75') }, 'grass')
-    const flower = this.mat({ vertexColors: true, side: THREE.DoubleSide }, { vert: wind('.12'), emit: back('.3') }, 'flower')
-    const spruceMat = this.mat({ vertexColors: true, side: THREE.DoubleSide }, { vert: wind('.004'), emit: back('.45') }, 'spruce')
-    const aspenMat = this.mat({ vertexColors: true, side: THREE.DoubleSide }, { vert: wind('.007'), emit: back('.8') }, 'aspen')
+    // Numbers, not code, so all the plants share one shader by day.
+    const plant = (sway: number, through: number): Edits => ({
+      vPars: 'uniform float uSway;',
+      vert: wind,
+      fPars: 'uniform float uThrough;',
+      emit: back,
+      own: { uSway: { value: sway }, uThrough: { value: through } },
+    })
+    const grass = this.mat({ vertexColors: true, side: THREE.DoubleSide }, plant(0.16, 0.75), 'grass')
+    const flower = this.mat({ vertexColors: true, side: THREE.DoubleSide }, plant(0.12, 0.3), 'flower')
+    const spruceMat = this.mat({ vertexColors: true, side: THREE.DoubleSide }, plant(0.004, 0.45), 'spruce')
+    const aspenMat = this.mat({ vertexColors: true, side: THREE.DoubleSide }, plant(0.007, 0.8), 'aspen')
     const plain = this.mat({ vertexColors: true }, {}, 'wood')
     const thing = this.mat({ vertexColors: true }, {}, 'thing')
     const people = this.mat({ vertexColors: true }, {}, 'people')
@@ -1436,25 +1449,81 @@ export class World {
    * mile sign, summit or near tree stops the picture for up to a second, on Windows most of all.
    */
   async warm(): Promise<void> {
-    const seen: [THREE.Object3D, boolean, boolean][] = []
-    this.scene.traverse((o) => seen.push([o, o.visible, o.frustumCulled]))
-    const show = () => seen.forEach(([o]) => ((o.visible = true), (o.frustumCulled = false)))
-    const back = () => seen.forEach(([o, v, f]) => ((o.visible = v), (o.frustumCulled = f)))
-    // Compiled side by side where the browser can, so the page stays alive meanwhile.
-    show()
-    this.post.aim()
-    const ready = this.renderer.compileAsync(this.scene, this.camera)
-    this.renderer.setRenderTarget(null)
-    back()
-    await ready
+    // Where the browser compiles in the background, what is not in sight waits: the ride can start without it (see warmNext).
+    const wait = this.renderer.extensions.has('KHR_parallel_shader_compile')
+    const pack = this.unseen.filter((o) => o === this.ghosts.group)
+    this.unseen = [...pack, ...(wait ? this.rare().filter((o) => !o.visible) : [])]
+    const now = this.scene.children.filter((o) => o !== this.ghosts.group && !this.unseen.includes(o))
+    await this.compile(now)
     // One real picture of everything: the shadows have shaders of their own, and shapes are sent on first use.
-    show()
+    const back = this.only(now)
     this.post.shafts = Math.max(this.post.shafts, 0.01)
     this.post.render(this.scene, this.camera, 0)
     this.sync()
     back()
     this.light()
   }
+  /** What comes and goes. Not yet made ready, one entry each. */
+  private unseen: THREE.Object3D[] = []
+  private warming = false
+  private rare(): THREE.Object3D[] {
+    return [this.spares, this.rain, this.party.group, ...(this.deck ? [this.deck] : []), ...this.marks]
+  }
+  private async compile(list: THREE.Object3D[]): Promise<void> {
+    this.post.aim()
+    const ready = list.map((o) => this.renderer.compileAsync(o, this.camera, this.scene))
+    this.renderer.setRenderTarget(null)
+    await Promise.all(ready)
+  }
+  /** Shows these and all that is in them, wherever the camera looks, and hides the rest. Returns the way back. */
+  private only(list: THREE.Object3D[]): () => void {
+    const seen: [THREE.Object3D, boolean, boolean][] = []
+    this.scene.children.forEach((c) => {
+      const on = list.includes(c) || c instanceof THREE.Light
+      c.traverse((o) => {
+        seen.push([o, o.visible, o.frustumCulled])
+        o.visible = on
+        o.frustumCulled = false
+      })
+    })
+    return () => seen.forEach(([o, v, f]) => ((o.visible = v), (o.frustumCulled = f)))
+  }
+
+  /**
+   * Makes one more unseen thing ready while the ride goes on: compiled in the background, then drawn once into a
+   * picture nobody sees. Call it now and then. False: nothing is left.
+   */
+  warmNext(): boolean {
+    if (this.warming) return true
+    const o = this.unseen.shift()
+    if (!o) return false
+    this.warming = true
+    const set = o === this.ghosts.group ? this.ghosts.children() : null
+    void this.compile([o]).then(() => {
+      this.warming = false
+      if (this.gone) return
+      const back = this.only([o])
+      const shadows = this.renderer.shadowMap.autoUpdate
+      this.renderer.shadowMap.autoUpdate = false
+      this.post.tiny(this.scene, this.camera)
+      this.renderer.shadowMap.autoUpdate = shadows
+      back()
+      if (set && set === this.ghosts.children()) this.ghosts.ready = true
+    })
+    return true
+  }
+
+  /** Past rides to ride along. They come into sight once their shaders are ready. */
+  race(looks: GhostLook[]) {
+    this.ghosts.set(looks)
+    this.unseen = this.unseen.filter((o) => o !== this.ghosts.group)
+    if (looks.length) this.unseen.unshift(this.ghosts.group)
+  }
+  /** Where each of them is, meters along the road, or null, and its cadence. Call before `frame`. */
+  pack(places: readonly (number | null)[], cadences: readonly number[], me: number, dt: number) {
+    this.ghosts.step(places, cadences, me, dt, this.camera)
+  }
+  private gone = false
 
   /** Waits until the graphics card has drawn everything it was given. */
   sync() {
@@ -1472,6 +1541,8 @@ export class World {
 
   /** Gives the graphics card everything back. The world cannot be used after this. */
   dispose() {
+    this.gone = true
+    this.ghosts.dispose()
     this.scene.traverse((o) => this.release(o))
     this.shared.forEach((g) => g.dispose())
     this.sun.shadow.dispose()

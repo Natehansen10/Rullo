@@ -17,6 +17,10 @@ export interface PastRide {
   fastest: boolean
   /** Moving time (ms) from this ride's start to a place on the course (m), or null when the ride ended before it. */
   timeTo(courseM: number): number | null
+  /** The other way round: its place on the course (m) this much moving time (ms) after this ride's start, or null once it was over. */
+  placeAt(ms: number): number | null
+  /** Its cadence at that moment, rpm. */
+  cadenceAt(ms: number): number
 }
 
 /** Rides shown at most, and how many recent ones are looked at to pick them. */
@@ -51,6 +55,17 @@ function build(ride: recorder.RideRow, samples: SampleRow[], startM: number): Pa
     return t[lo] + Math.min(1, (m - at[lo]) / (at[hi] - at[lo] || 1)) * (t[hi] - t[lo])
   }
   const t0 = when(startM)
+  /** The sample at or just before a moment of the ride. */
+  const sampleAt = (time: number): number => {
+    let lo = 0
+    let hi = n - 1
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1
+      if (t[mid] <= time) lo = mid
+      else hi = mid
+    }
+    return lo
+  }
   const shared = samples.filter((s) => (s.courseM ?? 0) >= startM)
   return {
     id: ride.id,
@@ -59,6 +74,14 @@ function build(ride: recorder.RideRow, samples: SampleRow[], startM: number): Pa
     speedMps: (at[n - 1] - startM) / Math.max(1, (when(at[n - 1]) - t0) / 1000),
     fastest: false,
     timeTo: (m) => (m > at[n - 1] ? null : when(m) - t0),
+    placeAt: (ms) => {
+      const time = t0 + ms
+      if (time > t[n - 1]) return null
+      const i = sampleAt(time)
+      const u = Math.min(1, Math.max(0, (time - t[i]) / (t[i + 1] - t[i] || 1)))
+      return Math.max(Math.min(startM, at[n - 1]), at[i] + (at[i + 1] - at[i]) * u)
+    },
+    cadenceAt: (ms) => samples[sampleAt(t0 + ms)].cadenceRpm,
   }
 }
 

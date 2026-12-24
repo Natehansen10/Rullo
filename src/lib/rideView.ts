@@ -40,6 +40,11 @@ export function rideView(): RideView {
 }
 export const setRideView = (v: RideView): void => write(VIEW_KEY, v)
 
+/** Past rides drawn as riders on the road, or only on the board. On by default. */
+const GHOSTS_KEY = 'ww.ghosts'
+export const ghostsOn = (): boolean => read(GHOSTS_KEY) !== 'off'
+export const setGhostsOn = (on: boolean): void => write(GHOSTS_KEY, on ? 'on' : 'off')
+
 /** The same storage for the world's other setting (daylight.ts). */
 export const onRiderStorage = { read, write }
 
