@@ -18,13 +18,27 @@ Strava's [API Agreement](https://www.strava.com/legal/api) and [API Policy](http
 - **A connection made before signing in moves into the account** the first time Strava is needed. If the account already has one, that one wins and the browser's copy is dropped.
 - **Delete account** removes Rullo's access at Strava first. If Strava can't be reached the delete goes ahead and the rider is told to remove Rullo at Strava.
 
+## When an upload does not get through (Dec 24, 2026)
+
+Nate asked for the upload to work without manual steps. A ride that ends is marked as waiting in the browser before anything is sent, and the mark goes only when Strava has the ride or has refused the file itself.
+
+- **Closed the tab, offline, Strava or Supabase down, a rate limit:** the ride goes on its own the next time Rullo is open and online. While the page stays open it tries again every 5 minutes, when the browser is back online, and after the next ride. Never while a ride is recorded (`sendWaiting` in `App.tsx`).
+- **Closed while Strava was processing:** the upload's id is saved as soon as Strava gives it, so Rullo asks how that upload went and does not send the ride twice.
+- **Not connected:** a ride does not wait, so connecting later never sends old rides unasked. The one ride that has just ended goes as soon as the rider connects from it.
+- **A ride ended after a crash or reload** (End and download) uploads too.
+- **Upload box unticked on Strava's page:** the next Connect shows Strava's page in full (`approval_prompt=force`).
+- **Wrong or replaced Strava keys in Vercel:** the app says so (`bad_keys`), and saved connections are kept. Before, a refresh with a wrong secret deleted them.
+- The waiting mark is per browser. It is not synced or backed up.
+
+Strava's docs do not list its error replies for bad keys or a full rider limit; those two readings are not confirmed against the real API. Its base URL also moves to `api-v3.strava.com`, available from Jan 4, 2027, with no end date given for the old one (changelog, read Dec 24, 2026).
+
 ## How it works
 
 - `server/connections.js` is the only server code that uses the database. It asks Supabase who the caller is on every request and never takes a user id from the request.
 - The table has row level security, no policy and no grant for browser roles. A signed-in person cannot read even their own row.
 - `/api/strava/account`: GET (connected, and as whom), POST (finish a sign-in, or move a browser's connection in), DELETE (disconnect). `/api/strava/upload` accepts either the account (`x-rullo-account`) or the browser's own Strava token.
 - Tokens are refreshed on the server. Strava may end the old refresh token at each refresh, so a save only replaces the row it started from, and two browsers uploading at once both work.
-- Nothing is asked of the server at page load, only when Strava is next needed: the Profile tab's Strava section, or an ended ride.
+- Nothing is asked of the server at page load unless a ride is waiting for Strava. Otherwise only when Strava is next needed: the Profile tab's Strava section, or an ended ride.
 
 ## Setup
 
@@ -78,10 +92,10 @@ A ride file is `BackupRide` in `src/lib/backup.ts`: `name`, `startedAt`, `endedA
 - **Server functions, 21 checks** against stand-ins for Strava and Supabase: another person's connection is unreachable, a missing or wrong sign-in is refused, no token or secret in any reply except a connection handed back unsaved, two uploads refreshing at once, a token refused early, Strava down, the database down, access removed at Strava.
 - **Both migrations on a real Postgres** with Supabase's roles stubbed: the browser roles are refused read, update and delete on the table, and `delete_account()` removes the row.
 - **In a browser** with a stand-in trainer: connect, automatic upload, a short ride waiting, the switch off, a second browser already connected, disconnect seen by the first, a connection moving in, delete account, sign out. `?fake=1` still updates every second.
+- **Dec 24, 2026, sending on its own:** 10 browser steps with the same stand-ins (declined box, Strava down, tab closed while processing, network gone and back, duplicate, nothing waiting) and the token refusals on the server.
 - **Not tested:** a real Supabase project, the real Strava API, a real ride, or the ride-reading code above.
 
 ## Cut for now
 
-- Retrying a failed upload on its own. The button and the reason stay on screen.
-- Uploading rides from Home, or a ride finished after a crash. Those stay as they were.
+- Uploading an older ride from Home. Only the ride that just ended has the button; waiting rides go on their own.
 - Showing on a second browser that a ride is already on Strava. Strava catches the duplicate.

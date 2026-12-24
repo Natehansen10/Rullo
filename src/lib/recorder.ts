@@ -50,6 +50,8 @@ export interface StravaMark {
   activityId?: string
   /** Strava said it already had this ride. */
   duplicate?: boolean
+  /** Not there yet: it goes on its own when Strava can be reached (sendWaiting in App.tsx). */
+  waiting?: boolean
   at: number
 }
 
@@ -372,9 +374,9 @@ export async function endRide(id: number, endedAt: number): Promise<void> {
   changed()
 }
 
-/** Remember a ride's Strava upload on the ride itself. */
-export async function markStrava(id: number, strava: StravaMark): Promise<void> {
-  await db.rides.update(id, { strava })
+/** Remember a ride's Strava upload on the ride itself. Null forgets it. */
+export async function markStrava(id: number, strava: StravaMark | null): Promise<void> {
+  await db.rides.update(id, { strava: strava ?? undefined })
 }
 
 export async function getSamples(rideId: number): Promise<SampleRow[]> {

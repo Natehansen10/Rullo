@@ -114,6 +114,20 @@ export function stravaError(res) {
   return fail(400, 'rejected')
 }
 
+/**
+ * A token request Strava refused, as this app's error. Refused because of the
+ * app's own keys (a wrong or replaced client secret) is not the rider's
+ * doing, and must never read as "the rider removed access". Strava names what
+ * it refused in `errors[].resource`; its docs do not list these replies.
+ */
+export async function tokenError(res) {
+  if (res?.status === 403) return fail(403, 'app_full')
+  if (res?.status !== 400 && res?.status !== 401) return stravaError(res)
+  const errors = (await readJson(res))?.errors
+  const names = (r) => Array.isArray(errors) && errors.some((e) => e?.resource === r)
+  return names('Application') ? fail(503, 'bad_keys') : fail(401, 'unauthorized')
+}
+
 export async function readJson(res) {
   try {
     const body = await res.json()

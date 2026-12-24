@@ -12,7 +12,7 @@
  * Without SUPABASE_SECRET_KEY this is off, and a Strava connection stays in
  * the browser that made it, as before. Plain Node, no dependencies.
  */
-import { bearer, fail, readJson, tokenReply, tokenRequest } from './strava.js'
+import { bearer, fail, readJson, tokenError, tokenReply, tokenRequest } from './strava.js'
 
 const TIMEOUT_MS = 10000
 /** Refresh when the access token has less than this left. */
@@ -102,16 +102,17 @@ async function accessToken(app, userId, refused) {
     if (c.access_token !== refused && c.expires_at - Date.now() / 1000 > REFRESH_MARGIN_S) return { token: c.access_token }
 
     const res = await tokenRequest(app, { grant_type: 'refresh_token', refresh_token: c.refresh_token })
-    if (!res || res.status >= 500) return { stop: fail(502, 'strava_down') }
-    if (res.status === 429) return { stop: fail(429, 'rate_limited') }
-    if (!res.ok) {
+    if (!res?.ok) {
+      const stop = await tokenError(res)
+      // Only a refusal of the rider's own token (401) ends the connection. Strava down, a limit, or the app's keys do not.
+      if (stop.status !== 401) return { stop }
       const again = await readConnection(userId)
       if (again.stop) return again
       // Another request refreshed it first: use what that one saved.
       if (again.row && again.row.refresh_token !== c.refresh_token) continue
       // Strava no longer accepts it: the rider removed Rullo there.
-      if (res.status === 400 || res.status === 401) await dropConnection(userId, c.refresh_token)
-      return { stop: fail(401, 'unauthorized') }
+      await dropConnection(userId, c.refresh_token)
+      return { stop }
     }
     const next = tokenReply(await readJson(res))
     if (!next) return { stop: fail(502, 'strava_down') }
