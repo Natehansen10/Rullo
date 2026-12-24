@@ -7,11 +7,12 @@
     <meta name="description" content="Rullo is a free indoor cycling app that runs in your browser. Pair your smart trainer and ride. No download, and an account is optional." />
     <meta name="theme-color" content="#F5F2EC" />
     <script>
-      // The rider's theme, before the first paint, so Dark never opens on a light frame.
-      // Keep in step with src/lib/theme.ts: the same key and the same rule. No color is written here.
+      // The page's theme, before the first paint, so Dark never opens on a light frame.
+      // Keep in step with src/lib/theme.ts: only the Ride tab follows the rider's choice. No color is written here.
       try {
         var a = localStorage.getItem('ww.appearance')
-        var dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
+        var ride = /^#\/ride$/.test(location.hash)
+        var dark = !ride || a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
         if (dark) document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'dark')
       } catch (e) {}

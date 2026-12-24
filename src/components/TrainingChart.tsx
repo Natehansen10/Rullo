@@ -109,9 +109,8 @@ export function TrainingChart({ rides, today, failed = false }: TrainingChartPro
 
   const at = days[focused ? Math.min(picked, last) : last]
   return (
-    <section aria-label="Training" className="flex flex-col gap-4 rounded-lg border border-line bg-surface px-6 py-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-semibold text-fg">Training</h2>
+    <section aria-label="Training" className="flex flex-col gap-4">
+      <div>
         {failed ? (
           <p className="text-fg-muted">Could not read your saved rides.</p>
         ) : rides === null ? (

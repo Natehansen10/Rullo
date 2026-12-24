@@ -641,7 +641,7 @@ export function ProfilePage({
                 >
                   <SegmentedControl label="Interval sounds" options={SOUND_OPTIONS} value={sounds ? 'on' : 'off'} onChange={onSounds} format={(v) => (v === 'on' ? 'On' : 'Off')} />
                 </Row>
-                <Row label="Appearance" help="Light, or Dark for a dim room. Match my computer follows your computer's own setting as it changes.">
+                <Row label="Appearance" help="The Numbers ride screen: Light, or Dark for a dim room. Match my computer follows your computer's own setting. Every other page is dark.">
                   <SegmentedControl label="Appearance" options={APPEARANCES} value={look} onChange={onLook} format={(v) => APPEARANCE_LABEL[v]} />
                 </Row>
                 {canDrawWorld() ? (

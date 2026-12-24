@@ -2,6 +2,9 @@
  * Appearance: Light, Dark, or Match my computer. Light by default, set on the
  * Profile tab, per rider (the key is in RIDER_KEYS in rider.ts).
  *
+ * It is the look of the Ride tab's Numbers screen. Every other page is always
+ * dark: they are drawn as pictures from the riding world (Dec 24, 2026).
+ *
  * The theme is one attribute, `data-theme` on <html>: "dark" or "light". The
  * dark values of the tokens hang off it in tokens.css, so no component knows
  * which theme it is in.
@@ -45,6 +48,13 @@ function resolved(a: Appearance): 'light' | 'dark' {
   return a === 'dark' || (a === 'auto' && computerIsDark()) ? 'dark' : 'light'
 }
 
+/** A page outside the Ride tab is on screen. */
+let pageDark = location.hash !== '#/ride'
+export function setPageDark(on: boolean): void {
+  pageDark = on
+  applyTheme()
+}
+
 const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)
 
 /**
@@ -54,7 +64,7 @@ const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[nam
  * page has it now. No color is written here.
  */
 export function applyTheme(): void {
-  const theme = resolved(appearance())
+  const theme = pageDark ? 'dark' : resolved(appearance())
   const root = document.documentElement
   if (root.dataset.theme !== theme) {
     // A switch is not a state change: every color snaps together (index.css), then the eases come back.
