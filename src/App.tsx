@@ -1,12 +1,7 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
 import { HomePage } from './components/HomePage'
-import { HomeNext } from './components/next/HomeNext'
-import { LibraryNext } from './components/next/LibraryNext'
-import { LOOK } from './lib/look'
-import { coverUrl } from './lib/covers'
-
 import { RideWorld } from './components/RideWorld'
 import { RideSummaryPage } from './components/RideSummaryPage'
 import { ProfilePage } from './components/ProfilePage'
@@ -44,7 +39,7 @@ import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection
 import { downloadBackup, restoreBackup } from './lib/backup'
 import { account } from './lib/account'
 import { claimAccount, releaseAccount, sync } from './lib/sync'
-import { applyTheme } from './lib/theme'
+import { applyTheme, setPageDark } from './lib/theme'
 import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
 import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider } from './lib/rider'
@@ -302,6 +297,12 @@ export default function App() {
   const arrivalRef = useRef<number | null>(null)
   const route = useRoute()
   const summaryId = useSummaryId()
+  // Only the Ride tab follows the rider's appearance. Before paint, so a tab change never shows a frame in the wrong colors.
+  useLayoutEffect(() => {
+    setPageDark(route !== 'ride')
+    // Home is long now: a page opened from the middle of it starts at its own top.
+    window.scrollTo(0, 0)
+  }, [route, summaryId])
   const profileSection = useProfileSection()
   /** The outcome of the last back up or restore, shown on the Profile tab. */
   const [backupNote, setBackupNote] = useState<string | null>(null)
@@ -981,8 +982,9 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="nx-top flex items-center justify-between gap-6 border-b border-line px-8 py-4">
+    <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>
+      {/* On Home the picture runs up behind the bar. */}
+      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${route === 'home' ? 'pg-top-over' : ''}`}`}>
         <div className="flex items-center gap-8">
           <a href={href('home')} className="flex items-center no-underline">
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
@@ -995,25 +997,20 @@ export default function App() {
         </div>
       </header>
 
-      {LOOK && route === 'home' ? (
+      {route === 'home' ? (
         <main>
-          <HomeNext s={s} riderName={riderName} onRide={() => go('ride')} onSetup={() => { setWorkoutDetail(null); go('workout') }} onOpen={(id) => { setWorkoutDetail(id); go('workout') }} />
-        </main>
-      ) : LOOK && route === 'workout' && s.canChooseCourse ? (
-        <main>
-          <LibraryNext
+          <HomePage
             s={s}
-            detail={workoutDetail}
-            onDetail={(id) => { setWorkoutDetail(id); window.scrollTo(0, 0) }}
-            onRide={(id) => { ride.confirmSetup(id); go('ride') }}
-            onCopy={(id) => openBuilder('copy', id, 'workout')}
-            onNew={() => openBuilder('new', null, 'workout')}
-            onStageCourse={(id) => void ride.stageCourse(id)}
+            riderName={riderName}
+            onSetup={() => go('workout')}
+            onRide={() => go('ride')}
+            onOpen={(id) => {
+              setWorkoutDetail(id)
+              setWorkoutStep(1)
+              go('workout')
+            }}
+            onDeleted={onRideDeleted}
           />
-        </main>
-      ) : route === 'home' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
-          <HomePage s={s} riderName={riderName} onSetup={() => go('workout')} onRide={() => go('ride')} onDeleted={onRideDeleted} />
         </main>
       ) : route === 'summary' && summaryId !== null ? (
         <main className="flex flex-1 flex-col px-8 py-6">
@@ -1042,17 +1039,6 @@ export default function App() {
         </main>
       ) : route === 'profile' ? (
         <main className="flex flex-1 flex-col px-8 py-6">
-          {LOOK && (
-            <section className="nx-hero nx-hero-band nx-profile">
-              <img className="nx-hero-pic" src={coverUrl('d2', true)} alt="" />
-              <div className="nx-veil" aria-hidden />
-              <div className="nx-hero-in">
-                <span className="nx-avatar">{(riderName ?? 'R').slice(0, 1)}</span>
-                <div className="nx-hero-copy"><h1>{riderName ?? 'Rider'}</h1></div>
-                <div className="nx-strip"><span><b>{s.profile.ftpW}</b>FTP watts</span><span><b>{s.profile.riderLb}</b>lb</span></div>
-              </div>
-            </section>
-          )}
           <ProfilePage
             section={profileSection}
             ridePhase={s.phase}

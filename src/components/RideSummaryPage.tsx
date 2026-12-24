@@ -9,10 +9,6 @@ import { Button } from './Button'
 import { PrChip } from './HomePage'
 import { RideCharts } from './RideCharts'
 import { Stat } from './Stat'
-import { LOOK } from '../lib/look'
-import { coversFor, coverUrl } from '../lib/covers'
-import { PowerSkyline } from './next/Skyline'
-import { shortName } from './next/WorkoutCard'
 
 interface RideSummaryPageProps {
   rideId: number
@@ -149,68 +145,8 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     }
   }
 
-  const lookName = s.workouts.find((w) => w.id === detail.ride.workoutId)
-  const lookCourse = s.courses.find((c) => c.id === detail.ride.courseId)
-  const hero = LOOK && (
-    <section className="nx-hero nx-hero-full nx-summary">
-      <img className="nx-hero-pic" src={coverUrl((!finished && lookName && coversFor(s.workouts).get(lookName.id)) || 'c1', true)} alt="" />
-      <div className="nx-veil" aria-hidden />
-      <div className="nx-hero-in">
-        <div className="nx-hero-copy">
-          {!finished && (
-            <button type="button" className="nx-back" onClick={onBack}>
-              ← Home
-            </button>
-          )}
-          <span className="nx-eyebrow">{finished ? 'Ride saved' : `${day}, ${time}`}</span>
-          {finished && LOOK === 'road' ? <h1>Arrivo.</h1> : <h1>{lookName ? shortName(lookName.name) : 'Free ride'}</h1>}
-          <p className="nx-facts">
-            {finished && LOOK === 'road' && <span>{lookName ? shortName(lookName.name) : 'Free ride'}</span>}
-            <span>{Math.round(t.timerMs / 60000)} min</span>
-            <span>{lookCourse?.name ?? 'Flat road'}</span>
-          </p>
-          {LOOK === 'road' && (
-            <div className="nx-actions">
-              <button type="button" className={finished ? 'nx-cta' : 'nx-ghost'}>
-                Save as a picture
-              </button>
-              {!finished && (
-                <button type="button" className="nx-ghost" onClick={onDownload}>
-                  Download FIT
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="nx-output">
-          <span className="nx-eyebrow">Total output</span>
-          <b>
-            {Math.round(t.workJ / 1000).toLocaleString()}
-            <small>kJ</small>
-          </b>
-          {gains.length > 0 && (
-            <span className="nx-gain">
-              New best {BEST_LABEL[gains[gains.length - 1].win]}: {gains[gains.length - 1].w} W, up {gains[gains.length - 1].w - gains[gains.length - 1].prevW}
-            </span>
-          )}
-        </div>
-      </div>
-      <div className="nx-strip">
-        <span><b>{Math.round(t.avgPowerW)}</b>avg watts</span>
-        <span><b>{Math.round(t.maxPowerW)}</b>max watts</span>
-        <span><b>{Math.round(t.avgCadenceRpm)}</b>avg rpm</span>
-        <span><b>{miles(t.distanceM, 1)}</b>miles</span>
-        {detail.hasAltitude && <span><b>{feet(t.ascentM)}</b>feet climbed</span>}
-        {t.avgHeartRateBpm !== null && <span><b>{Math.round(t.avgHeartRateBpm)}</b>avg bpm</span>}
-      </div>
-      <PowerSkyline powerW={detail.powerW} ftpW={detail.zoneFtpW} />
-    </section>
-  )
-
   return (
-    <>
-    {hero}
-    <div className="nx-old flex max-w-7xl flex-col gap-4">
+    <div className="flex max-w-7xl flex-col gap-4">
       {notice}
       <section aria-label="Ride summary" className="rounded-lg border border-line bg-surface">
         <div className="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3">
@@ -347,6 +283,5 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
         </div>
       </section>
     </div>
-    </>
   )
 }

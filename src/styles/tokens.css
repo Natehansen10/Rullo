@@ -49,6 +49,8 @@
   /* Type */
   --ww-font-sans: 'Archivo Variable', system-ui, sans-serif;
   --ww-font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  /* Titles outside the Ride tab, in the hand of the wordmark. Always italic. */
+  --ww-font-display: 'DM Serif Display', Georgia, serif;
   --ww-num-stretch: 112%;
   --ww-num-weight: 600;
   --ww-num-leading: 0.9;

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { targetPct, targetWatts, zoneAt, type Interval } from '../../lib/workout'
+import { targetPct, targetWatts, zoneAt, type Interval } from '../lib/workout'
 
 /**
  * A workout drawn as a skyline along the bottom of a picture: each block is
@@ -18,11 +18,11 @@ export function Skyline({ intervals, ftpW, totalS, labels = false, className = '
     })
   }, [intervals, ftpW, totalS])
   return (
-    <div className={`nx-skyline ${className}`} aria-hidden>
+    <div className={`pg-skyline ${className}`} aria-hidden>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">
         <defs>
           {[1, 2, 3, 4, 5, 6, 7].map((z) => (
-            <linearGradient key={z} id={`nx-z${z}`} x1="0" y1="0" x2="0" y2="1">
+            <linearGradient key={z} id={`pg-z${z}`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor={`var(--ww-z${z})`} stopOpacity={z === 1 ? 0.55 : 0.94} />
               <stop offset="1" stopColor={`var(--ww-z${z})`} stopOpacity={z === 1 ? 0.2 : 0.4} />
             </linearGradient>
@@ -30,7 +30,7 @@ export function Skyline({ intervals, ftpW, totalS, labels = false, className = '
         </defs>
         {blocks.map((b, i) => {
           const g = Math.min(0.12, (b.x1 - b.x0) * 0.12)
-          return <path key={i} vectorEffect="non-scaling-stroke" d={`M${b.x0 + g},100L${b.x0 + g},${b.ya}L${b.x1 - g},${b.yb}L${b.x1 - g},100Z`} fill={`url(#nx-z${b.zone})`} />
+          return <path key={i} vectorEffect="non-scaling-stroke" d={`M${b.x0 + g},100L${b.x0 + g},${b.ya}L${b.x1 - g},${b.yb}L${b.x1 - g},100Z`} fill={`url(#pg-z${b.zone})`} />
         })}
         {blocks.map((b, i) => {
           const g = Math.min(0.12, (b.x1 - b.x0) * 0.12)
@@ -41,7 +41,7 @@ export function Skyline({ intervals, ftpW, totalS, labels = false, className = '
         blocks.map(
           (b, i) =>
             b.wide && (
-              <span key={i} className="nx-skyline-label" style={{ left: `${(b.x0 + b.x1) / 2}%`, top: `${Math.min(b.ya, b.yb)}%` }}>
+              <span key={i} className="pg-skyline-label" style={{ left: `${(b.x0 + b.x1) / 2}%`, top: `${Math.min(b.ya, b.yb)}%` }}>
                 <b>{b.steady ? b.w : `to ${b.w}`}</b>
                 <i>{b.min} min</i>
               </span>
@@ -71,18 +71,18 @@ export function PowerSkyline({ powerW, ftpW, className = '' }: { powerW: number[
     return out
   }, [powerW, ftpW])
   return (
-    <div className={`nx-skyline nx-skyline-power ${className}`} aria-hidden>
+    <div className={`pg-skyline pg-skyline-power ${className}`} aria-hidden>
       <svg viewBox={`0 0 ${N} 100`} preserveAspectRatio="none">
         <defs>
           {[1, 2, 3, 4, 5, 6, 7].map((z) => (
-            <linearGradient key={z} id={`nx-p${z}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+            <linearGradient key={z} id={`pg-p${z}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
               <stop offset="0" stopColor={`var(--ww-z${z})`} stopOpacity="1" />
               <stop offset="1" stopColor={`var(--ww-z${z})`} stopOpacity="0.45" />
             </linearGradient>
           ))}
         </defs>
         {bars.map((b, i) => (
-          <rect key={i} x={i + 0.12} width={0.76} y={b.y} height={100 - b.y} fill={`url(#nx-p${b.z})`} />
+          <rect key={i} x={i + 0.12} width={0.76} y={b.y} height={100 - b.y} fill={`url(#pg-p${b.z})`} />
         ))}
       </svg>
     </div>
