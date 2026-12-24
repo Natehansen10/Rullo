@@ -5,12 +5,19 @@ Nate asked on Dec 24, 2026 for Home, Workout, Profile and the finish screen to f
 ## Rollout
 
 1. Home: built.
-2. The finish screen and ride summary, with a picture to save and send.
+2. The finish screen and ride summary, with a picture to save and send: built.
 3. Workout.
 4. Profile. The Strava connection must work exactly as it does.
 5. The camera drop: press Ride on Home and the camera falls onto your road.
 
+## Next: day and night
+
+On Dec 24, 2026 Nate picked Golden hour by day and Night lines by night for the riding world, by the rider's real time of day. The pictures get both, from the world's own switch (`src/lib/daylight.ts`), once that is merged.
+
 ## Decisions
+
+- **Save as a picture is the finish screen's primary.** Strava uploads on its own when it is connected, so its button is secondary.
+- **The picture names the ride, not the rider.** Nothing is sent anywhere: the rider shares the file.
 
 - **Always dark outside the Ride tab.** The Appearance setting stays and is the Numbers ride screen's. `index.html` and `src/lib/theme.ts` share the rule.
 - **Home's power zones table is gone.** The same table is on the Profile tab.
