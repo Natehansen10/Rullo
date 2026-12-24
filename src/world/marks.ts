@@ -12,7 +12,8 @@ const CREAM: RGB = [0.86, 0.8, 0.66]
 const INK: RGB = [0.02, 0.022, 0.025]
 const RED: RGB = [0.62, 0.1, 0.045]
 const WOOD: RGB = [0.17, 0.1, 0.055]
-const STONE: RGB = [0.3, 0.28, 0.25]
+const STONE: RGB = [0.5, 0.34, 0.24]
+const SHADE: RGB = [0.17, 0.1, 0.1]
 
 const FT = 3.28084
 
@@ -191,20 +192,19 @@ export function summit(path: Road, s: number, ground: Ground, mat: MakeMat): THR
       r = 1.25 * (1 - y * 0.82) * Math.sqrt(R()),
       a = R() * 6.28,
       z = 0.2 + R() * 0.22
-    const st = new THREE.IcosahedronGeometry(z, 0).scale(1.25, 0.65, 1).rotateY(R() * 6).translate(5.9 + Math.cos(a) * r, y * 2.3, Math.sin(a) * r)
-    const v = 0.75 + R() * 0.5
-    stones.push(tint(st, [STONE[0] * v, STONE[1] * v, STONE[2] * v]))
+    const st = new THREE.IcosahedronGeometry(z, 0).scale(1.25, 0.65, 1).rotateY(R() * 6).translate(9 + Math.cos(a) * r, y * 2.3, Math.sin(a) * r)
+    stones.push(tint(st, R() < 0.45 ? STONE : SHADE))
   }
   const parts = [
     ...stones,
-    bar([5.9, 2, 0], [5.9, 6.2, 0], 0.05, WOOD),
+    bar([9, 2, 0], [9, 6.2, 0], 0.05, WOOD),
     // The gate: two peeled trunks.
-    bar([-5.2, -1, -3], [-5.1, 6.4, -3], 0.13, WOOD),
-    bar([5.2, -1, -3], [5.1, 6.4, -3], 0.13, WOOD),
-    bunting([-5.1, 6.2, -3], [5.1, 6.2, -3], 22, 0.9, 0.34),
-    bunting([5.9, 6.1, 0], [12.5, 0.6, 7], 18, 0.5, 0.26),
-    bunting([5.9, 6.1, 0], [11.5, 0.6, -8], 18, 0.5, 0.26),
-    bunting([-5.1, 6.2, -3], [-12, 0.4, 3], 18, 0.5, 0.26),
+    bar([-6.9, -2, -3], [-6.8, 8.2, -3], 0.13, WOOD),
+    bar([6.9, -2, -3], [6.8, 8.2, -3], 0.13, WOOD),
+    bunting([-6.8, 8, -3], [6.8, 8, -3], 30, 0.7, 0.34),
+    bunting([9, 6.1, 0], [15.5, 0.6, 7], 18, 0.5, 0.26),
+    bunting([9, 6.1, 0], [14.5, 0.6, -8], 18, 0.5, 0.26),
+    bunting([-6.8, 8, -3], [-14, 0.4, 3], 18, 0.5, 0.26),
   ]
   const m = new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))), solid)
   m.castShadow = m.receiveShadow = true
@@ -223,12 +223,13 @@ export function summit(path: Road, s: number, ground: Ground, mat: MakeMat): THR
     x.fillText(`${Math.round(path.height(s) * FT).toLocaleString('en-US')} ft`, w / 2, 400)
   })
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), mat({ map: face }, 'thing', 0.45))
-  sign.position.set(-8.2, 2.35, -6)
+  sign.position.set(-8.4, 3.5, -14)
+  sign.scale.setScalar(1.5)
   sign.rotation.y = 0.32
   sign.castShadow = true
   const back = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5).rotateY(Math.PI).translate(0, 0, -0.02), mat({ map: face }, 'thing', 0.45))
   sign.add(back)
-  const legs = new THREE.Mesh(mergeGeometries([bar([-9.4, -1, -5.65], [-9.4, 3.2, -5.65], 0.07, WOOD), bar([-7, -1, -6.45], [-7, 3.2, -6.45], 0.07, WOOD)]), solid)
+  const legs = new THREE.Mesh(mergeGeometries([bar([-10.2, -2, -13.5], [-10.2, 4.7, -13.5], 0.09, WOOD), bar([-6.6, -2, -14.7], [-6.6, 4.7, -14.7], 0.09, WOOD)]), solid)
   G.add(sign, legs)
   g.add(stand(G, q), crowd(path, ground, mat({ vertexColors: true }, 'people'), s - 1, s + 26, s + 6, 46, 6))
   return g
@@ -358,14 +359,15 @@ export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat):
     f.castShadow = true
     G.add(f)
   }
-  // The tape, bowed around the rider who breaks it.
+  // The tape, just broken: two loose ends flung forward past the rider.
   const tp: number[] = [],
-    tape = (x: number) => [x, 1.19 + 0.02 * Math.sin(x * 5), -0.42 - 0.0 * x + 0.5 - 0.62 * Math.exp(-x * x * 5) - 0.0]
-  for (let i = 0; i < 60; i++) {
-    const a = tape(-4.3 + i * (8.6 / 60)),
-      b = tape(-4.3 + (i + 1) * (8.6 / 60))
-    tp.push(a[0], a[1], a[2], b[0], b[1], b[2], b[0], b[1] + 0.13, b[2], a[0], a[1], a[2], b[0], b[1] + 0.13, b[2], a[0], a[1] + 0.13, a[2])
-  }
+    tape = (side: number, u: number) => [side * (4.3 - 3.75 * u), 1.16 + 0.42 * u * u * Math.sin(u * 9 + side), -1.9 * u * u + 0.22 * u * Math.sin(u * 15 + side * 2)]
+  for (const side of [-1, 1])
+    for (let i = 0; i < 40; i++) {
+      const a = tape(side, i / 40),
+        b = tape(side, (i + 1) / 40)
+      tp.push(a[0], a[1], a[2], b[0], b[1], b[2], b[0], b[1] + 0.14, b[2], a[0], a[1], a[2], b[0], b[1] + 0.14, b[2], a[0], a[1] + 0.14, a[2])
+    }
   const tg = new THREE.BufferGeometry()
   tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3))
   tg.computeVertexNormals()

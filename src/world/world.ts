@@ -256,7 +256,7 @@ export class World {
     for (const t of this.tops) this.marks.push(summit(path, t, ground, make))
     this.marks.push(finishLine(path, path.len - 45, ground, make))
     this.scene.add(...this.marks)
-    this.paper = confetti(1300, this.mat({ side: THREE.DoubleSide, emissive: C(0.12, 0.1, 0.08) }, {}, 'board'))
+    this.paper = confetti(1300, this.style === 'print' ? this.mat({ side: THREE.DoubleSide }, {}, 'board') : new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
     this.paper.visible = false
     this.marks[this.marks.length - 1].children[0].add(this.paper)
     this.rain = this.shower()
@@ -387,9 +387,11 @@ export class World {
       this.path.at(at, q)
       const x = q.x - q.dz * RIDE_SIDE,
         z = q.z + q.dx * RIDE_SIDE,
-        H = 0.2 + w * 0.0048
+        near = THREE.MathUtils.smoothstep(s - at, 0.6, 9),
+        H = lerp(0.3, 0.2 + w * 0.0048, near),
+        glow = THREE.MathUtils.smoothstep(s - at, 0.5, 4)
       ;(A.position.array as Float32Array).set([x, q.y + 0.03, z, x, q.y + H, z], k * 6)
-      ;(A.color.array as Float32Array).set([t.c[i * 3], t.c[i * 3 + 1], t.c[i * 3 + 2], t.c[i * 3], t.c[i * 3 + 1], t.c[i * 3 + 2]], k * 6)
+      ;(A.color.array as Float32Array).set([0, 1, 2, 0, 1, 2].map((j) => t.c[i * 3 + j] * glow), k * 6)
       ;(A.k.array as Float32Array).set([0, H, 1, H], k * 4)
       k++
     }
