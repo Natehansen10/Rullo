@@ -65,6 +65,8 @@ export function RideWorld(p: RideWorldProps) {
   const failedRef = useRef(p.onFailed)
   failedRef.current = p.onFailed
   const course: Course | null = s.course?.course ?? null
+  const zoneRef = useRef(zone)
+  zoneRef.current = zone
 
   // The 3D code is its own file, fetched the first time the world is shown.
   useEffect(() => {
@@ -108,6 +110,9 @@ export function RideWorld(p: RideWorldProps) {
         if ((now.course?.course ?? null) !== course) return
         const still = now.phase !== 'riding' || now.paused || now.stale
         stageRef.current?.follow(rideM(now), still ? 0 : (now.cadenceRpm ?? 0))
+        const z = zoneRef.current
+        if (!still && z && hostRef.current)
+          stageRef.current?.mark(rideM(now), now.powerW ?? 0, getComputedStyle(hostRef.current).getPropertyValue(`--ww-z${z}`).trim())
       })
       return () => void stop()
     },
@@ -171,7 +176,7 @@ export function RideWorld(p: RideWorldProps) {
   const far = s.course ? `${s.course.positionMi.toFixed(1)} of ${(s.course.course.lengthM / METERS_PER_MILE).toFixed(1)} mi` : null
 
   return (
-    <main className="ww-world" data-quiet={quiet || undefined} data-bare={bare || undefined}>
+    <main className="ww-world" data-look={new URLSearchParams(location.search).get('look')} data-quiet={quiet || undefined} data-bare={bare || undefined}>
       <h1 className="sr-only">Ride</h1>
       <div ref={hostRef} className="absolute inset-0" role="img" aria-label={course ? `The road of ${course.name}` : 'A flat road through hills'} />
       <div aria-hidden className="ww-world-veil ww-world-veil-top" />
@@ -188,22 +193,28 @@ export function RideWorld(p: RideWorldProps) {
           </a>
           <div className="ww-world-aside ww-world-nav">{p.nav}</div>
         </div>
-        <div className="ww-world-timeline ww-world-panel flex flex-col gap-2">
-          <div className="flex items-baseline justify-between gap-4">
-            <span className={`ww-num ww-world-time ${rideDim ? 'text-fg-muted' : ''}`}>{elapsed(s.elapsedMs)}</span>
-            <span className="ww-world-label truncate">
-              {s.course ? (
-                <>
-                  <b className="font-semibold">{s.course.course.name}</b> · {far}
-                </>
-              ) : (
-                !s.workout && 'Free ride'
-              )}
-            </span>
+        <div className="ww-world-timeline ww-world-panel">
+          <span className={`ww-num ww-world-time ${rideDim ? 'text-fg-muted' : ''}`}>{elapsed(s.elapsedMs)}</span>
+          <div className="min-w-0">
+            <div className="ww-world-label flex justify-between gap-4">
+              <span className="truncate">{s.workout ? <WorkoutNow live={s.workout} /> : s.course ? <b className="font-semibold">{nextUp(s.course)}</b> : 'Free ride'}</span>
+              <span className="whitespace-nowrap">{far}</span>
+            </div>
+            {s.course && <Profile live={s.course} />}
+            {s.workout && (
+              <WorkoutStrip
+                intervals={s.workout.intervals}
+                ftpW={s.profile.ftpW}
+                totalS={s.workout.totalS}
+                elapsedS={s.workout.elapsedS}
+                intensityPct={s.workout.intensityPct}
+                frozen={dimRide}
+                labels={false}
+                headsUp={null}
+                heightClass="ww-world-strip"
+              />
+            )}
           </div>
-          {s.course && <Profile live={s.course} />}
-          {s.course && !s.workout && <span className="ww-world-label text-right">{nextUp(s.course)}</span>}
-          {s.workout && <WorkoutLine live={s.workout} ftpW={s.profile.ftpW} dim={dimRide} ended={s.phase === 'ended'} />}
         </div>
         <div className="flex flex-col items-end gap-3">
           <div className="flex flex-wrap items-center justify-end gap-3">{p.actions}</div>
@@ -257,38 +268,34 @@ export function RideWorld(p: RideWorldProps) {
       {s.course && s.phase === 'riding' && <Board s={s} live={s.course} />}
       {!bare && !p.messages && <div className="ww-world-control ww-world-aside">{p.control}</div>}
 
-      <section aria-label="Live ride data" className="ww-world-bottom">
-        <div className="ww-world-zones">
-          <div className="ww-world-label mb-1 flex justify-between gap-4">
-            <b className="font-semibold">{zone ? `Z${zone} ${ZONES[zone - 1].name}` : '\u00a0'}</b>
-            <span className="truncate">{p.load}</span>
+      <span id="ghost-tag" className="ww-world-tag" hidden />
+      <section aria-label="Live ride data" className="ww-world-bottom ww-world-split">
+        <div className="ww-world-side">
+          <div className="ww-world-hero">
+            <span className="ww-world-label flex items-center gap-3">
+              <b className="font-semibold">{zone ? `Z${zone} ${ZONES[zone - 1].name}` : 'Output'}</b>
+              <span aria-hidden className="ww-world-ticks">
+                {ZONES.map((z) => (
+                  <i key={z.zone} style={zone && zone >= z.zone ? { background: `var(--ww-z${zone})` } : undefined} />
+                ))}
+              </span>
+            </span>
+            <span className="ww-num" style={{ color: tint }}>
+              {watts}
+              <span className="ww-unit">W</span>
+            </span>
           </div>
-          <div aria-hidden className="flex gap-1">
-            {ZONES.map((z) => (
-              <i key={z.zone} style={zone === z.zone ? { background: `var(--ww-z${z.zone})` } : undefined} />
-            ))}
+          <div className="ww-world-pair">
+            <Metric label="Cadence" value={live(s) && s.cadenceRpm !== null ? String(s.cadenceRpm) : EMPTY} unit="rpm" dim={dimLive || s.cadenceRpm === null} />
+            <Metric label="Speed" value={live(s) && s.speedMph !== null ? s.speedMph.toFixed(1) : EMPTY} unit="mph" dim={dimLive || s.speedMph === null} />
           </div>
         </div>
-        <div className="ww-world-row">
-          <Metric label="Speed" value={live(s) && s.speedMph !== null ? s.speedMph.toFixed(1) : EMPTY} unit="mph" dim={dimLive || s.speedMph === null} />
-          <Metric label="Distance" value={s.distanceMi.toFixed(2)} unit="mi" dim={rideDim} />
-          <Metric
-            size="mid"
-            label="Cadence"
-            value={live(s) && s.cadenceRpm !== null ? String(s.cadenceRpm) : EMPTY}
-            dim={dimLive || s.cadenceRpm === null}
-            under={p.cadenceCue ?? (s.soFar && <AvgBest avg={s.soFar.avgRpm} best={s.soFar.bestRpm} />)}
-          />
-          <Metric size="hero" label="Output" value={watts} unit="W" color={tint} under={s.soFar && <AvgBest avg={s.soFar.avgW} best={s.soFar.bestW} />} />
-          <LoadMetric s={s} dim={dimRide} />
-          <Metric
-            label="Heart rate"
-            value={s.heartRate.bpm === null ? EMPTY : String(s.heartRate.bpm)}
-            unit="bpm"
-            dim={s.heartRate.stale || s.heartRate.bpm === null}
-            action={s.heartRate.status === 'connected' ? undefined : p.heartRateAction}
-          />
-          <Metric label="Calories" value={s.soFar ? String(s.soFar.kcal) : '0'} dim={rideDim} />
+        <div className="ww-world-side" data-right>
+          <div className="ww-world-pair">
+            <Metric label="Heart rate" value={s.heartRate.bpm === null ? EMPTY : String(s.heartRate.bpm)} unit="bpm" dim={s.heartRate.stale || s.heartRate.bpm === null} />
+            <Metric label="Grade" value={s.course ? s.course.gradePct.toFixed(1) : '0.0'} unit="%" dim={dimRide} />
+          </div>
+          <Aim s={s} />
         </div>
       </section>
       {bare && (
@@ -355,7 +362,7 @@ function Metric({ label, value, unit, size, dim, color, under, action }: MetricP
   )
 }
 
-function AvgBest({ avg, best }: { avg: number; best: number }) {
+export function AvgBest({ avg, best }: { avg: number; best: number }) {
   return (
     <>
       <span>
@@ -368,8 +375,26 @@ function AvgBest({ avg, best }: { avg: number; best: number }) {
   )
 }
 
+/** What to hold: the workout's target, big enough to read from the saddle, and what comes after it. */
+function Aim({ s }: { s: RideSnapshot }) {
+  const w = s.workout?.started ? s.workout : null
+  const target = w ? w.targetW : s.mode === 'erg' ? s.ergTargetW : null
+  return (
+    <div className="ww-world-hero">
+      <span className="ww-world-label">
+        <b className="font-semibold">{target === null ? 'Hill feel' : 'Target'}</b>
+        {w && ` for ${formatClock(w.intervalLeftS)}`}
+      </span>
+      <span className="ww-num text-fg">
+        {target ?? s.gradeFeelPct}
+        <span className="ww-unit">{target === null ? '%' : 'W'}</span>
+      </span>
+    </div>
+  )
+}
+
 /** The number at the right of Output: what the rider pushes against. The road's grade on a course, else the target or the resistance. */
-function LoadMetric({ s, dim }: { s: RideSnapshot; dim: boolean }) {
+export function LoadMetric({ s, dim }: { s: RideSnapshot; dim: boolean }) {
   const erg = s.mode === 'erg' && !s.ergUnsupported
   const target = erg ? (s.workout?.started ? s.workout.targetW : s.ergTargetW) : null
   if (s.course) {
@@ -465,8 +490,19 @@ function Profile({ live: c }: { live: CourseLive }) {
   )
 }
 
+function WorkoutNow({ live: w }: { live: WorkoutLive }) {
+  const iv = w.intervals[w.index]
+  const next = w.intervals[w.index + 1]
+  return (
+    <>
+      <b className="font-semibold">{w.done ? 'Workout complete' : iv.label || `Interval ${w.index + 1}`}</b>
+      {!w.done && next && ` · then ${next.label || `Interval ${w.index + 2}`}`}
+    </>
+  )
+}
+
 /** The workout in two lines: the interval and what is left of it, over a strip of every interval. */
-function WorkoutLine({ live: w, ftpW, dim, ended }: { live: WorkoutLive; ftpW: number; dim: boolean; ended: boolean }) {
+export function WorkoutLine({ live: w, ftpW, dim, ended }: { live: WorkoutLive; ftpW: number; dim: boolean; ended: boolean }) {
   const iv = w.intervals[w.index]
   const next = w.intervals[w.index + 1]
   const headsUp = w.started && !w.done && !ended && !!next && next.durS >= INTERVAL_HEADS_UP_S && w.intervalLeftS <= INTERVAL_HEADS_UP_S ? w.index + 1 : null

@@ -18,7 +18,9 @@ export type Rgb = [number, number, number]
 
 export type Land = ReturnType<typeof makeLand>
 
-export function makeLand(path: Road) {
+/** deep: how far the land falls away from high road, 0 to 1, so a climb looks out over a valley. */
+export function makeLand(path: Road, deep = 0) {
+  const floor = path.e.reduce((a, b) => Math.min(a, b), 1e9)
   const { x: PX, z: PZ, e: PE, n } = path
   const cells = new Map<number, number[]>()
   const key = (i: number, j: number) => i * 73856093 + j
@@ -146,10 +148,11 @@ export function makeLand(path: Road) {
   /** Ground height. res is the mesh spacing, so a coarse mesh keeps clear of the road. */
   function height(x: number, z: number, res = 4): number {
     const b = broad(x, z),
-      be = b.e,
-      bd = b.d
+      bd = b.d,
+      high = Math.max(0, b.e - floor - 14),
+      be = b.e - deep * high * ss(6, 260, bd + 24 * noise(x / 260, z / 260 + 5)) * 1.05
     const roll = 27 * fbm(x / 340, z / 340, 4) + 4 * noise(x / 75, z / 75)
-    const hill = 340 * Math.max(0, fbm(x / 1500 + 5, z / 1500, 4) + 0.12) * ss(90, 1000, bd)
+    const hill = 340 * Math.max(0, fbm(x / 1500 + 5, z / 1500, 4) + 0.12) * ss(90, 1000, bd) * (1 - deep * 0.55 * ss(20, 90, high))
     let h = be + roll * ss(0, 170, bd) + hill
     const r = near(x, z),
       d = r.d
@@ -204,5 +207,5 @@ export function makeLand(path: Road) {
   /** Between a lake and the road: kept open so the water shows. */
   const view = (x: number, z: number) => lakes.some((L) => Math.hypot(x - L.x, z - L.z) < L.r * 1.75) && near(x, z).d < 90
 
-  return { view, near, height, color, forest, lakes, wet }
+  return { floor, view, near, height, color, forest, lakes, wet }
 }

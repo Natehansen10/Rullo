@@ -46,7 +46,7 @@
   }
   .ww-world-veil-bottom {
     bottom: 0;
-    height: 46vh;
+    height: 34vh;
     background: linear-gradient(
       transparent,
       color-mix(in srgb, var(--ww-veil) 52%, transparent) 36%,
@@ -90,17 +90,22 @@
   }
   /* On a panel: the sky behind it can be nearly white. */
   .ww-world-timeline {
-    padding: calc(1 * var(--u)) calc(1.6 * var(--u)) calc(1.4 * var(--u));
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: calc(1.8 * var(--u));
+    padding: calc(0.8 * var(--u)) calc(1.4 * var(--u)) calc(0.9 * var(--u));
   }
   .ww-world-time {
     font-size: calc(2.9 * var(--u));
   }
   .ww-world-profile {
     position: relative;
-    height: max(36px, calc(5 * var(--u)));
+    height: calc(2.8 * var(--u));
+    margin-block: calc(0.2 * var(--u)) calc(0.4 * var(--u));
   }
   .ww-world-strip {
-    height: max(28px, calc(3.6 * var(--u)));
+    height: calc(1.3 * var(--u));
   }
   .ww-world-round {
     display: grid;
@@ -208,6 +213,56 @@
     margin-left: 0.35em;
     font-weight: 600;
   }
+  /* Two corners: what you make on the left, what to hold on the right. The rider and the road have the middle. */
+  .ww-world-split {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+  .ww-world-side {
+    display: flex;
+    align-items: flex-end;
+    gap: calc(3 * var(--u));
+  }
+  .ww-world-hero {
+    display: grid;
+    gap: calc(0.6 * var(--u));
+  }
+  .ww-world-hero .ww-num {
+    font-size: calc(13.5 * var(--u));
+    line-height: 0.8;
+    letter-spacing: -0.035em;
+  }
+  .ww-world-hero .ww-world-label {
+    font-size: calc(2.2 * var(--u));
+  }
+  .ww-world-side[data-right] .ww-world-hero {
+    justify-items: end;
+  }
+  .ww-world-ticks {
+    display: flex;
+    gap: 3px;
+  }
+  .ww-world-ticks i {
+    width: calc(1 * var(--u));
+    height: calc(0.6 * var(--u));
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ww-fg) 30%, transparent);
+  }
+  .ww-world-pair {
+    display: grid;
+    gap: calc(1.1 * var(--u));
+  }
+  .ww-world-pair .ww-world-label {
+    font-size: calc(1.6 * var(--u));
+  }
+  .ww-world-pair .ww-world-metric {
+    justify-items: start;
+    gap: calc(0.3 * var(--u));
+  }
+  .ww-world-side[data-right] .ww-world-pair .ww-world-metric {
+    justify-items: end;
+  }
   .ww-world-mini {
     position: absolute;
     left: 50%;
@@ -231,9 +286,9 @@
     position: absolute;
     left: 50%;
     translate: -50%;
-    bottom: calc(23.5 * var(--u));
-    max-width: calc(100vw - 2 * var(--ww-space-4));
-    padding: var(--ww-space-3) var(--ww-space-4);
+    bottom: calc(1.6 * var(--u));
+    z-index: 3;
+    padding: var(--ww-space-2) var(--ww-space-3);
     border: 1px solid var(--ww-line);
     border-radius: var(--ww-radius-lg);
     background: var(--ww-surface);
@@ -249,6 +304,30 @@
     width: min(720px, calc(100vw - 2 * var(--ww-space-4)));
     max-height: calc(100vh - 18 * var(--u));
     overflow: auto;
+  }
+  .ww-world-tag {
+    position: absolute;
+    translate: -50% -100%;
+    padding: 3px 8px;
+    border-radius: var(--ww-radius-sm);
+    background: color-mix(in srgb, var(--ww-veil) 78%, transparent);
+    font-size: max(11px, calc(1.1 * var(--u)));
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  /* The top of a climb and the finish: the panel closes up and the sky is the rider's. */
+  .ww-world[data-moment] .ww-world-profile,
+  .ww-world[data-moment] .ww-world-timeline .ww-world-strip {
+    display: none;
+  }
+  .ww-world[data-moment] .ww-world-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30vw) minmax(0, 1fr);
+  }
+  .ww-world[data-look='print'] .ww-world-veil-bottom {
+    opacity: 0.7;
+  }
+  .ww-world[data-look='print'] .ww-world-veil-top {
+    opacity: 0.45;
   }
   .ww-world-tray {
     position: absolute;

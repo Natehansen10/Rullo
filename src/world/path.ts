@@ -32,6 +32,8 @@ export interface Road {
   /** The end meets the start: the road carries on around. */
   loop: boolean
   ele(s: number): number
+  /** The real height at s, for signs. The land is drawn steeper than it is, so a hill looks the way it feels. */
+  height(s: number): number
   /** Place and heading at s. Writes into `out` when given one. */
   at(s: number, out?: RoadPoint): RoadPoint
   /** A place in the ride (meters along the slope, as the ride counts them) as meters along this road. */
@@ -45,6 +47,8 @@ const FREE_ELEVATION_M = 120
 const BENT_COURSE = 'test-hills'
 /** Ends closer than this make a loop. */
 const LOOP_GAP_M = 15
+/** Heights are drawn this many times taller. Only the picture: grade, speed and the trainer use the real course. */
+const LIFT = 1.7
 
 export const newPoint = (): RoadPoint => ({ x: 0, y: 0, z: 0, dx: 1, dz: 0 })
 
@@ -108,7 +112,9 @@ function circle(n: number): [Float64Array, Float64Array] {
   return [x, z]
 }
 
-function make(x: Float64Array, z: Float64Array, e: Float64Array, fromRide: (m: number) => number): Road {
+function make(x: Float64Array, z: Float64Array, real: Float64Array, fromRide: (m: number) => number): Road {
+  const low = real.reduce((a, b) => Math.min(a, b), 1e9)
+  const e = real.map((v) => low + (v - low) * LIFT)
   const n = e.length
   const len = (n - 1) * STEP_M
   const loop = n > 200 && Math.hypot(x[0] - x[n - 1], z[0] - z[n - 1]) < LOOP_GAP_M && Math.abs(e[0] - e[n - 1]) < 3
@@ -127,6 +133,7 @@ function make(x: Float64Array, z: Float64Array, e: Float64Array, fromRide: (m: n
     len,
     loop,
     ele: (s) => pick(e, s),
+    height: (s) => pick(real, s),
     at(s, out = newPoint()) {
       out.x = pick(sx, s)
       out.z = pick(sz, s)

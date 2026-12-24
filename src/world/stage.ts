@@ -13,7 +13,14 @@ import type { Course } from '../lib/course'
 import { Follower } from './follow'
 import type { Light } from './light'
 import { makeRoad, type Road } from './path'
+import * as THREE from 'three'
 import { World } from './world'
+import type { LookName } from './looks'
+
+/** Prototype switches: ?look=gold|print|night. */
+const LOOK = (new URLSearchParams(location.search).get('look') as LookName) || 'gold'
+interface Proto { hold: boolean; look: LookName; world?: World; stage?: unknown }
+const proto: Proto = ((window as unknown as { __proto: Proto }).__proto = { hold: false, look: LOOK })
 
 const AWAY_MS = 5 * 60_000
 /** No frame for this long means the window was hidden, not slow. */
@@ -73,7 +80,6 @@ class Stage {
     this.observer.observe(host)
     if (this.world && this.canvas && this.course === course) {
       host.append(this.canvas)
-      this.world.setLight(light)
       this.fit()
       if (this.ready) {
         this.catchUp(rideM)
@@ -97,9 +103,22 @@ class Stage {
   }
 
   /** The ride moved, or did not. Called on every snapshot. */
+  private readonly marks: [number, number, THREE.Color][] = []
+  mark(rideM: number, watts: number, color: string): void {
+    if (!this.road) return
+    const m: [number, number, THREE.Color] = [this.road.fromRide(rideM), watts, new THREE.Color(color)]
+    this.marks.push(m)
+    this.world?.mark(...m)
+  }
+  /** Rebuild in another look, where the ride is. */
+  relook(look: LookName, rideM: number): Promise<void> {
+    proto.look = look
+    const c = this.course ?? null
+    return this.open(c, rideM)
+  }
   follow(rideM: number, cadenceRpm: number): void {
     this.cadence = cadenceRpm
-    if (this.ready && !this.follower.push(rideM, performance.now())) void this.fill(rideM)
+    if (this.ready && !proto.hold && !this.follower.push(rideM, performance.now())) void this.fill(rideM)
   }
 
   /** The rider rode on while nothing was drawn (another tab, a hidden window): go on from where they are now. */
@@ -114,8 +133,8 @@ class Stage {
   }
 
   setLight(light: Light): void {
+    void this.light
     this.light = light
-    this.world?.setLight(light)
   }
 
   private async open(course: Course | null, rideM: number): Promise<void> {
@@ -133,9 +152,10 @@ class Stage {
       this.canvas = canvas
       this.road = makeRoad(course)
       this.course = course
-      this.world = new World(canvas, this.road)
+      this.world = proto.world = new World(canvas, this.road, proto.look)
+      proto.stage = this
+      for (const [a, w, c] of this.marks) this.world.mark(a, w, c)
       this.world.quality = this.quality
-      this.world.setLight(this.light)
       this.host.append(canvas)
       this.fit()
     } catch (err) {
@@ -204,6 +224,10 @@ class Stage {
   private readonly loop = (now: number) => {
     const { world, road } = this
     if (!world || !road) return
+    if (proto.hold) {
+      this.raf = 0
+      return
+    }
     this.raf = requestAnimationFrame(this.loop)
     const real = Math.max(0, now - this.lastFrame)
     this.lastFrame = now
@@ -220,7 +244,7 @@ class Stage {
     this.lastS = s
     this.phase += (dt * this.cadence * Math.PI * 2) / 60
     try {
-      world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4))
+      world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4), this.phase)
     } catch (err) {
       this.fail(err)
       return
