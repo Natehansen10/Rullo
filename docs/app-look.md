@@ -7,7 +7,7 @@ Nate asked on Dec 24, 2026 for Home, Workout, Profile and the finish screen to f
 1. Home: built.
 2. The finish screen and ride summary, with a picture to save and send: built.
 3. Workout: a picture library and a full-screen page per workout: built.
-4. Profile. The Strava connection must work exactly as it does.
+4. Profile: built. The Strava connection works exactly as it did.
 5. The camera drop: press Ride on Home and the camera falls onto your road.
 
 ## Next: day and night

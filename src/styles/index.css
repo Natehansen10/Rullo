@@ -479,35 +479,6 @@
     width: 100%;
     max-width: 0;
   }
-  /* Profile: a left rail and a main column. One column on a narrow window. */
-  .ww-home {
-    display: grid;
-    grid-template-columns: var(--ww-home-rail) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--ww-space-6);
-  }
-  .ww-home-rail {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: var(--ww-space-6);
-  }
-  /* Under 1200px the rail goes on top, its two panels side by side, so the history rows keep the full width. */
-  @media (max-width: 1199px) {
-    .ww-home {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .ww-home-rail {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) var(--ww-home-rail);
-      align-items: start;
-    }
-  }
-  @media (max-width: 899px) {
-    .ww-home-rail {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
 }
 
 @layer components {

@@ -672,13 +672,15 @@ export default function App() {
   /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
   /** The page opens on a picture that runs up behind the top bar. */
-  const overPicture = route === 'home' || route === 'summary' || route === 'workout'
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
     route === 'summary' ||
     route === 'workout' ||
     route === 'builder' ||
+    // Signing in has its own primary.
+    (route === 'profile' && profileSection === 'account') ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
     s.pairing === 'heartRate'
   /** Home and a ride summary from its history have their own primary, whatever the ride is doing. */
@@ -1040,7 +1042,7 @@ export default function App() {
           />
         </main>
       ) : route === 'profile' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main>
           <ProfilePage
             section={profileSection}
             ridePhase={s.phase}
