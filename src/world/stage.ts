@@ -151,6 +151,11 @@ class Stage {
     this.world?.director.lookBack()
   }
 
+  /** The workout is done: send the rider off in style. */
+  cheer(): void {
+    if (this.ready) this.world?.cheer()
+  }
+
   /** Come down from the sky onto the bike, once the world is ready. Does nothing when the computer asks for less motion. */
   drop(): void {
     this.dropping = true

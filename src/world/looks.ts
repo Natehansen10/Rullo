@@ -29,6 +29,11 @@ export interface Mood {
   mist: THREE.Color
   mistD: number
   mistH: number
+  /** The inside of a cloud. */
+  fog: THREE.Color
+  /** How much of the sky the clouds take, 0 to 1. */
+  cover: number
+  shafts: number
 }
 
 /** First light: a pink low sun, mist lying in the fields. */
@@ -50,6 +55,9 @@ const DAY: Mood = {
   mist: C(0.92, 0.56, 0.42),
   mistD: 0.006,
   mistH: 5,
+  fog: C(0.62, 0.5, 0.46),
+  cover: 0,
+  shafts: 0.45,
 }
 
 const NIGHT: Mood = {
@@ -70,9 +78,59 @@ const NIGHT: Mood = {
   mist: C(0.02, 0.04, 0.07),
   mistD: 0.0012,
   mistH: 30,
+  fog: C(0.012, 0.02, 0.036),
+  cover: 0,
+  shafts: 0,
 }
 
-export const MOODS: Record<Daylight, Mood> = { day: DAY, night: NIGHT }
+/** Climbing into weather: cold air, a dark lid of cloud, and one bright slot left along the horizon. The sun never moves. */
+const DAY_STORM: Mood = {
+  ...DAY,
+  sun: C(1, 0.7, 0.44),
+  sunI: 3.2,
+  sky: C(0.56, 0.68, 0.88),
+  hemi: 1.75,
+  zenith: C(0.035, 0.075, 0.15),
+  horizon: C(0.36, 0.3, 0.29),
+  glow: C(1.5, 0.66, 0.26),
+  cloud: C(0.36, 0.31, 0.31),
+  shade: C(0.075, 0.082, 0.1),
+  haze: 5200,
+  mist: C(0.19, 0.21, 0.25),
+  mistD: 0.0016,
+  mistH: 22,
+  fog: C(0.33, 0.335, 0.37),
+  cover: 1,
+  shafts: 0.8,
+}
+/** Out on top. */
+const DAY_ABOVE: Mood = {
+  ...DAY,
+  sun: C(1, 0.66, 0.36),
+  sunI: 10,
+  hemi: 1.6,
+  zenith: C(0.04, 0.14, 0.42),
+  horizon: C(0.92, 0.46, 0.25),
+  glow: C(2.1, 0.8, 0.25),
+  cloud: C(1.7, 0.85, 0.5),
+  haze: 16000,
+  mist: C(0.98, 0.55, 0.4),
+  mistD: 0.01,
+  mistH: 14,
+  fog: C(0.95, 0.66, 0.5),
+}
+const NIGHT_STORM: Mood = { ...NIGHT, zenith: C(0.004, 0.006, 0.012), horizon: C(0.012, 0.022, 0.038), haze: 4200, mistD: 0.0022, cover: 0.92 }
+const NIGHT_ABOVE: Mood = { ...NIGHT, sunI: 1.3, sky: C(0.36, 0.5, 0.85), horizon: C(0.03, 0.062, 0.115), haze: 12000, mist: C(0.03, 0.055, 0.1), mistD: 0.006, mistH: 14, fog: C(0.03, 0.05, 0.09) }
+
+export interface Moods {
+  clear: Mood
+  storm: Mood
+  above: Mood
+}
+export const MOODS: Record<Daylight, Moods> = {
+  day: { clear: DAY, storm: DAY_STORM, above: DAY_ABOVE },
+  night: { clear: NIGHT, storm: NIGHT_STORM, above: NIGHT_ABOVE },
+}
 
 /** Waves of light on the land at once. */
 export const PULSES = 8
@@ -86,16 +144,28 @@ export const lookUniforms = () => ({
   uZone: { value: C(1, 0.5, 0.1) },
   uRider: { value: new THREE.Vector3() },
   uAhead: { value: new THREE.Vector3(1, 0, 0) },
+  /** Inside a cloud: how thick the air is, per meter, and its color. */
+  uFog: { value: 0 },
+  uFogC: { value: C(1, 1, 1) },
+  uCover: { value: 0 },
+  uRain: { value: 0 },
+  uWet: { value: 0 },
 })
 
 const COMMON = `
-uniform vec3 uMist,uMistK,uZone,uRider,uAhead; uniform vec2 uPulse[${PULSES}];
+uniform vec3 uMist,uMistK,uZone,uRider,uAhead; uniform vec2 uPulse[${PULSES}]; uniform float uFog,uCover,uWet; uniform vec3 uFogC;
 /* Mist thins out with height, so valleys fill and summits stand clear. */
 float mistAt(vec3 rel){
   float d=length(rel), H=uMistK.y, y0=cameraPosition.y-uMistK.z, dy=rel.y;
   float a=exp(-clamp(y0/H,-3.,30.)), k=dy/H; float q=abs(k)<.001?1.:(1.-exp(-clamp(k,-30.,30.)))/k;
   return 1.-exp(-uMistK.x*a*min(q,400.)*d);
-}`
+}
+/* Inside a cloud. v: which way, d: how far. The sun and the lamp make it glow. */
+vec3 fogged(vec3 c, vec3 v, float d){
+  float f=1.-exp(-uFog*min(d,700.)); /* the cloud ends somewhere: far ranges only pale once the rider is in it */ return mix(c,uFogC*(.8+.35*max(v.y,0.))+uGlow*pow(max(dot(v,uSun),0.),5.)*.3,f);
+}
+/* The sky from inside one: thinner overhead. */
+vec3 foggedSky(vec3 c, vec3 v){ return fogged(c,v,320.*(1.-.75*max(v.y,0.))); }`
 
 const NIGHT_GLSL = `
 vec3 finish(vec3 c, vec3 L, vec3 S, float up, vec3 rel, vec3 w){
@@ -141,7 +211,7 @@ const NIGHT_INK: Record<Kind, string> = {
   spruce: `L=vec3(0.,0.,.09+.35*gTip); S=vec3(.002,.004,.010);`,
   aspen: `L=vec3(0.,0.,.5); S=vec3(.004,.007,.016);`,
   wood: `L=vec3(0.,0.,.7); S=vec3(.004,.006,.012);`,
-  road: `L=vec3(0.,0.,.12); S=D*.10*vec3(.5,.75,1.3);`,
+  road: `L=vec3(0.,0.,.12+uWet*.14*vn(vW.xz*vec2(.35,.35))); S=D*.10*vec3(.5,.75,1.3);`,
   thing: `float rim=pow(1.-abs(normal.z),2.2); L=vec3(0.,0.,.25+rim*1.6); S=D*vec3(.10,.12,.19)+uZone*rim*.22;`,
   people: `float rim=pow(1.-abs(normal.z),2.6); L=vec3(0.,0.,.75*rim); S=vec3(.003,.005,.011)+D*.004;`,
   rider: `float rim=pow(1.-abs(normal.z),1.8); float keep=.18+dot(D,vec3(.6)); L=vec3(0.,0.,rim*.25*keep); S=D*vec3(.42,.43,.48)+(uZone*.5+vec3(.06,.1,.16))*rim*keep;`,

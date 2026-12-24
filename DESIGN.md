@@ -327,6 +327,7 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **Day and night.** Two lights, on the rider's own clock: **Day** is a low golden sun with mist and bloom, **Night** is a dark relief map in contour lines, lit by the rider. View settings has By the clock, Day and Night. A ride keeps the light it started in unless the rider picks the other one. `src/lib/daylight.ts` is the one place that knows; other pages read it from there.
 - **At night the power is the light.** Each turn of the pedals sends one ring over the land in the zone's color (one a turn, never one a leg: faster would flicker), and the ride stays behind the rider as a trail: its height is power, its color is the zone. The zone is always written above the power number too.
 - **The rider and the camera.** A rider on a bike, drawn by code, pedals at the real cadence. The camera circles them and never cuts: behind on the flat, low at the side on a climb, close and wide on a descent. It swings round to look back at the road for a few seconds after a summit or a hard interval at night, or when the rider presses B.
+- **The big moments are earned.** Rain and cloud on a real climb, a sea of clouds at its top, and a finish line with a crowd, confetti and (at night) fireworks. Nothing else sets off confetti but the line and a finished workout. None of it covers a number.
 - **Hills are drawn 1.7 times taller** so they look the way they feel. Signs and numbers give the real height and grade.
 - **Layout, bottom:** two corners, and the middle belongs to the rider and the road. Left, what you make: **power** (the zone and its 7 ticks above, average and best under) with Cadence and Speed. Right, what to hold: **the target** (time left and the next target above, who sets the load under; hill feel or resistance when there is no target) with Heart rate and Grade.
 - **Layout, top:** wordmark and tabs left, the timeline in the middle (time, distance, calories, what is on now, the course profile, the workout strip), status and the ride's buttons right, with round buttons under them: Hide numbers (N), Look back (B), Full screen (F), View settings.
@@ -335,7 +336,7 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **Sizes follow the window** (`--u`), because the screen is read from the saddle. Labels are never under 12px.
 - **Controls step aside.** While riding, 4 seconds after the last move or key, everything that is a control fades over `--ww-dur-base`. Numbers, timeline and messages stay. Nothing moves when they go.
 - **Motion.** The world's canvas has the app's one JavaScript frame loop. It follows readings that have arrived and never runs past them; paused or stale, it eases to a stop. The past-rides board slides a row when the order changes (`--ww-dur-layout`). Live numbers still never animate.
-- **Reduced motion** starts on Numbers. In the world, the camera then stays behind the rider and there are no rings.
+- **Reduced motion** starts on Numbers. In the world, the camera then stays behind the rider and there are no rings, rain, confetti or fireworks.
 - **Fallback.** Where 3D cannot be drawn, or stops, the Ride tab shows Numbers and a notice says why.
 
 ## Banned

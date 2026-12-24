@@ -54,8 +54,11 @@ interface RideWorldProps {
   onFailed: () => void
 }
 
-/** Where the ride is, in meters as the ride counts them. A free ride starts its road at 0. */
-const rideM = (s: RideSnapshot): number => (s.course ? s.course.positionMi : s.distanceMi) * METERS_PER_MILE
+/** Where the ride is, in meters as the ride counts them. A free ride starts its road at 0. Past the end of a course it keeps counting, so the world rolls on. */
+const rideM = (s: RideSnapshot): number => {
+  const c = s.course
+  return (!c ? s.distanceMi : c.finished ? Math.max(c.positionMi, c.startMi + s.distanceMi) : c.positionMi) * METERS_PER_MILE
+}
 
 /**
  * The Ride tab as a world: the whole window is a road through hills, built
@@ -152,6 +155,14 @@ export function RideWorld(p: RideWorldProps) {
     const share = (t: Target) => targetPct(t, s.profile.ftpW) / 100
     if (next && before && now && light === 'night' && share(before.to) >= HARD_STEP && share(now.from) <= share(before.to) - EASIER_BY) stageRef.current?.lookBack()
   }, [w, w?.index, light, s.profile.ftpW])
+
+  // The last interval is ridden.
+  const done = w ? w.done : null
+  const doneRef = useRef(done)
+  useEffect(() => {
+    if (done && doneRef.current === false && ride.getSnapshot().phase === 'riding') stageRef.current?.cheer()
+    doneRef.current = done
+  }, [done])
 
   // --- what is on screen ---
 

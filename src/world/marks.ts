@@ -1,4 +1,4 @@
-/** Places worth riding to: the top of a climb. */
+/** Places worth riding to: the top of a climb and the finish line. */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { noise, rng } from './noise'
@@ -59,6 +59,8 @@ function bar(a: number[], b: number[], r: number, c: RGB) {
   return tint(g.translate(A.x, A.y, A.z), c)
 }
 
+const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: RGB) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c)
+
 function board(w: number, h: number, draw: (x: CanvasRenderingContext2D, w: number, h: number) => void) {
   const c = document.createElement('canvas')
   c.width = w
@@ -72,7 +74,30 @@ function board(w: number, h: number, draw: (x: CanvasRenderingContext2D, w: numb
 const FONT = "'Archivo Variable', Archivo, sans-serif"
 const css = (r: number, g: number, b: number) => `rgb(${r} ${g} ${b})`
 const PAPER = css(245, 238, 222),
+  DARK = css(24, 26, 26),
   GREEN = css(74, 82, 30)
+
+/** The wordmark, in one color, drawn when its file has loaded. */
+function inkLogo(x: CanvasRenderingContext2D, color: string, left: number, top: number, w: number, h: number, done: () => void, at?: DOMMatrix) {
+  const im = new Image()
+  im.onload = () => {
+    const c = document.createElement('canvas'),
+      k = Math.min(w / im.width, h / im.height)
+    c.width = im.width * k
+    c.height = im.height * k
+    const y = c.getContext('2d') as CanvasRenderingContext2D
+    y.drawImage(im, 0, 0, c.width, c.height)
+    y.globalCompositeOperation = 'source-in'
+    y.fillStyle = color
+    y.fillRect(0, 0, c.width, c.height)
+    x.save()
+    if (at) x.setTransform(at)
+    x.drawImage(c, left + (w - c.width) / 2, top + (h - c.height) / 2)
+    x.restore()
+    done()
+  }
+  im.src = `${import.meta.env.BASE_URL}brand/rullo-wordmark-solid.svg`
+}
 
 /** Puts a group on the road at s, facing the way the road goes. */
 function stand(g: THREE.Group, q: RoadPoint) {
@@ -209,4 +234,171 @@ export function summit(path: Road, s: number, ground: Ground, mat: MakeMat): THR
   G.add(sign, legs)
   g.add(stand(G, q), crowd(path, ground, mat({ vertexColors: true }, 'people'), s - 1, s + 26, s + 6, 46, 6))
   return g
+}
+
+export interface Finish {
+  group: THREE.Group
+  /** The tape. t: seconds since it broke, minus while it holds. `up`: there is one. */
+  tape(t: number, up: boolean): void
+}
+
+/** The finish line: an arch over the road, a checkered line, barriers, banners, a tape and a crowd. */
+export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat): Finish {
+  const g = new THREE.Group(),
+    G = new THREE.Group(),
+    q = path.at(s),
+    solid = mat({ vertexColors: true, side: THREE.DoubleSide }, 'thing')
+  const parts: THREE.BufferGeometry[] = [],
+    boards: number[] = [],
+    words: number[] = [],
+    flags: number[][] = []
+  for (const side of [-1, 1]) {
+    // A truss tower.
+    const X = 5.4 * side
+    for (const [dx, dz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) parts.push(bar([X + dx, -0.6, dz], [X + dx, 5.9, dz], 0.045, INK))
+    for (let i = 0; i < 7; i++) {
+      const y = i * 0.8,
+        f = i % 2 ? 1 : -1
+      for (const z of [-0.35, 0.35]) parts.push(bar([X - 0.35 * f, y, z], [X + 0.35 * f, y + 0.8, z], 0.028, INK))
+      for (const x of [-0.35, 0.35]) parts.push(bar([X + x, y, -0.35 * f], [X + x, y + 0.8, 0.35 * f], 0.028, INK))
+    }
+    // Barriers, 60 m before the line and 20 after.
+    for (let k = -30; k < 10; k++) {
+      const a = path.at(s + k * 2),
+        b = path.at(s + k * 2 + 1.9),
+        off = 4.35 * side
+      const loc = (p: RoadPoint, y: number) => {
+        const dx = p.x - p.dz * off - q.x,
+          dz = p.z + p.dx * off - q.z
+        return [dx * -q.dz + dz * q.dx, y + p.y - q.y, -(dx * q.dx + dz * q.dz)]
+      }
+      const A = loc(a, 0.12),
+        Bq = loc(b, 0.12),
+        A2 = loc(a, 1.05),
+        B2 = loc(b, 1.05)
+      const v = (((k % 3) + 3) % 3) / 3,
+        l = side > 0 ? 1 : 0
+      boards.push(...A, ...Bq, ...B2, ...A, ...B2, ...A2)
+      words.push(l, v, 1 - l, v, 1 - l, v + 1 / 3, l, v, 1 - l, v + 1 / 3, l, v + 1 / 3)
+      parts.push(bar(A2, B2, 0.03, INK))
+    }
+    // Tall banners.
+    for (const k of [14, 26]) {
+      const p = path.at(s + k),
+        off = 6.4 * side,
+        x = p.x - p.dz * off,
+        z = p.z + p.dx * off,
+        dx = x - q.x,
+        dz = z - q.z,
+        lx = dx * -q.dz + dz * q.dx,
+        lz = -(dx * q.dx + dz * q.dz),
+        y = ground(x, z) - q.y
+      parts.push(bar([lx, y - 0.5, lz], [lx, y + 5.4, lz], 0.035, INK))
+      flags.push([lx + 0.53 * side, y + 3.4, lz, k])
+    }
+  }
+  parts.push(box(12, 0.09, 0.09, 0, 4.25, 0.42, INK), box(12, 0.09, 0.09, 0, 5.9, 0.42, INK), box(12, 1.7, 0.55, 0, 5.07, 0, INK))
+  const m = new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))), solid)
+  m.castShadow = m.receiveShadow = true
+  m.frustumCulled = false
+  G.add(m)
+  const face = board(2048, 290, (x, w, h) => {
+    x.fillStyle = PAPER
+    x.fillRect(0, 0, w, h)
+    x.fillStyle = DARK
+    const n = 5,
+      c = h / n
+    for (let i = 0; i < 6; i++) for (let j = 0; j < n; j++) if ((i + j) % 2) {
+      x.fillRect(i * c, j * c, c, c)
+      x.fillRect(w - (i + 1) * c, j * c, c, c)
+    }
+    x.textAlign = 'center'
+    x.textBaseline = 'middle'
+    x.font = `900 236px ${FONT}`
+    x.fillText('FINISH', w / 2, h / 2 + 14)
+  })
+  for (const [z, turn] of [[0.29, 0], [-0.29, Math.PI]]) {
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.7), mat({ map: face }, 'thing', 0.28))
+    b.position.set(0, 5.07, z)
+    b.rotation.y = turn
+    G.add(b)
+  }
+  const pg = new THREE.BufferGeometry()
+  pg.setAttribute('position', new THREE.Float32BufferAttribute(boards, 3))
+  pg.setAttribute('uv', new THREE.Float32BufferAttribute(words, 2))
+  pg.computeVertexNormals()
+  const hoard = board(512, 768, (x, w) => {
+    ;[[GREEN, PAPER], [PAPER, GREEN], [css(168, 60, 40), PAPER]].forEach(([bg, fg], i) => {
+      x.fillStyle = bg
+      x.fillRect(0, i * 256, w, 256)
+      inkLogo(x, fg, 56, i * 256 + 58, w - 112, 140, () => (hoard.needsUpdate = true))
+    })
+  })
+  const fence = new THREE.Mesh(pg, mat({ map: hoard, side: THREE.DoubleSide }, 'thing', 0.12))
+  fence.frustumCulled = false
+  fence.receiveShadow = true
+  G.add(fence)
+  const cloth = [GREEN, css(196, 62, 38)].map((bg, i) => {
+    const t: THREE.CanvasTexture = board(256, 1024, (x, w, h) => {
+      x.fillStyle = bg
+      x.fillRect(0, 0, w, h)
+      x.fillStyle = i ? css(238, 160, 66) : css(196, 62, 38)
+      x.fillRect(0, h * 0.86, w, h * 0.14)
+      x.fillStyle = PAPER
+      x.fillRect(0, h * 0.83, w, h * 0.03)
+      x.save()
+      x.translate(w / 2, h * 0.42)
+      x.rotate(-Math.PI / 2)
+      x.translate(-330, -105)
+      const at = x.getTransform()
+      x.restore()
+      inkLogo(x, PAPER, 0, 0, 660, 210, () => (t.needsUpdate = true), at)
+    })
+    return mat({ map: t, side: THREE.DoubleSide }, 'thing', 0.25)
+  })
+  for (const [fx, fy, fz, k] of flags) {
+    const fg = new THREE.PlaneGeometry(1.0, 3.8, 8, 10),
+      a = fg.attributes.position
+    for (let i = 0; i < a.count; i++) a.setZ(i, 0.14 * Math.sin(a.getX(i) * 4 + a.getY(i) * 1.3 + k) * (a.getX(i) + 0.5))
+    fg.computeVertexNormals()
+    const f = new THREE.Mesh(fg, cloth[k < 0 || k > 20 ? 1 : 0])
+    f.position.set(fx, fy, fz)
+    f.castShadow = true
+    G.add(f)
+  }
+  // The tape, whole, and just broken: two loose ends flung forward past the rider.
+  const tp: number[] = [],
+    tape = (side: number, u: number) => [side * (4.3 - 3.75 * u), 1.16 + 0.42 * u * u * Math.sin(u * 9 + side), -1.9 * u * u + 0.22 * u * Math.sin(u * 15 + side * 2)]
+  for (const side of [-1, 1])
+    for (let i = 0; i < 40; i++) {
+      const a = tape(side, i / 40),
+        b = tape(side, (i + 1) / 40)
+      tp.push(a[0], a[1], a[2], b[0], b[1], b[2], b[0], b[1] + 0.14, b[2], a[0], a[1], a[2], b[0], b[1] + 0.14, b[2], a[0], a[1] + 0.14, a[2])
+    }
+  const tg = new THREE.BufferGeometry()
+  tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3))
+  tg.computeVertexNormals()
+  const loose = new THREE.Mesh(tint(tg, [0.9, 0.12, 0.05]), solid),
+    whole = new THREE.Mesh(tint(new THREE.PlaneGeometry(8.6, 0.14).translate(0, 1.23, 0), [0.9, 0.12, 0.05]), solid)
+  G.add(loose, whole)
+  const line = board(1024, 256, (x, w, h) => {
+    x.fillStyle = PAPER
+    x.fillRect(0, 0, w, h)
+    x.fillStyle = DARK
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) x.fillRect(i * 64, j * 64, 64, 64)
+  })
+  const l = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.85).rotateX(-Math.PI / 2), mat({ map: line, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, 'thing', 0.3))
+  l.position.y = 0.075
+  l.receiveShadow = true
+  G.add(l)
+  g.add(stand(G, q), crowd(path, ground, mat({ vertexColors: true }, 'people'), s - 62, s + 20, s - 4, 420, 5))
+  return {
+    group: g,
+    tape(t, up) {
+      whole.visible = up && t < 0
+      loose.visible = up && t >= 0 && t < 2.4
+      loose.position.y = -1.1 * Math.min(1, Math.max(0, t) / 1.1) ** 2
+      loose.scale.z = 1 + Math.min(1, Math.max(0, t)) * 0.8
+    },
+  }
 }
