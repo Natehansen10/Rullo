@@ -11,24 +11,36 @@
  */
 import type { Course } from '../lib/course'
 import { Follower } from './follow'
-import type { Light } from './light'
 import { makeRoad, type Road } from './path'
 import * as THREE from 'three'
+import type { Daylight } from '../lib/daylight'
+import { prefersLessMotion } from '../lib/rideView'
 import { World } from './world'
-import type { LookName } from './looks'
-
-/** Prototype switches: ?look=gold|print|night. */
-const LOOK = (new URLSearchParams(location.search).get('look') as LookName) || 'gold'
-interface Proto { hold: boolean; look: LookName; world?: World; stage?: unknown }
-const proto: Proto = ((window as unknown as { __proto: Proto }).__proto = { hold: false, look: LOOK })
 
 const AWAY_MS = 5 * 60_000
 /** No frame for this long means the window was hidden, not slow. */
 const AWAY_FRAME_MS = 3000
 /** Under this many frames a second for a few seconds, the picture gets a little coarser. */
-const SLOW_FPS = 42
+const SLOW_FPS = 48
 /** Still under this at the coarsest: say so. */
 const TOO_SLOW_FPS = 18
+
+/** The most pixels to start with: a 2560 x 1440 picture. Sharper costs smoothness and cannot be seen from the saddle. */
+const MOST_PIXELS = 2560 * 1440
+/** Frames the readout looks at: about the last 5 seconds. */
+const TIMED = 300
+
+/** What the hidden readout shows. */
+export interface StageStats {
+  fps: number
+  /** The slowest 1 in 100 frames, as frames a second. */
+  low: number
+  width: number
+  height: number
+  /** 1 is everything; less is thinner grass. */
+  detail: number
+  gpu: string
+}
 
 export interface StageEvents {
   /** Building the land: 0 to 1. */
@@ -55,8 +67,15 @@ class Stage {
   /** Each fill has a number; a newer one makes the older one's result void. */
   private job = 0
   private ready = false
-  private light: Light = 'golden'
+  private light: Daylight = 'day'
   private cadence = 0
+  /** The cadence the legs turn at: it follows the readings instead of jumping with them. */
+  private spin = 0
+  private dropping = false
+  /** The ride so far, a reading every meter or more, to light the road again after the world is rebuilt. */
+  private marks: { m: number; watts: number; color: THREE.Color }[] = []
+  private readonly times = new Float32Array(TIMED)
+  private timed = 0
   private phase = 0
   private lastFrame = 0
   private lastS = 0
@@ -71,14 +90,14 @@ class Stage {
   private toldSlow = false
 
   /** Put the world on the page and start drawing. `rideM`: where the ride is, meters as the ride counts them. */
-  show(host: HTMLElement, course: Course | null, rideM: number, light: Light, events: StageEvents): void {
+  show(host: HTMLElement, course: Course | null, rideM: number, light: Daylight, events: StageEvents): void {
     clearTimeout(this.away)
     this.host = host
     this.events = events
     this.light = light
     this.observer = new ResizeObserver(() => this.fit())
     this.observer.observe(host)
-    if (this.world && this.canvas && this.course === course) {
+    if (this.world && this.canvas && this.course === course && this.world.style === light) {
       host.append(this.canvas)
       this.fit()
       if (this.ready) {
@@ -102,23 +121,51 @@ class Stage {
     this.away = setTimeout(() => this.dispose(), AWAY_MS)
   }
 
-  /** The ride moved, or did not. Called on every snapshot. */
-  private readonly marks: [number, number, THREE.Color][] = []
+  /** A reading of the ride, in the color of its zone, for the light it leaves. */
   mark(rideM: number, watts: number, color: string): void {
-    if (!this.road) return
-    const m: [number, number, THREE.Color] = [this.road.fromRide(rideM), watts, new THREE.Color(color)]
-    this.marks.push(m)
-    this.world?.mark(...m)
+    const last = this.marks[this.marks.length - 1]
+    if (last && last.m - rideM > 150) this.marks = []
+    else if (last && rideM - last.m < 1) return
+    const mark = { m: rideM, watts, color: new THREE.Color(color) }
+    this.marks.push(mark)
+    if (this.road) this.world?.mark(this.road.fromRide(rideM), watts, mark.color)
   }
-  /** Rebuild in another look, where the ride is. */
-  relook(look: LookName, rideM: number): Promise<void> {
-    proto.look = look
-    const c = this.course ?? null
-    return this.open(c, rideM)
-  }
+
+  /** The ride moved, or did not. Called on every snapshot. */
   follow(rideM: number, cadenceRpm: number): void {
     this.cadence = cadenceRpm
-    if (this.ready && !proto.hold && !this.follower.push(rideM, performance.now())) void this.fill(rideM)
+    if (this.ready && !this.follower.push(rideM, performance.now())) void this.fill(rideM)
+  }
+
+  /** Swing round to see the road behind for a few seconds, or back again. */
+  lookBack(): void {
+    this.world?.director.lookBack()
+  }
+
+  /** Come down from the sky onto the bike, once the world is ready. Does nothing when the computer asks for less motion. */
+  drop(): void {
+    this.dropping = true
+    if (this.raf) this.land()
+  }
+  private land(): void {
+    if (this.dropping) this.world?.director.drop()
+    this.dropping = false
+  }
+
+  /** How it is running, or null when nothing is drawn. */
+  stats(): StageStats | null {
+    const { world, canvas } = this
+    const n = Math.min(this.timed, TIMED)
+    if (!world || !canvas || !this.raf || n < 30) return null
+    const t = Array.from(this.times.subarray(0, n)).sort((a, b) => a - b)
+    return {
+      fps: (1000 * n) / t.reduce((a, b) => a + b, 0),
+      low: 1000 / t[Math.min(n - 1, Math.floor(n * 0.99))],
+      width: canvas.width,
+      height: canvas.height,
+      detail: this.quality,
+      gpu: world.gpu(),
+    }
   }
 
   /** The rider rode on while nothing was drawn (another tab, a hidden window): go on from where they are now. */
@@ -132,12 +179,8 @@ class Stage {
     this.start()
   }
 
-  setLight(light: Light): void {
-    void this.light
-    this.light = light
-  }
-
   private async open(course: Course | null, rideM: number): Promise<void> {
+    if (this.course !== undefined && this.course !== course) this.marks = []
     this.dispose()
     const job = ++this.job
     this.events?.progress(0)
@@ -152,9 +195,9 @@ class Stage {
       this.canvas = canvas
       this.road = makeRoad(course)
       this.course = course
-      this.world = proto.world = new World(canvas, this.road, proto.look)
-      proto.stage = this
-      for (const [a, w, c] of this.marks) this.world.mark(a, w, c)
+      this.world = new World(canvas, this.road, this.light)
+      this.world.director.calm = prefersLessMotion()
+      for (const k of this.marks) this.world.mark(this.road.fromRide(k.m), k.watts, k.color)
       this.world.quality = this.quality
       this.host.append(canvas)
       this.fit()
@@ -207,12 +250,15 @@ class Stage {
   private fit(): void {
     const { host, world } = this
     if (!host || !world || host.clientWidth === 0) return
-    world.resize(host.clientWidth, host.clientHeight, this.ratio)
+    const most = Math.sqrt(MOST_PIXELS / (host.clientWidth * host.clientHeight))
+    world.resize(host.clientWidth, host.clientHeight, Math.min(this.ratio, most))
   }
 
   private start(): void {
     if (this.raf || !this.host || !this.ready) return
     this.lastFrame = performance.now()
+    this.timed = 0
+    this.land()
     this.raf = requestAnimationFrame(this.loop)
   }
 
@@ -224,10 +270,6 @@ class Stage {
   private readonly loop = (now: number) => {
     const { world, road } = this
     if (!world || !road) return
-    if (proto.hold) {
-      this.raf = 0
-      return
-    }
     this.raf = requestAnimationFrame(this.loop)
     const real = Math.max(0, now - this.lastFrame)
     this.lastFrame = now
@@ -242,7 +284,9 @@ class Stage {
     const s = road.fromRide(this.lastM)
     if (dt > 0) this.v += ((s - this.lastS) / dt - this.v) * (1 - Math.exp(-dt * 4))
     this.lastS = s
-    this.phase += (dt * this.cadence * Math.PI * 2) / 60
+    if (real > 0) this.times[this.timed++ % TIMED] = real
+    this.spin += (this.cadence - this.spin) * (1 - Math.exp(-dt * 3))
+    this.phase += (dt * this.spin * Math.PI * 2) / 60
     try {
       world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4), this.phase)
     } catch (err) {
@@ -265,6 +309,8 @@ class Stage {
     }
     if (++this.slowFor < 2) return
     this.slowFor = 0
+    // From what is really drawn, which on a big screen is already less than `ratio`.
+    if (this.world) this.ratio = Math.min(this.ratio, this.world.renderer.getPixelRatio())
     if (this.ratio > 0.75) {
       this.ratio = Math.max(0.75, this.ratio * 0.8)
       this.fit()

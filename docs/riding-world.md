@@ -6,6 +6,43 @@ Asked for by Nate on Dec 22, 2026: a virtual world to ride through, with a clean
 
 The rules are "The riding world" in `DESIGN.md`.
 
+## Worth sharing (Dec 24, 2026)
+
+Nate asked for a world people record and send to a friend. He saw three directions as real frames and picked two: **Golden hour by day and Night lines after dark, by the time where the rider is.** A third, a screen-printed poster, is out. It is built in steps he can ride one at a time.
+
+| Step | What | State |
+| --- | --- | --- |
+| 1 | Day and night by the clock. The rider and bike, a camera that reacts to the road, rings and a trail of light at night, a sign and flags at each summit, the new layout, the fps readout | Built, ride test pending |
+| 2 | The big moments: a sea of clouds at the summit by day, weather on climbs, a finish line with a crowd and confetti | Not started |
+| 3 | Your past rides as ghost riders on the road | Not started |
+| 4 | Landmarks, and light that changes over the ride | Not started |
+
+![Night: the road behind after a hard interval](images/riding-world-night.jpg)
+
+![Day: the top of the climb](images/riding-world-day.jpg)
+
+**Decisions in step 1**
+
+- **No location is asked for.** The time zone and the date give the sun's height to within about half an hour. Night starts a little after sunset (4 degrees under). Past the arctic circle or far from the middle of a time zone it will be off; the rider can pick Day or Night.
+- **The light never changes mid ride on its own.** Changing it rebuilds the land, which would put a loading screen in front of a rider.
+- **One ring a turn of the pedals.** One a leg is 3 a second at 90 rpm, which is where flicker starts to be a problem for some people.
+- **The trail holds about 15 miles.** Past that the oldest half goes.
+- **The first world's three lights are gone** (golden, midday, dusk). A saved one reads as By the clock.
+- **The picture starts at 2560 x 1440 at most,** and steps down under 48 frames a second.
+
+**For other pages:** `dayOrNight()` and `onDaylight()` in `src/lib/daylight.ts`; `new World(canvas, road, 'day' | 'night')`; `stage.drop()` brings the camera down from the sky at the start of a ride.
+
+**Not checked:** smoothness on a real graphics card (press P and read the first number), and a real ride on the Kickr.
+
+**Ride test**
+
+1. Press P. What does the first number say on the flat, and on the climb?
+2. Ride Test Hills with a VO2 workout after dark. When the first hard interval ends, the camera should swing round to show your light on the road.
+3. Can you read power and target from the saddle the whole time?
+4. Press B whenever you like. Is 9 seconds of looking back right?
+
+The rest of this file is the first world, as built on Dec 22. Where the two differ, this section is right.
+
 ## What was built
 
 - **The Ride tab has two looks: World and Numbers.** World is the default. Numbers is the Ride screen as it was. Switch in the world's View settings, under the ride panel on Numbers, or on the Profile tab (Your numbers).
@@ -30,10 +67,13 @@ The rules are "The riding world" in `DESIGN.md`.
 | What | Where |
 | --- | --- |
 | The screen: numbers, timeline, board, buttons | `src/components/RideWorld.tsx`, `src/styles/world.css` |
-| World or Numbers, the light, whether this computer can draw it | `src/lib/rideView.ts` (`ww.rideView`, `ww.worldLight`, both per rider and in a backup) |
+| World or Numbers, whether this computer can draw it | `src/lib/rideView.ts` (`ww.rideView`, per rider and in a backup) |
+| Day or night | `src/lib/daylight.ts` (`ww.worldLight`, per rider and in a backup) |
+| The rider and bike, the camera, the summit | `src/world/rider.ts`, `camera.ts`, `marks.ts` |
+| The two looks, bloom and tone | `src/world/looks.ts`, `post.ts` |
 | Past rides on this course | `src/lib/chase.ts` |
 | The road from a course | `src/world/path.ts` |
-| Land, plants, light, drawing | `src/world/land.ts`, `noise.ts`, `plants.ts`, `light.ts`, `world.ts` |
+| Land, plants, light, drawing | `src/world/land.ts`, `noise.ts`, `plants.ts`, `world.ts` |
 | From one reading a second to smooth movement | `src/world/follow.ts` |
 | The canvas, its frame loop, drawing size | `src/world/stage.ts` |
 | Averages, bests and calories so far | `soFar` in `src/lib/ride.ts` |

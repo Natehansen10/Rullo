@@ -1,6 +1,6 @@
 /** The last step of a picture: bloom, sun shafts, tone and grain. Small on purpose: a quarter-size blur and one final pass. */
 import * as THREE from 'three'
-import type { LookName } from './looks'
+import type { Daylight } from '../lib/daylight'
 
 const VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }'
 
@@ -16,12 +16,15 @@ export class Post {
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly pick: THREE.ShaderMaterial
   private readonly blur: THREE.ShaderMaterial
+  private readonly beam: THREE.ShaderMaterial
   private readonly last: THREE.ShaderMaterial
+  private readonly rays: THREE.WebGLRenderTarget
 
-  constructor(private readonly r: THREE.WebGLRenderer, look: LookName) {
+  constructor(private readonly r: THREE.WebGLRenderer, look: Daylight) {
     const rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o })
     this.full = rt({ samples: 4, depthBuffer: true })
     this.small = [rt(), rt(), rt(), rt()]
+    this.rays = rt()
     const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false })
     this.pick = mat(
@@ -32,19 +35,21 @@ export class Post {
       `varying vec2 vUv; uniform sampler2D t; uniform vec2 d; void main(){ vec3 c=vec3(0.); float w=0.; for(int i=-6;i<=6;i++){ float k=exp(-float(i*i)/14.); c+=texture2D(t,vUv+d*float(i)).rgb*k; w+=k; } gl_FragColor=vec4(c/w,1.); }`,
       { t: { value: null }, d: { value: new THREE.Vector2() } },
     )
+    // The sun's light dragged outward, at a quarter of the size: soft anyway, and 40 looks per pixel is a lot at full size.
+    this.beam = mat(
+      `varying vec2 vUv; uniform sampler2D t; uniform vec3 sun; float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+      void main(){ vec2 d=(sun.xy-vUv)/40.; vec2 p=vUv+d*h(gl_FragCoord.xy); vec3 s=vec3(0.); float w=1.; for(int i=0;i<40;i++){ s+=texture2D(t,p).rgb*w; w*=.965; p+=d; } gl_FragColor=vec4(s/40.,1.); }`,
+      { t: { value: null }, sun: { value: this.sun } },
+    )
     this.last = mat(
-      `varying vec2 vUv; uniform sampler2D t,b1,b2; uniform float ex,bloom,shafts,time; uniform vec3 sun; uniform vec2 px;
+      `varying vec2 vUv; uniform sampler2D t,b1,b2,rays; uniform float ex,bloom,shafts,time;
       float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
       vec3 aces(vec3 v){ mat3 a=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); v=a*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(b*v,0.,1.); }
       vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
       void main(){ vec3 c=texture2D(t,vUv).rgb;
-        ${
-          look === 'print'
-            ? `float g=h(gl_FragCoord.xy)-.5; c=srgb(c); c+=g*.028; `
-            : `c+=(texture2D(b1,vUv).rgb*.6+texture2D(b2,vUv).rgb*.7)*bloom;
-               if(shafts>0.){ vec2 d=(sun.xy-vUv)/40.; vec2 p=vUv+d*h(gl_FragCoord.xy)*.6; vec3 s=vec3(0.); float w=1.; for(int i=0;i<40;i++){ s+=texture2D(b1,p).rgb*w; w*=.965; p+=d; } c+=s*shafts/40.; }
-               vec2 q=vUv-.5; c*=1.-dot(q,q)*.55; c=srgb(aces(c*ex/.6)); c+=(h(gl_FragCoord.xy+fract(time)*91.)-.5)*.012;`
-        }
+        c+=(texture2D(b1,vUv).rgb*.6+texture2D(b2,vUv).rgb*.7)*bloom;
+        if(shafts>0.) c+=texture2D(rays,vUv).rgb*shafts;
+        vec2 q=vUv-.5; c*=1.-dot(q,q)*.55; c=srgb(aces(c*ex/.6)); c+=(h(gl_FragCoord.xy+fract(time)*91.)-.5)*.012;
         gl_FragColor=vec4(c,1.); }`,
       {
         t: { value: null },
@@ -54,19 +59,17 @@ export class Post {
         bloom: { value: 0 },
         shafts: { value: 0 },
         time: { value: 0 },
-        sun: { value: this.sun },
-        px: { value: new THREE.Vector2() },
+        rays: { value: null },
       },
     )
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.last)
     this.quad.frustumCulled = false
     this.scene.add(this.quad)
-    this.glow = look !== 'print'
   }
-  private readonly glow: boolean
 
   resize(w: number, h: number): void {
     this.full.setSize(w, h)
+    this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2))
     this.small.forEach((t, i) => t.setSize(Math.max(2, w >> (i < 2 ? 2 : 4)), Math.max(2, h >> (i < 2 ? 2 : 4))))
   }
 
@@ -77,27 +80,30 @@ export class Post {
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera, time: number): void {
-    const { r, full, small, pick, blur, last } = this
+    const { r, full, small, pick, blur, beam, rays, last } = this
     r.setRenderTarget(full)
     r.render(scene, camera)
-    if (this.glow) {
-      const soft = (from: THREE.WebGLRenderTarget, a: THREE.WebGLRenderTarget, spare: THREE.WebGLRenderTarget) => {
-        blur.uniforms.t.value = from.texture
-        blur.uniforms.d.value.set(1 / a.width, 0)
-        this.pass(blur, spare)
-        blur.uniforms.t.value = spare.texture
-        blur.uniforms.d.value.set(0, 1 / a.height)
-        this.pass(blur, a)
-      }
-      pick.uniforms.t.value = full.texture
-      this.pass(pick, small[0])
-      soft(small[0], small[0], small[1])
-      soft(small[0], small[2], small[3])
+    const soft = (from: THREE.WebGLRenderTarget, a: THREE.WebGLRenderTarget, spare: THREE.WebGLRenderTarget) => {
+      blur.uniforms.t.value = from.texture
+      blur.uniforms.d.value.set(1 / a.width, 0)
+      this.pass(blur, spare)
+      blur.uniforms.t.value = spare.texture
+      blur.uniforms.d.value.set(0, 1 / a.height)
+      this.pass(blur, a)
+    }
+    pick.uniforms.t.value = full.texture
+    this.pass(pick, small[0])
+    soft(small[0], small[0], small[1])
+    soft(small[0], small[2], small[3])
+    if (this.shafts > 0) {
+      beam.uniforms.t.value = small[0].texture
+      this.pass(beam, rays)
     }
     const u = last.uniforms
     u.t.value = full.texture
     u.b1.value = small[0].texture
     u.b2.value = small[2].texture
+    u.rays.value = rays.texture
     u.ex.value = this.exposure
     u.bloom.value = this.bloom
     u.shafts.value = this.shafts
@@ -107,8 +113,9 @@ export class Post {
 
   dispose(): void {
     this.full.dispose()
+    this.rays.dispose()
     this.small.forEach((t) => t.dispose())
-    ;[this.pick, this.blur, this.last].forEach((m) => m.dispose())
+    ;[this.pick, this.blur, this.beam, this.last].forEach((m) => m.dispose())
     this.quad.geometry.dispose()
   }
 }

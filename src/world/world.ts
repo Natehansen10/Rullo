@@ -8,22 +8,12 @@ import { clamp, lerp, ss, noise, fbm, ridged, rng } from './noise'
 import { makeLand, type Land, type Rgb } from './land'
 import { newPoint, type Road, type RoadPoint } from './path'
 import { spruce, aspen, tuft, flowers, rock } from './plants'
-import { INKS, inkOf, lookGlsl, lookUniforms, MOODS, NIGHT, PULSES, SKY, type Kind, type LookName, type Mood, type Spot } from './looks'
+import type { Daylight } from '../lib/daylight'
+import { Director } from './camera'
+import { inkOf, lookGlsl, lookUniforms, MOODS, NIGHT_SKY, PULSES, type Kind } from './looks'
 import { Post } from './post'
 import { Rider } from './rider'
-import { confetti, finishLine, summit, tops } from './marks'
-
-/** Where the camera stands and looks, in the rider's own frame: meters behind, to the right, up. */
-export interface Shot {
-  back: number
-  side: number
-  up: number
-  /** What it looks at: meters ahead, to the right, up. */
-  ahead: number
-  aside: number
-  over: number
-  fov: number
-}
+import { summit, tops } from './marks'
 
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b)
 const GLSL_NOISE = `
@@ -52,6 +42,11 @@ const FAR_N = 92
 const FAR_STEP = 132
 /** The rider's line: meters right of the middle of the road. */
 const RIDE_SIDE = 1.35
+/** The trail of light: points it holds, and the most meters between two (so it bends with the road). About 15 miles. */
+const TRAIL_POINTS = 8192
+const TRAIL_STEP = 3
+
+const MOONLIGHT = C(0.38, 0.66, 1.05)
 
 type Uniforms = ReturnType<typeof makeUniforms>
 type FarAttribute = 'position' | 'normal' | 'color'
@@ -114,6 +109,8 @@ const makeUniforms = () => ({
   uShade: { value: C(1, 1, 1) },
   uHaze: { value: 8000 },
   uTime: { value: 0 },
+  /** Where the rider is, meters along the road. */
+  uS: { value: 0 },
   ...lookUniforms(),
 })
 
@@ -121,25 +118,18 @@ export class World {
   readonly renderer: THREE.WebGLRenderer
   readonly post: Post
   readonly rider: Rider
-  readonly ghosts: { rider: Rider; gap: number }[] = []
+  /** The tops of the climbs, meters along the road. */
   readonly tops: number[]
-  shot: Shot = { back: 5.4, side: -0.9, up: 1.9, ahead: 12, aside: 0.3, over: 1.35, fov: 52 }
-  /** Set for the finish: seconds since the line. */
-  party = -1
-  private readonly paper: ReturnType<typeof confetti>
-  private readonly deck: THREE.Mesh
-  private readonly deckY: number
+  readonly director = new Director()
   private readonly marks: THREE.Group[] = []
-  private readonly trail = { n: 0, s: new Float32Array(8192), w: new Float32Array(8192), c: new Float32Array(8192 * 3), dirty: false }
+  /** The light the rider leaves behind at night. `n`: points so far. */
+  private readonly trail = { n: 0, s: 0, w: 0, c: new THREE.Color() }
   private readonly ribbon: THREE.Mesh
+  private readonly zone = C(0.4, 0.5, 0.7)
   private lastBeat = 0
   private beat = 0
-  /** The rider's line across the road; the middle of it at the finish. */
-  line = RIDE_SIDE
-  /** Rain around the camera: 0 to 1. */
-  wet = 0
-  private readonly rain: THREE.LineSegments
   private readonly beats = Array.from({ length: PULSES }, () => ({ r: 0, a: 0 }))
+  private sunAz: number | null = null
   /** 1 draws everything; less thins the grass and brings the simple trees closer. */
   quality = 1
   private readonly path: Road
@@ -189,7 +179,6 @@ export class World {
   private readonly cam = { x: 0, y: 0, z: 0 }
   private readonly here = newPoint()
   private readonly ahead = newPoint()
-  private readonly further = newPoint()
   private readonly look = new THREE.Vector3()
   private lean = 0
 
@@ -200,7 +189,7 @@ export class World {
   private readonly S = new THREE.Vector3()
   private readonly UP = new THREE.Vector3(0, 1, 0)
 
-  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: LookName = 'gold') {
+  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: Daylight = 'day') {
     this.path = path
     this.land = makeLand(path, 0.9)
     this.tops = tops(path)
@@ -225,8 +214,6 @@ export class World {
     const A = this.far.geometry.attributes
     const spare = (k: FarAttribute) => (A[k] as THREE.BufferAttribute).clone()
     this.farSpare = { position: spare('position'), normal: spare('normal'), color: spare('color') }
-    this.deckY = this.land.floor + 0.62 * (path.e.reduce((a, b) => Math.max(a, b), -1e9) - this.land.floor)
-    this.deck = this.clouds()
     this.ribbon = this.trailMesh()
     this.rider = new Rider(this.mat({ vertexColors: true }, { emit: `{ float rim=pow(1.-abs(normal.z),2.6); vec3 v=normalize(vRel); outgoingLight+=(uGlow*.34*smoothstep(-.1,.8,dot(v,uSun))+skyBase(vec3(0.,1.,0.))*.35)*rim*(.35+.65*max((vec4(normal,0.)*viewMatrix).y+.3,0.)); }` }, 'rider'))
     this.scene.add(this.rider.group)
@@ -239,122 +226,116 @@ export class World {
         polygonOffsetFactor: -4,
         polygonOffsetUnits: -4,
         vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-        fragmentShader: `varying vec2 v; void main(){ float d=length(v*vec2(1.,1.)); float a=${style === 'print' ? 'smoothstep(.62,.58,length(v*vec2(2.2,.72)))*.55' : 'exp(-d*d*5.)*.72'}; gl_FragColor=vec4(0.004,0.004,0.012,a); }`,
+        fragmentShader: `varying vec2 v; void main(){ float d=length(v*vec2(1.,1.)); float a=exp(-d*d*5.)*.72; gl_FragColor=vec4(0.004,0.004,0.012,a); }`,
       }),
     )
     under.renderOrder = 11
     this.rider.group.add(under)
-    const ghost = new THREE.MeshLambertMaterial({ vertexColors: false, transparent: true, opacity: style === 'print' ? 0.82 : 0.5, color: style === 'night' ? C(0.25, 0.55, 0.9) : style === 'print' ? C(0, 0, 0) : C(1, 0.8, 0.55), emissive: style === 'night' ? C(0.12, 0.3, 0.55) : style === 'print' ? C(1, 0.9, 0.7) : C(0.3, 0.22, 0.14), depthWrite: false })
-    for (const gap of [15]) {
-      const g = new Rider(ghost, false)
-      this.scene.add(g.group)
-      this.ghosts.push({ rider: g, gap })
-    }
     const ground = (x: number, z: number) => this.land.height(x, z, 4)
     const make = (o: THREE.MeshLambertMaterialParameters, kind: Kind, glow = 0) =>
       this.mat(glow && style === 'night' && o.map ? { ...o, emissiveMap: o.map, emissive: C(glow, glow, glow) } : o, {}, o.map ? 'board' : kind)
     for (const t of this.tops) this.marks.push(summit(path, t, ground, make))
-    this.marks.push(finishLine(path, path.len - 45, ground, make))
-    this.scene.add(...this.marks)
-    this.paper = confetti(1300, this.style === 'print' ? this.mat({ side: THREE.DoubleSide }, {}, 'board') : new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
-    this.paper.visible = false
-    this.marks[this.marks.length - 1].children[0].add(this.paper)
-    this.rain = this.shower()
-    this.mood('flat')
+    this.marks.forEach((m) => this.scene.add(m))
+    this.mood()
   }
 
-  private shower(): THREE.LineSegments {
-    const n = 2600,
-      R = rng(3),
-      P = new Float32Array(n * 6),
-      E = new Float32Array(n * 2)
-    for (let i = 0; i < n; i++) {
-      const x = R() * 40,
-        y = R() * 20,
-        z = R() * 40
-      P.set([x, y, z, x, y, z], i * 6)
-      E.set([0, 1], i * 2)
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3))
-    g.setAttribute('e', new THREE.BufferAttribute(E, 1))
-    const m = new THREE.LineSegments(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: { ...this.U, wet: { value: 1 } },
-        transparent: true,
-        depthWrite: false,
-        vertexShader: `attribute float e; uniform vec3 uSun; uniform float uTime; varying float vA; void main(){ vec3 fall=vec3(-2.2,-15.,1.); vec3 o=position+fall*uTime; vec3 b=vec3(40.,20.,40.); vec3 c=cameraPosition; vec3 p=mod(o-c,b)-b*.5+c+fall*e*.022; vA=(1.-e*.7)*(1.-.85*smoothstep(.8,.97,dot(normalize(p-c),uSun)))*smoothstep(22.,6.,length(p-c))*smoothstep(1.,3.,length(p-c)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-        fragmentShader: `varying float vA; uniform vec3 uGlow; void main(){ gl_FragColor=vec4(vec3(.75,.82,.9)+uGlow*.4,vA*.26); }`,
-      }),
-    )
-    m.frustumCulled = false
-    m.renderOrder = 13
-    this.scene.add(m)
-    return m
-  }
-
-  /** The light of one kind of place. */
-  mood(spot: Spot, change: Partial<Mood> = {}) {
-    const m: Mood = { ...(this.style === 'night' ? NIGHT : MOODS[spot]), ...change },
+  /** Sets the light. The sun stands ahead of the rider where the ride begins, and stays there as the road turns. */
+  private mood() {
+    const m = MOODS[this.style],
       U = this.U,
-      h = this.here
-    const el = (m.el * Math.PI) / 180,
-      az = Math.atan2(h.dz, h.dx) + (m.az * Math.PI) / 180
+      h = this.here,
+      el = (m.el * Math.PI) / 180,
+      az = this.sunAz ?? Math.atan2(h.dz, h.dx) + (m.az * Math.PI) / 180
     U.uSun.value.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el))
     U.uZenith.value.copy(m.zenith)
     U.uHorizon.value.copy(m.horizon)
     U.uGlow.value.copy(m.glow)
     U.uCloud.value.copy(m.cloud)
     U.uShade.value.copy(m.shade)
-    U.uHaze.value = this.style === 'print' ? 5200 : m.haze
+    U.uHaze.value = m.haze
     U.uMist.value.copy(m.mist)
-    U.uMistK.value.set(m.mistD, m.mistH, spot === 'summit' ? this.deckY : spot === 'climb' ? h.y - 26 : h.y - 2)
+    U.uMistK.value.set(m.mistD, m.mistH, h.y - 2)
     this.sun.color.copy(m.sun)
     this.sun.intensity = m.sunI
-    U.uSunG.value = m.sun.g * m.sunI
     this.hemi.color.copy(m.sky)
     this.hemi.groundColor.copy(m.ground)
     this.hemi.intensity = m.hemi
-    U.uInk.value.forEach((c, i) => c.copy(INKS[spot][i]))
-    this.line = spot === 'finish' ? 0 : RIDE_SIDE
-    this.range.scale.y = spot === 'summit' && this.style === 'night' ? 0.45 : 1
-    this.deck.visible = spot === 'summit' && this.style !== 'night'
     this.post.exposure = m.exposure
     this.post.bloom = this.style === 'night' ? 0.8 : 0.3
-    this.post.shafts = this.style === 'gold' ? (spot === 'climb' ? 0.9 : 0.45) : 0
+    this.post.shafts = this.style === 'day' ? 0.45 : 0
   }
 
-  /** The next set of inks opens out from the sun. r: radians from it so far, or -1 for not yet. */
-  flip(from: Spot, to: Spot, r: number) {
-    this.U.uInk.value.forEach((c, i) => c.copy(INKS[from][i]))
-    this.U.uInkB.value.forEach((c, i) => c.copy(INKS[to][i]))
-    this.U.uFlip.value = r
-  }
-
-  /** One reading of the ride: where, how hard, in the color of its zone. The night look keeps it as light. */
+  /** One reading of the ride: where, how hard, in the color of its zone. At night the road keeps it as light. */
   mark(s: number, watts: number, zone: THREE.Color) {
-    this.U.uZone.value.copy(zone)
+    if (this.style !== 'night') return
+    // Zone 1 is nearly white on screen. As light on the land it would drain the night of color, so it is moonlight.
+    const pale = Math.min(zone.r, zone.g, zone.b) / Math.max(zone.r, zone.g, zone.b, 1e-4)
+    if (pale > 0.6) zone = this.tint.copy(zone).multiply(MOONLIGHT)
+    this.zone.copy(zone)
     const t = this.trail
-    if (t.n && s - t.s[t.n - 1] < 1.5) return
-    if (t.n >= 8190 || (t.n && s < t.s[t.n - 1])) t.n = 0
-    t.s[t.n] = s
-    t.w[t.n] = t.n ? lerp(t.w[t.n - 1], watts, 0.35) : watts
-    t.c.set([zone.r, zone.g, zone.b], t.n * 3)
+    // Far behind the last point: another ride. A little behind: an auto-pause gave some road back.
+    if (t.n > 0 && t.s - s > 150) t.n = 0
+    if (t.n > 0 && s - t.s < 1) return
+    // A long gap (a jump, a reload) starts a new line.
+    const from = t.n > 0 && s - t.s < 60 ? t.s : s,
+      steps = Math.max(1, Math.ceil((s - from) / TRAIL_STEP)),
+      w0 = from < s ? t.w : watts,
+      w1 = from < s ? lerp(t.w, watts, 0.4) : watts
+    if (from === s && t.n > 0) this.put(s, 0, zone)
+    for (let i = 1; i <= steps; i++) {
+      const u = i / steps
+      this.put(lerp(from, s, u), lerp(w0, w1, u), this.color.copy(from < s ? t.c : zone).lerp(zone, u))
+    }
+    t.s = s
+    t.w = w1
+    t.c.copy(zone)
+  }
+  private readonly color = new THREE.Color()
+  private readonly tint = new THREE.Color()
+
+  /** Adds one point to the trail. When it is full, the older half goes. */
+  private put(s: number, watts: number, zone: THREE.Color) {
+    const t = this.trail,
+      g = this.ribbon.geometry,
+      P = g.attributes.position as THREE.BufferAttribute,
+      K = g.attributes.color as THREE.BufferAttribute,
+      E = g.attributes.k as THREE.BufferAttribute
+    if (t.n >= TRAIL_POINTS) {
+      const half = TRAIL_POINTS / 2
+      for (const a of [P, K, E]) {
+        a.array.copyWithin(0, half * 2 * a.itemSize)
+        a.clearUpdateRanges()
+        a.needsUpdate = true
+      }
+      t.n = half
+    }
+    const q = this.path.at(s, this.spare),
+      i = t.n * 2,
+      H = 0.2 + watts * 0.0048
+    for (let j = 0; j < 2; j++) {
+      P.setXYZ(i + j, q.x - q.dz * RIDE_SIDE, q.y + 0.03, q.z + q.dx * RIDE_SIDE)
+      K.setXYZ(i + j, zone.r, zone.g, zone.b)
+      E.setXYZ(i + j, j, H, s)
+    }
+    for (const a of [P, K, E]) {
+      a.addUpdateRange(i * a.itemSize, 2 * a.itemSize)
+      a.needsUpdate = true
+    }
     t.n++
-    t.dirty = true
+    g.setDrawRange(0, Math.max(0, t.n - 1) * 6)
   }
 
-  /** The ride so far as a wall of light: its height is power, its color the zone. */
+  /** The ride so far as a wall of light: its height is power, its color the zone. It grows out of the back wheel. */
   private trailMesh(): THREE.Mesh {
-    const n = 8192,
+    const n = this.style === 'night' ? TRAIL_POINTS : 1,
       g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3))
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 6), 3))
-    g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 4), 2))
+    g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 6), 3))
     const I = new Uint32Array(n * 6)
     for (let i = 0; i < n - 1; i++) I.set([i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3], i * 6)
     g.setIndex(new THREE.BufferAttribute(I, 1))
+    g.setDrawRange(0, 0)
     const m = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
@@ -363,82 +344,18 @@ export class World {
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
-        vertexShader: `attribute vec2 k; attribute vec3 color; varying vec2 vK; varying vec3 vC,vRel; void main(){ vK=k; vC=color; vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz-cameraPosition; gl_Position=projectionMatrix*viewMatrix*w; }`,
-        fragmentShader: `varying vec2 vK; varying vec3 vC,vRel; uniform float uTime; void main(){ float y=vK.x, H=vK.y; float d=length(vRel);
-          float top=1.-smoothstep(0.,.05+d*.0022,(1.-y)*H);
-          vec3 c=vC*(.16+.75*y*y)+mix(vC,vec3(1.),.3)*top*2.2;
-          gl_FragColor=vec4(c*smoothstep(1.5,9.,d)*exp(-d/6000.),1.); }`,
+        // k: foot or top, height, meters along the road.
+        vertexShader: `attribute vec3 k; attribute vec3 color; uniform float uS; varying float vY,vH,vPast; varying vec3 vC,vRel;
+          void main(){ vPast=uS-k.z; vH=mix(.3,k.y,smoothstep(.6,9.,vPast)); vY=k.x; vC=color; vec3 p=position; p.y+=vY*vH; vec4 w=modelMatrix*vec4(p,1.); vRel=w.xyz-cameraPosition; gl_Position=projectionMatrix*viewMatrix*w; }`,
+        fragmentShader: `varying float vY,vH,vPast; varying vec3 vC,vRel; void main(){ if(vPast<.5) discard; float d=length(vRel);
+          float top=1.-smoothstep(0.,.05+d*.0022,(1.-vY)*vH);
+          vec3 c=vC*(.16+.75*vY*vY)+mix(vC,vec3(1.),.3)*top*2.2;
+          gl_FragColor=vec4(c*smoothstep(.5,4.,vPast)*smoothstep(1.5,9.,d)*exp(-d/6000.),1.); }`,
       }),
     )
     m.frustumCulled = false
     m.visible = this.style === 'night'
     m.renderOrder = 12
-    this.scene.add(m)
-    return m
-  }
-  private updateTrail(s: number) {
-    const t = this.trail
-    if (!t.dirty || this.style !== 'night') return
-    t.dirty = false
-    const A = this.ribbon.geometry.attributes,
-      q = newPoint()
-    let k = 0
-    const put = (at: number, w: number, i: number) => {
-      this.path.at(at, q)
-      const x = q.x - q.dz * RIDE_SIDE,
-        z = q.z + q.dx * RIDE_SIDE,
-        near = THREE.MathUtils.smoothstep(s - at, 0.6, 9),
-        H = lerp(0.3, 0.2 + w * 0.0048, near),
-        glow = THREE.MathUtils.smoothstep(s - at, 0.5, 4)
-      ;(A.position.array as Float32Array).set([x, q.y + 0.03, z, x, q.y + H, z], k * 6)
-      ;(A.color.array as Float32Array).set([0, 1, 2, 0, 1, 2].map((j) => t.c[i * 3 + j] * glow), k * 6)
-      ;(A.k.array as Float32Array).set([0, H, 1, H], k * 4)
-      k++
-    }
-    for (let i = 0; i < t.n; i++) if (t.s[i] < s - 0.9) put(t.s[i], t.w[i], i)
-    if (t.n) put(s - 0.5, t.w[t.n - 1] * 0.6, t.n - 1)
-    ;['position', 'color', 'k'].forEach((n) => ((A[n] as THREE.BufferAttribute).needsUpdate = true))
-    this.ribbon.geometry.setDrawRange(0, Math.max(0, k - 1) * 6)
-  }
-
-  /** The top of the clouds, seen from above. */
-  private clouds(): THREE.Mesh {
-    const A = 200,
-      R = 130,
-      P: number[] = [],
-      I: number[] = []
-    for (let j = 0; j <= R; j++)
-      for (let i = 0; i <= A; i++) {
-        const a = (i / A) * Math.PI * 2,
-          r = 30 + Math.pow(j / R, 2.6) * 9000
-        P.push(Math.cos(a) * r, 0, Math.sin(a) * r)
-      }
-    for (let j = 0; j < R; j++)
-      for (let i = 0; i < A; i++) {
-        const a = j * (A + 1) + i
-        I.push(a, a + 1, a + A + 1, a + 1, a + A + 2, a + A + 1)
-      }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
-    g.setIndex(I)
-    const HF = this.style === 'print' ? `float puff(vec2 p){ p+=uTime*vec2(1.6,.7); float a=sqrt(abs(vn(p*vec2(.0030,.0048))*2.-1.)), b=sqrt(abs(vn(p*vec2(.0085,.012)+3.)*2.-1.)); return vn(p*.0011)*30.+a*34.+b*16.; }` : `float puff(vec2 p){ p+=uTime*vec2(1.6,.7); float a=1.-pow(1.-abs(vn(p*.0030)*2.-1.),2.), b=1.-pow(1.-abs(vn(p*.0082+3.)*2.-1.),2.), c=vn(p*.022+8.), e=vn(p*.06); return vn(p*.0011)*36.+a*30.+b*13.+c*7.+e*2.; }`
-    const m = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        uniforms: this.U,
-        vertexShader: `uniform float uTime; varying vec3 vRel,vW; ${GLSL_NOISE} ${HF} void main(){ vec4 w=modelMatrix*vec4(position,1.); w.y+=puff(w.xz)-34.; vW=w.xyz; vRel=w.xyz-cameraPosition; gl_Position=projectionMatrix*viewMatrix*w; }`,
-        fragmentShader: `varying vec3 vRel,vW; uniform float uTime; uniform vec3 uCloud,uShade; ${GLSL_SKY} ${GLSL_NOISE} ${HF} ${lookGlsl(this.style)}
-          void main(){ float e=2.+length(vRel)*.004; float h=puff(vW.xz); vec3 n=normalize(vec3(h-puff(vW.xz+vec2(e,0.)),e,h-puff(vW.xz+vec2(0.,e)))); vec3 v=normalize(vRel);
-          float l=max(dot(n,uSun)*.8+.2,0.); 
-          ${
-            this.style === 'print'
-              ? `flipAt(vRel); float g=speck(); float hh=smoothstep(8.,62.,h); float k=smoothstep(.40,.43,dot(n,uSun)+hh*.35+g*.09); vec3 L=INK(8), S=mix(INK(6),INK(5),.25); vec3 c=mix(S,L,k); c=mix(mix(INK(4),INK(3),.35),c,smoothstep(.2,.24,hh+g*.05+dot(n,uSun)*.3)); float d=length(vRel); float q=floor((1.-exp(-d/3800.))*5.+g*.5)/5.; gl_FragColor=vec4(mix(c,INK(6),clamp(q,0.,1.)*.9),1.);`
-              : `vec3 c=mix(uShade*.62,vec3(1.,.62,.4)*1.25,pow(l,.8))*(.7+.3*smoothstep(5.,60.,h)); c+=uGlow*pow(max(dot(v,uSun),0.),6.)*.42*(.4+l); gl_FragColor=vec4(haze(c,vec3(vRel.x*2.4,vRel.y,vRel.z*2.4)),1.);`
-          } }`,
-      }),
-    )
-    m.frustumCulled = false
     this.scene.add(m)
     return m
   }
@@ -450,7 +367,7 @@ export class World {
     kind: Kind = 'thing',
   ) {
     const look = this.style,
-      flat = look !== 'gold'
+      flat = look === 'night'
     if (flat) emit = ''
     if (flat && kind === 'land') color = ''
     const m = new THREE.MeshLambertMaterial(opts),
@@ -472,10 +389,9 @@ export class World {
         .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
         .replace('#include <opaque_fragment>', `${emit}
           { vec3 D=diffuseColor.rgb, L=vec3(0.), S=vec3(0.); float up=(vec4(normal,0.)*viewMatrix).y;
-            float vRelK=1.; float lit=reflectedLight.directDiffuse.g*3.14159/max(diffuseColor.g*uSunG,1e-4);
-            ${look === 'print' ? 'flipAt(vRel);' : ''} ${inkOf(look, kind)}
-            ${look === 'gold' ? 'outgoingLight=haze(outgoingLight,vRel);' : ''}
-            outgoingLight=finish(outgoingLight,L,S,lit,up,vRel*vRelK,vW);
+            ${inkOf(look, kind)}
+            ${look === 'day' ? 'outgoingLight=haze(outgoingLight,vRel);' : ''}
+            outgoingLight=finish(outgoingLight,L,S,up,vRel,vW);
             ${look === 'night' ? 'outgoingLight=haze(outgoingLight+totalEmissiveRadiance,vRel);' : ''} }
           #include <opaque_fragment>`)
     }
@@ -509,15 +425,15 @@ export class World {
         c*=1.+.17*(exp(-pow((ax-1.75)*1.9,2.)));                       // lanes polished by tires
         c*=mix(1.,.8,smoothstep(.62,.7,patchy)*.6);
         float wear=.72+.28*vn(vec2(x*9.,y*2.3));
-        float edge=smoothstep(fw,0.,abs(ax-3.28)-.055)*wear;
+        float edge=(1.-smoothstep(0.,fw,abs(ax-3.28)-.055))*wear;
         float dash=smoothstep(.0,.08,fract(y/12.)-.0)*step(fract(y/12.),.3);
-        float mid=smoothstep(fw,0.,abs(x)-.06)*dash*wear;
+        float mid=(1.-smoothstep(0.,fw,abs(x)-.06))*dash*wear;
         c=mix(c,vec3(.62,.61,.57),edge*.9); c=mix(c,vec3(.62,.4,.05),mid*.95);
         float rag=3.72+.16*vn(vec2(y*1.7,sign(x)*4.))+.05*g;
         vec3 gravel=vec3(.27,.235,.18)*(.72+.6*g*near+.28*(1.-near));
         c=mix(c,gravel,smoothstep(rag-.04,rag+.05,ax));
         diffuseColor.rgb=c; }`,
-        emit: `{ vec3 v=normalize(vRel); float f=pow(1.-max(-v.y,0.),7.)*step(abs(vR.x),3.7); float wetp=uWet*smoothstep(.25,.6,vn(vW.xz*vec2(.35,.35))); outgoingLight*=1.-.35*uWet; outgoingLight+=skyBase(normalize(vec3(v.x,abs(v.y)+.05,v.z)))*(f*.2+uWet*(.12+.5*wetp)*pow(1.-max(-v.y,0.),4.)); }`,
+        emit: `{ vec3 v=normalize(vRel); float f=pow(1.-max(-v.y,0.),7.)*step(abs(vR.x),3.7); outgoingLight+=skyBase(normalize(vec3(v.x,abs(v.y)+.05,v.z)))*f*.2; }`,
       },
       'road',
     )
@@ -543,7 +459,7 @@ export class World {
       fragmentShader: `varying vec3 vD; uniform vec3 uCloud,uShade; uniform float uTime; ${GLSL_SKY} ${GLSL_NOISE} ${lookGlsl(this.style)}
         float fb(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.1; a*=.5; } return s; }
         void main(){ vec3 d=normalize(vD); vec3 c=skyBase(d); float m=max(dot(d,uSun),0.);
-          ${this.style === 'gold' ? '' : '/*'}
+          ${this.style === 'day' ? '' : '/*'}
           c+=uGlow*(smoothstep(.9997,.9999,m)*22.+pow(m,1400.)*7.+pow(m,220.)*1.1);
           if(d.y>.012){
             vec2 p=d.xz/(d.y+.09); float t=uTime*.004;
@@ -552,7 +468,7 @@ export class World {
             float wisp=smoothstep(.45,.9,fb(vec2(p.x*.35+4.,p.y*1.5+t)))*.28;
             c=mix(c,cl,max(k*.86,wisp)*smoothstep(.012,.17,d.y));
           }
-          ${this.style === 'gold' ? '' : '*/' + SKY[this.style]}
+          ${this.style === 'day' ? '' : '*/' + NIGHT_SKY}
           gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -610,7 +526,7 @@ export class World {
       Cc.push(...c)
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3))
-    const range = new THREE.Mesh(g, this.mat({ vertexColors: true }, { color: this.style === 'gold' ? 'diffuseColor.rgb*=.86+.28*vn(vRel.xz*.006);' : '' }, 'range'))
+    const range = new THREE.Mesh(g, this.mat({ vertexColors: true }, { color: this.style === 'day' ? 'diffuseColor.rgb*=.86+.28*vn(vRel.xz*.006);' : '' }, 'range'))
     range.frustumCulled = false
     this.scene.add(range)
     return range
@@ -630,11 +546,9 @@ export class World {
           vec3 c=mix(vec3(.018,.05,.06)+uZenith*.12,skyBase(r)*vec3(.55,.64,.74),clamp(f*.85+.08,0.,1.));
           c+=uGlow*pow(max(dot(r,uSun),0.),260.)*6.;
           ${
-            this.style === 'print'
-              ? `flipAt(vRel); float gs=speck(); vec3 rv=normalize(vec3(v.x,-v.y,v.z)); c=mix(skyInk(rv),INK(7),.35); float st=vn(vec2(vP.x*.05,vP.y*.9)+uTime*.1); c=mix(c,INK(6),smoothstep(.66,.68,st+gs*.05)); float az=abs(sunAz(v)); c=mix(c,INK(8),smoothstep(.02,.0,az-.11*smoothstep(.45,.75,vn(vec2(vP.x*.3+9.,vP.y*.8)))+gs*.01)); gl_FragColor=vec4(c,1.);`
-              : this.style === 'night'
-                ? `c=vec3(.003,.007,.016)+skyBase(r)*.5; vec3 w=vec3(vP.x,uRider.y,vP.y); c=finish(c,vec3(0.,0.,.25+.6*h),c,0.,1.,vRel,w); gl_FragColor=vec4(haze(c,vRel),1.);`
-                : `gl_FragColor=vec4(finish(haze(c,vRel),c,c,1.,1.,vRel,vRel+cameraPosition),1.);`
+            this.style === 'night'
+              ? `c=vec3(.003,.007,.016)+skyBase(r)*.5; vec3 w=vec3(vP.x,uRider.y,vP.y); c=finish(c,vec3(0.,0.,.25+.6*h),c,1.,vRel,w); gl_FragColor=vec4(haze(c,vRel),1.);`
+              : `gl_FragColor=vec4(finish(haze(c,vRel),c,c,1.,vRel,vRel+cameraPosition),1.);`
           }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -1186,6 +1100,10 @@ export class World {
    * trainer readings are still handled. `onProgress` returns false to call it off; then this returns false too.
    */
   async fill(s: number, onProgress: (share: number) => boolean): Promise<boolean> {
+    this.path.at(s, this.here)
+    this.mood()
+    this.sunAz ??= Math.atan2(this.U.uSun.value.z, this.U.uSun.value.x)
+    this.steer(s, 0, 0)
     this.moveTo(s, 0, 0, true)
     let total = 0
     for (;;) {
@@ -1204,64 +1122,86 @@ export class World {
     return true
   }
 
+  /** Asks the director for the next view, from the road around s. */
+  private steer(s: number, v: number, dt: number) {
+    let top = -1,
+      to = 1e9
+    this.tops.forEach((t, i) => {
+      if (Math.abs(t - s) < Math.abs(to)) {
+        to = t - s
+        top = i
+      }
+    })
+    const grade = (this.path.height(s + 45) - this.path.height(s - 10)) / 55
+    this.director.step(dt, v > 0.5, grade, to, top, this.style === 'night')
+    if (dt === 0) this.director.snap()
+  }
+
   private moveTo(s: number, v: number, dt: number, snap = false, sway = 0) {
     this.s = s
     const P = this.path.at(s, this.here),
-      side = 1.75
-    const a = this.path.at(s + 16, this.ahead),
-      b = this.path.at(s + 34, this.further),
-      up = 1.72
-    void a
-    void b
-    void up
-    const x = P.x - P.dz * this.line,
-      z = P.z + P.dx * this.line,
-      k = snap ? 1 : 1 - Math.exp(-dt * 2.5)
-    void side
+      a = this.path.at(s + 16, this.ahead),
+      D = this.director.view,
+      x = P.x - P.dz * RIDE_SIDE,
+      z = P.z + P.dx * RIDE_SIDE,
+      q = this.spare
     this.cam.x = x
     this.cam.z = z
     this.cam.y = P.y
-    const S = this.shot,
-      q = this.spare
     // The camera rides the same road, so it follows bends and hills instead of cutting across them.
-    const place = (along: number, right: number, high: number, out: THREE.Vector3) => {
-      const near = clamp(along, -40, 60)
-      this.path.at(s + near, q)
-      const r = this.line + right,
-        far = along - near
-      return out.set(q.x - q.dz * r + q.dx * far, q.y + high, q.z + q.dx * r + q.dz * far)
-    }
-    const eye = place(-S.back, S.side, S.up, this.V)
+    const along = -D.r * Math.cos(D.turn),
+      right = RIDE_SIDE + D.r * Math.sin(D.turn),
+      fall = this.director.falling
+    this.path.at(s + along, q)
+    const eye = this.V.set(q.x - q.dz * right, q.y + D.up, q.z + q.dx * right)
     eye.y = Math.max(eye.y, this.land.height(eye.x, eye.z, 4) + 0.7)
-    const to = place(S.ahead, S.aside, S.over, this.S)
-    // Half level: a climb stands up in front of the rider, and a descent drops away.
-    if (S.back > 0) to.y = lerp(P.y + S.over, to.y, 0.35)
-    if (snap) this.look.copy(to).sub(eye)
-    else this.look.lerp(to.sub(eye), k)
+    // It looks a little into the bend, and half levels itself: a climb stands up in front of the rider, a descent drops away.
+    const front = Math.cos(D.yaw)
+    this.path.at(s + 9 * front, q)
+    const slope = clamp((this.path.ele(s + 14) - this.path.ele(s - 6)) / 20, -0.3, 0.3),
+      c = Math.cos(D.yaw),
+      n = Math.sin(D.yaw),
+      way = this.S.set(q.dx * c - q.dz * n, D.pitch + slope * front * (0.775 - 0.225 * front), q.dz * c + q.dx * n)
+    if (snap) this.look.copy(way)
+    else this.look.lerp(way, 1 - Math.exp(-dt * 5))
+    if (fall > 0) {
+      eye.x -= P.dx * 150 * fall
+      eye.z -= P.dz * 150 * fall
+      eye.y += 190 * fall
+    }
     const turn = P.dx * a.dz - P.dz * a.dx
     this.lean = snap ? 0 : lerp(this.lean, clamp(turn * v * 0.06, -0.3, 0.3), 1 - Math.exp(-dt * 2))
     this.camera.position.copy(eye)
     this.camera.position.y += Math.abs(sway) * 0.004
-    this.camera.up.set(-P.dz * this.lean * 0.2, 1, P.dx * this.lean * 0.2)
-    this.camera.lookAt(eye.x + this.look.x, eye.y + this.look.y, eye.z + this.look.z)
-    if (this.camera.fov !== S.fov) {
-      this.camera.fov = S.fov
+    const tip = this.lean * 0.2 * front
+    this.camera.up.set(-P.dz * tip, 1, P.dx * tip)
+    // From the sky it looks at the rider; on the ground, where the view says.
+    const L = this.S.copy(this.look).normalize()
+    if (fall > 0) L.lerp(this.look2.set(x, P.y + 1.2, z).sub(eye).normalize(), Math.min(1, fall * 3)).normalize()
+    this.camera.lookAt(eye.x + L.x, eye.y + L.y, eye.z + L.z)
+    // Speed opens the picture up a little.
+    const fov = D.fov + clamp(v - 8, 0, 10) * 0.7
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov
       this.camera.updateProjectionMatrix()
     }
-    this.seat(this.rider, s, this.lean)
+    this.seat(s)
   }
+  private readonly look2 = new THREE.Vector3()
 
   private readonly spare = newPoint()
-  /** Puts a rider on the road at s, tipped with the hill and leaned into the bend. */
-  private seat(r: Rider, s: number, lean: number) {
+  /** Puts the rider on the road at s, tipped with the hill and leaned into the bend. */
+  private seat(s: number) {
     const q = this.path.at(s, this.spare),
-      pitch = Math.atan((this.path.ele(s + 1) - this.path.ele(s - 1)) / 2)
-    r.group.position.set(q.x - q.dz * this.line, q.y + 0.05, q.z + q.dx * this.line)
-    r.group.rotation.set(pitch, Math.atan2(-q.dx, -q.dz), -lean, 'YXZ')
+      pitch = Math.atan((this.path.ele(s + 1) - this.path.ele(s - 1)) / 2),
+      g = this.rider.group
+    g.position.set(q.x - q.dz * RIDE_SIDE, q.y + 0.05, q.z + q.dx * RIDE_SIDE)
+    g.rotation.set(pitch, Math.atan2(-q.dx, -q.dz), -this.lean, 'YXZ')
   }
 
-  /** One picture. s: meters along the road, v: m/s, dt and time: seconds, sway: -1 to 1, the bike's rock with the pedals. */
+  /** One picture. s: meters along the road, v: m/s, dt and time: seconds, sway: -1 to 1, the bike's rock with the pedals. phase: the crank's turn, radians. */
   frame(s: number, v: number, dt: number, time: number, sway: number, phase = 0) {
+    if (dt > 0) this.steer(s, v, dt)
     this.moveTo(s, v, dt, false, sway)
     const U = this.U,
       h = this.here
@@ -1269,18 +1209,12 @@ export class World {
     U.uRider.value.set(this.cam.x, this.cam.y + 0.7, this.cam.z)
     U.uAhead.value.set(h.dx, (this.path.ele(s + 5) - this.path.ele(s)) / 5, h.dz).normalize()
     this.rider.pose(phase, s, Math.min(1, Math.abs(v) / 4))
-    for (const g of this.ghosts) {
-      this.seat(g.rider, s + g.gap, 0)
-      g.rider.pose(phase * 0.94 + 1, s, 1)
-    }
-    this.rain.visible = this.wet > 0
-    U.uWet.value = this.wet
     this.pulse(phase, dt)
-    this.updateTrail(s)
-    this.deck.position.set(this.cam.x, this.deckY, this.cam.z)
+    U.uS.value = s
+    // The mist lies on the land the rider is in, and the zone's color comes in like a lamp warming up.
+    U.uMistK.value.z += (h.y - 2 - U.uMistK.value.z) * (1 - Math.exp(-dt * 0.25))
+    U.uZone.value.lerp(this.zone, 1 - Math.exp(-dt * 3))
     for (const m of this.marks) m.visible = m.children[0].position.distanceTo(this.camera.position) < 2500
-    this.paper.visible = this.party >= 0
-    if (this.party >= 0) this.paper.fly?.(this.party)
     this.slide(this.segs, SEG, 120, 1000, this.buildSeg, 1)
     this.slide(this.grass, GRASS_SEG, 20, 150, this.buildGrass, 1)
     this.updateChunks(3)
@@ -1309,34 +1243,35 @@ export class World {
     this.post.shafts = keep
   }
 
-  /** Each pedal stroke sends a wave of light over the land. */
+  /** At night each turn of the pedals sends a wave of light over the land. One a turn, not one a leg: faster would flicker. */
   private pulse(phase: number, dt: number) {
-    const n = Math.floor(phase / Math.PI)
+    if (this.style !== 'night') return
+    const n = Math.floor(phase / (2 * Math.PI))
     if (n !== this.lastBeat) {
       this.lastBeat = n
-      this.beats[this.beat++ % PULSES] = { r: 0, a: 1 }
+      const b = this.beats[this.beat++ % PULSES]
+      b.r = 0
+      b.a = this.director.calm ? 0 : 1
     }
     this.beats.forEach((b, i) => {
-      b.r += dt * (26 + b.r * 0.9)
+      b.r += dt * (13 + b.r * 0.45)
       if (b.r > 2600) b.a = 0
       this.U.uPulse.value[i].set(b.r, b.a)
     })
   }
-  /** Set the waves by hand, for a still. */
-  still(radii: number[]) {
-    this.beats.forEach((b, i) => {
-      b.r = radii[i] ?? 0
-      b.a = radii[i] ? 1 : 0
-    })
-  }
-
   resize(w: number, h: number, ratio: number) {
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w, h, false)
     this.post.resize(Math.round(w * ratio), Math.round(h * ratio))
-    this.U.uPix.value = Math.max(1, ratio)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
+  }
+
+  /** The graphics card's name, as the browser gives it. */
+  gpu(): string {
+    const gl = this.renderer.getContext(),
+      ext = gl.getExtension('WEBGL_debug_renderer_info')
+    return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
   }
 
   /** Gives the graphics card everything back. The world cannot be used after this. */

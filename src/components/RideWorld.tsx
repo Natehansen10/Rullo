@@ -6,10 +6,10 @@ import { loadPastRides, type PastRide } from '../lib/chase'
 import { aheadOf, elevationAt, profilePoints, type Course } from '../lib/course'
 import { METERS_PER_MILE } from '../lib/physics'
 import type { CourseLive, RideSnapshot, WorkoutLive } from '../lib/ride'
-import { RIDE_VIEW_LABEL, RIDE_VIEWS, setWorldLight, worldLight, type RideView } from '../lib/rideView'
-import { ZONES } from '../lib/workout'
-import { LIGHT_LABEL, LIGHT_NAMES, type Light } from '../world/light'
-import type { stage as Stage } from '../world/stage'
+import { DAYLIGHT_CHOICES, DAYLIGHT_LABEL, daylightChoice, dayOrNight, onDaylight, setDaylightChoice, type Daylight } from '../lib/daylight'
+import { RIDE_VIEW_LABEL, RIDE_VIEWS, type RideView } from '../lib/rideView'
+import { targetPct, ZONES, type Target } from '../lib/workout'
+import type { stage as Stage, StageStats } from '../world/stage'
 import { SegmentedControl } from './SegmentedControl'
 import { formatClock } from './WorkoutRow'
 import { WorkoutStrip } from './WorkoutStrip'
@@ -17,6 +17,12 @@ import { WorkoutStrip } from './WorkoutStrip'
 const EMPTY = '--'
 /** The controls step aside after this long without the mouse or a key, once the rider is riding. */
 const QUIET_AFTER_MS = 4000
+/** At night, a step this hard (share of FTP) followed by one this much easier ends with a look back at the light it left. */
+const HARD_STEP = 0.88
+const EASIER_BY = 0.2
+
+/** The light of the ride that is on. The sun setting mid ride does not rebuild the world under the rider. */
+let rideLight: Daylight | null = null
 
 interface RideWorldProps {
   s: RideSnapshot
@@ -60,8 +66,9 @@ export function RideWorld(p: RideWorldProps) {
   const [share, setShare] = useState(0)
   const [ready, setReady] = useState(false)
   const [slow, setSlow] = useState(false)
-  const [light, setLight] = useState<Light>(worldLight)
-  const lightRef = useRef(light)
+  const [choice, setChoice] = useState(daylightChoice)
+  const [light, setLight] = useState<Daylight>(() => (ride.getSnapshot().phase === 'riding' && rideLight ? rideLight : dayOrNight()))
+  rideLight = light
   const failedRef = useRef(p.onFailed)
   failedRef.current = p.onFailed
   const course: Course | null = s.course?.course ?? null
@@ -77,7 +84,7 @@ export function RideWorld(p: RideWorldProps) {
         const host = hostRef.current
         if (off || !host) return
         stageRef.current = stage
-        stage.show(host, course, rideM(ride.getSnapshot()), lightRef.current, {
+        stage.show(host, course, rideM(ride.getSnapshot()), light, {
           progress: (v) => {
             setReady(false)
             setShare(v)
@@ -99,7 +106,7 @@ export function RideWorld(p: RideWorldProps) {
       stageRef.current?.hide()
       stageRef.current = null
     }
-  }, [course])
+  }, [course, light])
 
   // Straight from the ride, not from a render, so each reading is timed when it arrives.
   useEffect(
@@ -119,15 +126,30 @@ export function RideWorld(p: RideWorldProps) {
     [course],
   )
 
-  const onLight = (v: Light) => {
-    lightRef.current = v
-    setLight(v)
-    setWorldLight(v)
-    stageRef.current?.setLight(v)
-  }
+  // Day and night follow the clock between rides, and the rider's own pick at once.
+  useEffect(
+    () =>
+      onDaylight((d) => {
+        if (daylightChoice() !== 'auto' || ride.getSnapshot().phase !== 'riding') setLight(d)
+      }),
+    [],
+  )
+
+  // The end of a hard step at night: a few seconds to see it, while the legs rest.
+  const w = s.workout
+  const stepRef = useRef(w?.index ?? 0)
+  useEffect(() => {
+    const before = w?.intervals[stepRef.current]
+    const now = w?.intervals[w.index]
+    const next = w?.index === stepRef.current + 1
+    stepRef.current = w?.index ?? 0
+    const share = (t: Target) => targetPct(t, s.profile.ftpW) / 100
+    if (next && before && now && light === 'night' && share(before.to) >= HARD_STEP && share(now.from) <= share(before.to) - EASIER_BY) stageRef.current?.lookBack()
+  }, [w, w?.index, light, s.profile.ftpW])
 
   // --- what is on screen ---
 
+  const [timing, setTiming] = useState(() => new URLSearchParams(location.search).has('fps'))
   const [bare, setBare] = useState(false)
   const [tray, setTray] = useState(false)
   const trayRef = useRef<HTMLDivElement>(null)
@@ -157,6 +179,8 @@ export function RideWorld(p: RideWorldProps) {
       const k = e.key.toLowerCase()
       if (k === 'n') setBare((v) => !v)
       else if (k === 'f') toggleFullScreen()
+      else if (k === 'b') stageRef.current?.lookBack()
+      else if (k === 'p') setTiming((v) => !v)
       else if (k === 'escape') setTray(false)
     }
     const onDown = (e: PointerEvent) => {
@@ -176,7 +200,7 @@ export function RideWorld(p: RideWorldProps) {
   const far = s.course ? `${s.course.positionMi.toFixed(1)} of ${(s.course.course.lengthM / METERS_PER_MILE).toFixed(1)} mi` : null
 
   return (
-    <main className="ww-world" data-look={new URLSearchParams(location.search).get('look')} data-quiet={quiet || undefined} data-bare={bare || undefined}>
+    <main className="ww-world" data-quiet={quiet || undefined} data-bare={bare || undefined}>
       <h1 className="sr-only">Ride</h1>
       <div ref={hostRef} className="absolute inset-0" role="img" aria-label={course ? `The road of ${course.name}` : 'A flat road through hills'} />
       <div aria-hidden className="ww-world-veil ww-world-veil-top" />
@@ -194,7 +218,12 @@ export function RideWorld(p: RideWorldProps) {
           <div className="ww-world-aside ww-world-nav">{p.nav}</div>
         </div>
         <div className="ww-world-timeline ww-world-panel">
-          <span className={`ww-num ww-world-time ${rideDim ? 'text-fg-muted' : ''}`}>{elapsed(s.elapsedMs)}</span>
+          <div className={`grid gap-1 ${rideDim ? 'text-fg-muted' : ''}`}>
+            <span className="ww-num ww-world-time">{elapsed(s.elapsedMs)}</span>
+            <span className="ww-world-label ww-world-sofar">
+              {s.distanceMi.toFixed(2)} mi · {s.soFar?.kcal ?? 0} cal
+            </span>
+          </div>
           <div className="min-w-0">
             <div className="ww-world-label flex justify-between gap-4">
               <span className="truncate">{s.workout ? <WorkoutNow live={s.workout} /> : s.course ? <b className="font-semibold">{nextUp(s.course)}</b> : 'Free ride'}</span>
@@ -210,7 +239,7 @@ export function RideWorld(p: RideWorldProps) {
                 intensityPct={s.workout.intensityPct}
                 frozen={dimRide}
                 labels={false}
-                headsUp={null}
+                headsUp={nextStepSoon(s.workout, s.phase === 'ended')}
                 heightClass="ww-world-strip"
               />
             )}
@@ -221,6 +250,9 @@ export function RideWorld(p: RideWorldProps) {
           <div ref={trayRef} className="ww-world-aside relative flex gap-2">
             <RoundButton label={bare ? 'Show numbers (N)' : 'Hide numbers (N)'} pressed={bare} onClick={() => setBare(!bare)}>
               {bare ? <path d="M6 15l6-6 6 6" /> : <path d="M6 9l6 6 6-6" />}
+            </RoundButton>
+            <RoundButton label="Look back (B)" onClick={() => stageRef.current?.lookBack()}>
+              <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
             </RoundButton>
             <RoundButton label="Full screen (F)" onClick={toggleFullScreen}>
               <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
@@ -238,7 +270,17 @@ export function RideWorld(p: RideWorldProps) {
                 </div>
                 <div className="flex flex-col items-start gap-2">
                   <span className="ww-label">Light</span>
-                  <SegmentedControl label="Light" options={LIGHT_NAMES} value={light} onChange={onLight} format={(v) => LIGHT_LABEL[v]} />
+                  <SegmentedControl
+                    label="Light"
+                    options={DAYLIGHT_CHOICES}
+                    value={choice}
+                    onChange={(v) => {
+                      setChoice(v)
+                      setDaylightChoice(v)
+                      setLight(dayOrNight())
+                    }}
+                    format={(v) => DAYLIGHT_LABEL[v]}
+                  />
                 </div>
               </div>
             )}
@@ -268,7 +310,7 @@ export function RideWorld(p: RideWorldProps) {
       {s.course && s.phase === 'riding' && <Board s={s} live={s.course} />}
       {!bare && !p.messages && <div className="ww-world-control ww-world-aside">{p.control}</div>}
 
-      <span id="ghost-tag" className="ww-world-tag" hidden />
+      {timing && <Timing stage={stageRef} />}
       <section aria-label="Live ride data" className="ww-world-bottom ww-world-split">
         <div className="ww-world-side">
           <div className="ww-world-hero">
@@ -284,18 +326,25 @@ export function RideWorld(p: RideWorldProps) {
               {watts}
               <span className="ww-unit">W</span>
             </span>
+            <span className="ww-world-label ww-world-under">{s.soFar && <AvgBest avg={s.soFar.avgW} best={s.soFar.bestW} />}</span>
           </div>
           <div className="ww-world-pair">
-            <Metric label="Cadence" value={live(s) && s.cadenceRpm !== null ? String(s.cadenceRpm) : EMPTY} unit="rpm" dim={dimLive || s.cadenceRpm === null} />
+            <Metric label="Cadence" action={p.cadenceCue} value={live(s) && s.cadenceRpm !== null ? String(s.cadenceRpm) : EMPTY} unit="rpm" dim={dimLive || s.cadenceRpm === null} />
             <Metric label="Speed" value={live(s) && s.speedMph !== null ? s.speedMph.toFixed(1) : EMPTY} unit="mph" dim={dimLive || s.speedMph === null} />
           </div>
         </div>
         <div className="ww-world-side" data-right>
           <div className="ww-world-pair">
-            <Metric label="Heart rate" value={s.heartRate.bpm === null ? EMPTY : String(s.heartRate.bpm)} unit="bpm" dim={s.heartRate.stale || s.heartRate.bpm === null} />
+            <Metric
+              label="Heart rate"
+              value={s.heartRate.bpm === null ? EMPTY : String(s.heartRate.bpm)}
+              unit="bpm"
+              dim={s.heartRate.stale || s.heartRate.bpm === null}
+              action={s.heartRate.status === 'connected' ? undefined : p.heartRateAction}
+            />
             <Metric label="Grade" value={s.course ? s.course.gradePct.toFixed(1) : '0.0'} unit="%" dim={dimRide} />
           </div>
-          <Aim s={s} />
+          <Aim s={s} load={p.load} />
         </div>
       </section>
       {bare && (
@@ -335,34 +384,28 @@ interface MetricProps {
   label: string
   value: string
   unit?: string
-  size?: 'mid' | 'hero'
   dim?: boolean
-  /** Instead of the text color (power, in its zone's color). */
-  color?: string
-  /** The line under a big number. */
-  under?: ReactNode
-  /** Beside the label (connect a heart rate sensor). */
+  /** Beside the label (the cadence cue, connect a heart rate sensor). */
   action?: ReactNode
 }
 
 /** One live number on the world. It updates in place, as on the Numbers screen. */
-function Metric({ label, value, unit, size, dim, color, under, action }: MetricProps) {
+function Metric({ label, value, unit, dim, action }: MetricProps) {
   return (
-    <div className="ww-world-metric" data-size={size}>
-      <span className="ww-world-label flex flex-wrap items-center justify-center gap-x-3">
+    <div className="ww-world-metric">
+      <span className="ww-world-label flex items-center gap-x-3">
         {label}
         {action}
       </span>
-      <span className={`ww-num ${dim ? 'text-fg-subtle' : 'text-fg'}`} style={color ? { color } : undefined}>
+      <span className={`ww-num ${dim ? 'text-fg-subtle' : 'text-fg'}`}>
         {value}
         {unit && <span className="ww-unit">{unit}</span>}
       </span>
-      {size && <span className="ww-world-label ww-world-under">{under}</span>}
     </div>
   )
 }
 
-export function AvgBest({ avg, best }: { avg: number; best: number }) {
+function AvgBest({ avg, best }: { avg: number; best: number }) {
   return (
     <>
       <span>
@@ -375,69 +418,54 @@ export function AvgBest({ avg, best }: { avg: number; best: number }) {
   )
 }
 
-/** What to hold: the workout's target, big enough to read from the saddle, and what comes after it. */
-function Aim({ s }: { s: RideSnapshot }) {
-  const w = s.workout?.started ? s.workout : null
-  const target = w ? w.targetW : s.mode === 'erg' ? s.ergTargetW : null
+/** What to hold: the target, big enough to read from the saddle, or what the rider pushes against when there is none. */
+function Aim({ s, load }: { s: RideSnapshot; load: string }) {
+  const w = s.workout?.started && !s.workout.done ? s.workout : null
+  const erg = s.mode === 'erg' && !s.ergUnsupported
+  const hill = s.mode === 'grade' && !s.gradeUnsupported
+  const [name, value, unit] = w || erg ? ['Target', w ? w.targetW : s.ergTargetW, 'W'] : hill ? ['Hill feel', s.gradeFeelPct, '%'] : ['Resistance', s.resistancePct, '%']
   return (
     <div className="ww-world-hero">
-      <span className="ww-world-label">
-        <b className="font-semibold">{target === null ? 'Hill feel' : 'Target'}</b>
+      <span className="ww-world-label whitespace-nowrap">
+        <b className="font-semibold">{name}</b>
         {w && ` for ${formatClock(w.intervalLeftS)}`}
+        {w && w.nextTargetW !== null && ` · then ${w.nextTargetW} W`}
       </span>
       <span className="ww-num text-fg">
-        {target ?? s.gradeFeelPct}
-        <span className="ww-unit">{target === null ? '%' : 'W'}</span>
+        {value}
+        <span className="ww-unit">{unit}</span>
       </span>
+      <span className="ww-world-label ww-world-under">{load}</span>
     </div>
   )
 }
 
-/** The number at the right of Output: what the rider pushes against. The road's grade on a course, else the target or the resistance. */
-export function LoadMetric({ s, dim }: { s: RideSnapshot; dim: boolean }) {
-  const erg = s.mode === 'erg' && !s.ergUnsupported
-  const target = erg ? (s.workout?.started ? s.workout.targetW : s.ergTargetW) : null
-  if (s.course) {
-    const g = s.course.gradePct
-    const setting = target !== null ? ['Target', `${target} W`] : s.mode === 'grade' && !s.gradeUnsupported ? ['Hill feel', `${s.gradeFeelPct}%`] : ['Resistance', `${s.resistancePct}%`]
-    return (
-      <Metric
-        size="mid"
-        label="Grade"
-        value={Math.abs(g) < 0.05 ? '0.0' : g.toFixed(1)}
-        unit="%"
-        dim={dim}
-        under={
-          <span>
-            {setting[0]}
-            <b>{setting[1]}</b>
-          </span>
-        }
-      />
-    )
-  }
-  if (target !== null) {
-    const next = s.workout?.started ? s.workout.nextTargetW : null
-    return (
-      <Metric
-        size="mid"
-        label="Target"
-        value={String(target)}
-        unit="W"
-        dim={dim}
-        under={
-          next === null ? (
-            `${Math.round((target / s.profile.ftpW) * 100)}% FTP`
-          ) : (
-            <span>
-              Next<b>{next} W</b>
-            </span>
-          )
-        }
-      />
-    )
-  }
-  return <Metric size="mid" label="Resistance" value={String(s.resistancePct)} unit="%" dim={dim} />
+/** The hidden readout (P): how smoothly this computer draws the world. */
+function Timing({ stage }: { stage: { current: typeof Stage | null } }) {
+  const [t, setT] = useState<StageStats | null>(null)
+  useEffect(() => {
+    const id = setInterval(() => setT(stage.current?.stats() ?? null), 1000)
+    return () => clearInterval(id)
+  }, [stage])
+  return (
+    <div className="ww-world-timing ww-world-panel ww-world-label">
+      {t ? (
+        <>
+          <b className="font-semibold">{Math.round(t.fps)} fps</b> · slowest {Math.round(t.low)} · {t.width} x {t.height} · detail {Math.round(t.detail * 100)}%
+          <br />
+          {t.gpu}
+        </>
+      ) : (
+        'Measuring'
+      )}
+    </div>
+  )
+}
+
+/** The next interval, when it is seconds away and long enough to matter. */
+function nextStepSoon(w: WorkoutLive, ended: boolean): number | null {
+  const next = w.intervals[w.index + 1]
+  return w.started && !w.done && !ended && !!next && next.durS >= INTERVAL_HEADS_UP_S && w.intervalLeftS <= INTERVAL_HEADS_UP_S ? w.index + 1 : null
 }
 
 /** What the road does next, in words. */
@@ -490,57 +518,15 @@ function Profile({ live: c }: { live: CourseLive }) {
   )
 }
 
+/** The interval the rider is in, its place in the workout and what comes after it. */
 function WorkoutNow({ live: w }: { live: WorkoutLive }) {
-  const iv = w.intervals[w.index]
+  if (w.rampTest?.ended && w.rampTest.ftpW !== null) return <b className="font-semibold">FTP estimate {w.rampTest.ftpW} W</b>
+  if (w.done) return <b className="font-semibold text-state-on">Workout complete</b>
   const next = w.intervals[w.index + 1]
   return (
     <>
-      <b className="font-semibold">{w.done ? 'Workout complete' : iv.label || `Interval ${w.index + 1}`}</b>
-      {!w.done && next && ` · then ${next.label || `Interval ${w.index + 2}`}`}
-    </>
-  )
-}
-
-/** The workout in two lines: the interval and what is left of it, over a strip of every interval. */
-export function WorkoutLine({ live: w, ftpW, dim, ended }: { live: WorkoutLive; ftpW: number; dim: boolean; ended: boolean }) {
-  const iv = w.intervals[w.index]
-  const next = w.intervals[w.index + 1]
-  const headsUp = w.started && !w.done && !ended && !!next && next.durS >= INTERVAL_HEADS_UP_S && w.intervalLeftS <= INTERVAL_HEADS_UP_S ? w.index + 1 : null
-  const test = w.rampTest
-  return (
-    <>
-      <div className={`ww-world-label flex justify-between gap-4 ${dim && !ended ? 'text-fg-muted' : ''}`}>
-        <span className="truncate">
-          {w.done ? (
-            <b className="font-semibold text-state-on">Workout complete</b>
-          ) : (
-            <>
-              <b className="font-semibold">{iv.label || `Interval ${w.index + 1}`}</b> · {w.index + 1} of {w.intervals.length} · {w.targetW} W
-            </>
-          )}
-        </span>
-        <span className="whitespace-nowrap">
-          {test?.ended && test.ftpW !== null ? (
-            `FTP estimate ${test.ftpW} W`
-          ) : w.done ? null : (
-            <>
-              <b className="font-semibold">{formatClock(w.intervalLeftS)}</b> left
-            </>
-          )}
-        </span>
-      </div>
-      <WorkoutStrip
-        intervals={w.intervals}
-        ftpW={ftpW}
-        totalS={w.totalS}
-        elapsedS={w.elapsedS}
-        intensityPct={w.intensityPct}
-        frozen={dim}
-        labels={false}
-        details
-        headsUp={headsUp}
-        heightClass="ww-world-strip"
-      />
+      <b className="font-semibold">{w.intervals[w.index].label || `Interval ${w.index + 1}`}</b> · {w.index + 1} of {w.intervals.length}
+      {next && ` · then ${next.label || `Interval ${w.index + 2}`}`}
     </>
   )
 }
@@ -577,7 +563,7 @@ function Board({ s, live: c }: { s: RideSnapshot; live: CourseLive }) {
   }
   const slot = (n: number): CSSProperties => ({ transform: `translateY(${n * 100}%)` })
   return (
-    <ul className="ww-world-board ww-world-panel" aria-label="Your past rides on this course" style={{ height: `calc(${rows.length + 1} * 5 * var(--u))` }}>
+    <ul className="ww-world-board ww-world-panel" aria-label="Your past rides on this course" style={{ height: `calc(${rows.length + 1} * 4.4 * var(--u))` }}>
       {rows.map(({ r, i, gap }) => (
         <li key={r.id} style={slot(place(i))}>
           <span className="min-w-0">

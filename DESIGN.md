@@ -323,12 +323,18 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **The veil is the app's one gradient.** `--ww-veil`, at part strength, fades in at the top and bottom edges so text reads. No other gradient, no blur, no text shadow.
 - **Text over the sky goes on a panel** (`.ww-world-panel`: the veil at 66%). The sky can be nearly white.
 - **Same colors, same jobs.** Power is in its zone's color with the zone named above it. Olive is the primary action and the ridden stretch. A stale number is `fg-subtle`. The land and sky are colored by code in `src/world/` and no component uses those colors.
-- **Layout, bottom:** a 7-part zone bar with the zone left and who sets the load right, then one row: Speed, Distance, Cadence, **Output** (the hero, centered), Grade (Resistance without a course), Heart rate, Calories. Average and best under the middle three; the third shows the workout's target.
-- **Layout, top:** wordmark and tabs left, the timeline in the middle (time, course, profile, workout strip), status and the ride's buttons right, with three round buttons under them: Hide numbers (N), Full screen (F), View settings.
+- **Day and night.** Two lights, on the rider's own clock: **Day** is a low golden sun with mist and bloom, **Night** is a dark relief map in contour lines, lit by the rider. View settings has By the clock, Day and Night. A ride keeps the light it started in unless the rider picks the other one. `src/lib/daylight.ts` is the one place that knows; other pages read it from there.
+- **At night the power is the light.** Each turn of the pedals sends one ring over the land in the zone's color (one a turn, never one a leg: faster would flicker), and the ride stays behind the rider as a trail: its height is power, its color is the zone. The zone is always written above the power number too.
+- **The rider and the camera.** A rider on a bike, drawn by code, pedals at the real cadence. The camera circles them and never cuts: behind on the flat, low at the side on a climb, close and wide on a descent. It swings round to look back at the road for a few seconds after a summit or a hard interval at night, or when the rider presses B.
+- **Hills are drawn 1.7 times taller** so they look the way they feel. Signs and numbers give the real height and grade.
+- **Layout, bottom:** two corners, and the middle belongs to the rider and the road. Left, what you make: **power** (the zone and its 7 ticks above, average and best under) with Cadence and Speed. Right, what to hold: **the target** (time left and the next target above, who sets the load under; hill feel or resistance when there is no target) with Heart rate and Grade.
+- **Layout, top:** wordmark and tabs left, the timeline in the middle (time, distance, calories, what is on now, the course profile, the workout strip), status and the ride's buttons right, with round buttons under them: Hide numbers (N), Look back (B), Full screen (F), View settings.
+- **Controls never cover the horizon or a number.** The control row sits in the sky, right under the timeline.
+- **P** shows a hidden readout: frames a second, the slowest of them, the size of the picture, the detail and the graphics card.
 - **Sizes follow the window** (`--u`), because the screen is read from the saddle. Labels are never under 12px.
 - **Controls step aside.** While riding, 4 seconds after the last move or key, everything that is a control fades over `--ww-dur-base`. Numbers, timeline and messages stay. Nothing moves when they go.
 - **Motion.** The world's canvas has the app's one JavaScript frame loop. It follows readings that have arrived and never runs past them; paused or stale, it eases to a stop. The past-rides board slides a row when the order changes (`--ww-dur-layout`). Live numbers still never animate.
-- **Reduced motion** starts on Numbers.
+- **Reduced motion** starts on Numbers. In the world, the camera then stays behind the rider and there are no rings.
 - **Fallback.** Where 3D cannot be drawn, or stops, the Ride tab shows Numbers and a notice says why.
 
 ## Banned
