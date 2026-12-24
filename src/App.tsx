@@ -1,4 +1,4 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
 import { HomePage } from './components/HomePage'
@@ -39,18 +39,21 @@ import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection
 import { downloadBackup, restoreBackup } from './lib/backup'
 import { account } from './lib/account'
 import { claimAccount, releaseAccount, sync } from './lib/sync'
-import { applyTheme } from './lib/theme'
+import { applyTheme, setPageDark } from './lib/theme'
 import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
 import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider } from './lib/rider'
 import { useStrava } from './hooks/useStrava'
-import type { RideSnapshot } from './lib/ride'
-import { strava } from './lib/strava'
+import { ridesForStrava, stravaFile, type RideSnapshot } from './lib/ride'
+import type { StravaMark } from './lib/recorder'
+import { AUTO_UPLOAD_MIN_S, autoUploadOn, strava } from './lib/strava'
 import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
 
 const EMPTY = '--'
 const CONFIRM_MS = 3000
+/** A ride Strava could not take is tried again this often while the page is open. */
+const STRAVA_RETRY_MS = 5 * 60 * 1000
 /**
  * The top bar's right slot changes under the pointer. A click on End Ride is
  * ignored this long after Start, and one on New ride this long after Confirm
@@ -301,6 +304,12 @@ export default function App() {
   const arrivalRef = useRef<number | null>(null)
   const route = useRoute()
   const summaryId = useSummaryId()
+  // Only the Ride tab follows the rider's appearance. Before paint, so a tab change never shows a frame in the wrong colors.
+  useLayoutEffect(() => {
+    setPageDark(route !== 'ride')
+    // Home is long now: a page opened from the middle of it starts at its own top.
+    window.scrollTo(0, 0)
+  }, [route, summaryId])
   const profileSection = useProfileSection()
   /** The outcome of the last back up or restore, shown on the Profile tab. */
   const [backupNote, setBackupNote] = useState<string | null>(null)
@@ -456,12 +465,16 @@ export default function App() {
         return
       }
       sync.setUser(user)
+      strava.setUser(user.id)
     })
     let userId = account.getSnapshot().user?.id ?? null
     const off = account.subscribe(() => {
       const now = account.getSnapshot().user?.id ?? null
       if (now === userId) return
-      if (!now) sync.setUser(null)
+      if (!now) {
+        sync.setUser(null)
+        strava.setUser(null)
+      }
       userId = now
     })
     return () => {
@@ -474,8 +487,10 @@ export default function App() {
 
   const onDeleteAccount = () => {
     const id = account.getSnapshot().user?.id
-    void account.deleteAccount().then((ok) => {
-      if (!ok || !id) return
+    // Strava first: once the account is gone, so is what is needed to remove Rullo there.
+    void strava.leaveAccount().then(async (left) => {
+      if (!(await account.deleteAccount()) || !id) return
+      if (!left) account.say('Your account was deleted, but Strava could not be reached. If you connected Strava, remove Rullo under Settings, My Apps on strava.com.')
       releaseAccount(id)
       sync.setUser(null)
     })
@@ -486,8 +501,11 @@ export default function App() {
     void strava.finishSignIn().then(async (back) => {
       if (!back) return
       // The ended ride comes back on its summary, where End Ride left the rider, with its buttons in the top bar.
-      if (back.rideId !== null && (await ride.reopenEnded(back.rideId))) goSummary(back.rideId)
-      else goProfile('data')
+      if (back.rideId !== null && (await ride.reopenEnded(back.rideId))) {
+        goSummary(back.rideId)
+        // The ride they connected Strava for goes now, as the next ones will.
+        if (back.ok) void autoUploadRef.current()
+      } else goProfile('data')
     })
   }, [])
 
@@ -499,36 +517,132 @@ export default function App() {
     if (uploadable) void strava.checkSetup()
   }, [uploadable])
 
-  /** Upload to Strava: always from this click, with the same file Download FIT gives. */
-  const onUpload = async () => {
-    const ended = ride.getSnapshot().ended
-    if (!ended) return
+  /**
+   * Send one saved ride to Strava, with the same file Download FIT gives, and
+   * remember on the ride how it went. Only the last word on a ride clears its
+   * mark: one that did not get through waits for sendWaiting.
+   */
+  const sendRide = async (rideId: number, uploadId: string | null) => {
     // Strava already has the file and was still processing it: only ask how it went.
-    const resume = ended.strava?.uploadId && !ended.strava.activityId ? ended.strava.uploadId : null
-    let file = null
-    if (!resume) {
-      try {
-        file = await ride.rideFile()
-      } catch (err) {
-        ride.notify(err instanceof Error ? err.message : "This ride can't be uploaded.")
-        return
-      }
-    }
-    const result = await strava.upload(file, resume)
+    const file = uploadId ? null : await stravaFile(rideId)
+    const mark = (m: Omit<StravaMark, 'at'> | null) => ride.markStrava(rideId, m && { ...m, at: Date.now() })
+    const result = await strava.upload(file, uploadId, (id) => mark({ uploadId: id }))
     if (result.kind === 'done') {
-      await ride.markStrava(ended.id, {
+      await mark({
         ...(result.activityId ? { activityId: result.activityId } : {}),
         ...(result.uploadId ? { uploadId: result.uploadId } : {}),
         ...(result.duplicate ? { duplicate: true } : {}),
-        at: Date.now(),
       })
-    } else if (result.kind === 'pending') {
-      await ride.markStrava(ended.id, { uploadId: result.uploadId, at: Date.now() })
-    } else if (resume) {
-      // That upload came to nothing: the next press sends the file again.
-      await ride.markStrava(ended.id, null)
+    } else if (result.kind === 'pending') await mark({ uploadId: result.uploadId })
+    else await mark(result.retry && autoUploadOn() ? { waiting: true } : null)
+    return result
+  }
+
+  /** The Upload to Strava button. */
+  const onUpload = async () => {
+    const ended = ride.getSnapshot().ended
+    if (!ended || strava.getSnapshot().upload !== 'idle') return
+    try {
+      await sendRide(ended.id, (!ended.strava?.activityId && ended.strava?.uploadId) || null)
+    } catch (err) {
+      ride.notify(err instanceof Error ? err.message : "This ride can't be uploaded.")
     }
   }
+
+  /**
+   * Send every ride that is waiting for Strava, the newest first. Runs when a
+   * ride ends, when the page opens, when the browser is back online and when
+   * Strava is connected; with nothing waiting it asks the server nothing.
+   * Never while a ride is recorded. One tab at a time.
+   */
+  const sendingRef = useRef(false)
+  const sendAgainRef = useRef(false)
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sendWaiting = async () => {
+    const riding = () => ride.getSnapshot().phase === 'riding'
+    if (!autoUploadOn() || riding()) return
+    if (sendingRef.current) {
+      // A ride may have joined after the run under way looked: look once more after it.
+      sendAgainRef.current = true
+      return
+    }
+    sendingRef.current = true
+    sendAgainRef.current = false
+    if (retryRef.current) clearTimeout(retryRef.current)
+    retryRef.current = null
+    let left = false
+    const work = async () => {
+      if ((await ridesForStrava()).length === 0) return
+      await strava.checkSetup()
+      const tried = new Set<number>()
+      while (strava.connected() === 'yes' && autoUploadOn() && !riding()) {
+        // Read again each time: a ride may have ended, or been deleted, meanwhile.
+        const next = (await ridesForStrava()).find((r) => !tried.has(r.id))
+        if (!next) break
+        // The rider's own click is under way: come back later.
+        if (strava.getSnapshot().upload !== 'idle') break
+        tried.add(next.id)
+        try {
+          const result = await sendRide(next.id, next.uploadId)
+          // Strava, the network or the sign-in is the trouble, not this ride: the others would fare the same.
+          if (result.kind === 'failed' && result.retry) break
+        } catch (err) {
+          console.error('A ride could not be made into a file for Strava:', err)
+          await ride.markStrava(next.id, null)
+        }
+      }
+      left = strava.connected() !== 'no' && (await ridesForStrava()).length > 0
+    }
+    try {
+      const locks = navigator.locks
+      if (locks) await locks.request('ww.strava.send', { ifAvailable: true }, (lock) => (lock ? work() : undefined))
+      else await work()
+    } catch (err) {
+      console.error('Could not send the waiting rides:', err)
+    } finally {
+      sendingRef.current = false
+    }
+    if (sendAgainRef.current) void sendWaitingRef.current()
+    else if (left) retryRef.current = setTimeout(() => void sendWaitingRef.current(), STRAVA_RETRY_MS)
+  }
+  const sendWaitingRef = useRef(sendWaiting)
+  sendWaitingRef.current = sendWaiting
+
+  // The page opened, the rider signed in or connected Strava, the ride is over, or the browser is back online.
+  useEffect(() => {
+    if (s.phase === 'riding') return
+    void account.accessToken().then(() => sendWaitingRef.current())
+    const online = () => void sendWaitingRef.current()
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [st.athlete, s.phase])
+  useEffect(() => () => {
+    if (retryRef.current) clearTimeout(retryRef.current)
+  }, [])
+
+  /**
+   * A ride has just ended: it goes to Strava unless the rider turned that off
+   * or Strava is not connected. It is marked as waiting first, so closing the
+   * tab now does not lose the upload: it goes when Rullo is next opened.
+   */
+  const autoUpload = async () => {
+    const ended = ride.getSnapshot().ended
+    if (!ended || ended.origin !== 'trainer' || ended.strava || !autoUploadOn()) return
+    try {
+      if ((await stravaFile(ended.id)).seconds < AUTO_UPLOAD_MIN_S) return
+    } catch {
+      // Nothing was recorded: endRide has said so.
+      return
+    }
+    await ride.markStrava(ended.id, { waiting: true, at: Date.now() })
+    await strava.checkSetup()
+    // Not connected: nothing waits, so connecting later does not send old rides unasked.
+    if (strava.connected() === 'no') await ride.markStrava(ended.id, null)
+    else await sendWaitingRef.current()
+  }
+
+  const autoUploadRef = useRef(autoUpload)
+  autoUploadRef.current = autoUpload
 
   useEffect(() => {
     if (!confirmEnd) return
@@ -592,7 +706,10 @@ export default function App() {
     }
     setConfirmEnd(false)
     endedAtRef.current = Date.now()
-    void ride.endRide().then(showFinish)
+    void ride.endRide().then(() => {
+      showFinish()
+      void autoUpload()
+    })
   }
 
   /**
@@ -737,7 +854,10 @@ export default function App() {
               onClick={() =>
                 void ride
                   .endRecovered()
-                  .then(showFinish)
+                  .then(() => {
+                    showFinish()
+                    void autoUpload()
+                  })
                   .catch((err) => console.error('Could not end the unfinished ride:', err))
               }
             >
@@ -869,8 +989,9 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="flex items-center justify-between gap-6 border-b border-line px-8 py-4">
+    <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>
+      {/* On Home the picture runs up behind the bar. */}
+      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${route === 'home' ? 'pg-top-over' : ''}`}`}>
         <div className="flex items-center gap-8">
           <a href={href('home')} className="flex items-center no-underline">
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
@@ -884,8 +1005,19 @@ export default function App() {
       </header>
 
       {route === 'home' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
-          <HomePage s={s} riderName={riderName} onSetup={() => go('workout')} onRide={() => go('ride')} onDeleted={onRideDeleted} />
+        <main>
+          <HomePage
+            s={s}
+            riderName={riderName}
+            onSetup={() => go('workout')}
+            onRide={() => go('ride')}
+            onOpen={(id) => {
+              setWorkoutDetail(id)
+              setWorkoutStep(1)
+              go('workout')
+            }}
+            onDeleted={onRideDeleted}
+          />
         </main>
       ) : route === 'summary' && summaryId !== null ? (
         <main className="flex flex-1 flex-col px-8 py-6">

@@ -177,20 +177,20 @@ Everything is saved in this browser only. Clearing site data wipes it, and anoth
 
 ## Strava
 
-After a ride, **Upload to Strava** sends the ride to your Strava account. It is always a click; nothing is uploaded on its own.
+After a ride, **Upload to Strava** sends the ride to your Strava account. It happens on its own when a ride of 2 minutes or more ends; turn that off on the Profile tab to use the button instead.
 
 1. **Connect once.** Open **Profile**, scroll to **Strava**, and press **Connect with Strava**. Strava asks you to allow Rullo to upload activities. That is the only permission it asks for; it reads nothing from your account. Leave the box checked and approve.
 2. **Ride**, then press **End Ride** and **Confirm end**.
-3. Press **Upload to Strava**, beside Download FIT. It reads "Uploading to Strava", then "Strava is processing", then turns into **View on Strava**, a link to the activity.
+3. The ride uploads. The button beside Download FIT reads "Uploading to Strava", then "Strava is processing", then turns into **View on Strava**, a link to the activity.
 
 - **What the activity contains:** the same FIT file Download FIT gives you. Power, cadence, speed, distance, one lap per workout interval, moving time, heart rate if a sensor was connected, work and calories, and elevation on a course. It is posted as a Virtual Ride on a trainer, named after the setup ("Sweet Spot 3x12 on Test Hills", or "Free ride").
 - **Turn off Strava's Apple Health import for rides.** If your Apple Watch workouts sync to Strava through Apple Health, each ride will show up twice: once from the watch and once from Rullo. In the Strava app's settings, find the Apple Health connection and turn the automatic workout import off, or delete the watch's copy after each ride. (The exact menu was not checked here; it has moved between app versions.)
 - **Uploaded twice?** Strava spots it. The button reads "Already on Strava" with the link.
-- **If it fails** the reason is shown in plain words and Download FIT is still there. You can add the file by hand on strava.com (Upload activity, File).
-- **Not connected** when you end a ride? The button reads "Connect Strava to upload" and takes you to Profile. After you connect, the ride is waiting on the Ride tab with Upload to Strava.
-- **Disconnect** (Profile, Strava) removes the connection from this browser and from your Strava account.
+- **If it fails** the reason is shown in plain words. If the trouble was the connection or Strava, the ride goes on its own the next time Rullo is open and online. If you close the tab early, the same happens. Download FIT is still there too.
+- **Not connected** when you end a ride? The button reads "Connect Strava to upload" and takes you to Profile. After you connect, that ride uploads.
+- **Disconnect** (Profile, Strava) removes the connection from Rullo and from your Strava account.
 - Rides made with `?fake=1` cannot be uploaded.
-- Your Strava sign-in is kept in this browser only. There are no accounts and no database.
+- Signed in to Rullo, your Strava connection is kept with your account and works in any browser you sign in on. Signed out, it stays in this browser. See [docs/strava-account.md](docs/strava-account.md).
 
 Setup for whoever hosts the site is under Deploy.
 
@@ -256,7 +256,7 @@ If the trainer drops, the app retries every 2 seconds, up to 30 times. After a p
 | `src/lib/fakeTrainer.ts` | `?fake=1` trainer |
 | `src/lib/fakeHeartRate.ts` | `?fake=1` heart rate sensor |
 | `src/lib/strava.ts` | Strava in the browser: sign-in, the tokens kept here, upload and waiting for Strava to process |
-| `api/strava/*.js`, `server/strava.js` | The only server code: four small Vercel functions that hold the Strava client secret (see Deploy) |
+| `api/strava/*.js`, `server/*.js` | The only server code: five small Vercel functions that hold the Strava client secret (see Deploy) |
 | `src/lib/physics.ts` | Speed from power and grade, with a light indoor inertia and a 4 s coast-down |
 | `src/lib/profile.ts` | Rider profile (weights, position, FTP), saved in the browser |
 | `src/lib/gpx.ts` | Reads GPX track points |
@@ -279,7 +279,7 @@ Speed comes from power on a flat road, not from the trainer, so it reads the sam
 
 Hosted on Vercel at https://rullo.vercel.app. The GitHub repo is connected, so every push to `main` deploys automatically. The app used to live at `weem-watts.vercel.app`. Rides are saved per address, so rides made there do not show up here: on the old address, open **Profile** and press **Back up**, then press **Restore** on the new one. Vercel detects Vite: build `npm run build`, output `dist`.
 
-The app runs entirely in the browser, with one exception: Strava upload. Strava's sign-in needs a client secret that must not reach a browser, so four small functions in `/api/strava` do that part. They keep nothing: no database, no accounts, no logs of tokens or rides. Everything else works without them.
+The app runs entirely in the browser, with one exception: Strava upload. Strava's sign-in needs a client secret that must not reach a browser, so five small functions in `/api/strava` do that part. They keep one thing: a signed-in rider's Strava connection, in the account database. No logs of tokens or rides. Everything else works without them.
 
 **To turn Strava upload on:**
 
@@ -289,6 +289,6 @@ The app runs entirely in the browser, with one exception: Strava upload. Strava'
 
 Without the variables the Profile tab reads "Strava upload is not set up yet" and the upload button does not show.
 
-A new Strava application can connect one athlete, its owner ("single player mode"). More riders need Strava's review.
+A new Strava application can connect one athlete, its owner ("single player mode"). Its owner can raise that to 10 at strava.com/settings/api with no review; more than 10 needs Strava's review.
 
 `npm run dev` and `npm run preview` do not run the functions, so Strava reads as not set up there. `vercel dev` runs them.

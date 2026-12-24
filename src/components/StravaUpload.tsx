@@ -20,7 +20,7 @@ export function isOnStrava(ended: EndedRide | null): boolean {
  * The ended ride's Strava slot in the top bar, beside Download FIT. One of:
  * Upload to Strava, a busy label, Check upload (Strava is still processing),
  * the link to the activity, or the way to Profile when Strava is not connected.
- * Always a click; nothing is sent on its own.
+ * A ride may already be on its way when this first shows: see autoUpload in App.tsx.
  */
 export function StravaUpload({ ended, strava, primary, onUpload, onConnect }: StravaUploadProps) {
   const mark = ended.strava

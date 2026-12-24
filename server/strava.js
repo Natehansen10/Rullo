@@ -1,10 +1,11 @@
 /**
  * Shared code for the Strava functions in /api/strava. Server only.
  *
- * This is the app's one server piece (an exception made for Strava upload on
- * Nov 21, 2026; see CLAUDE.md). It exists because Strava's token exchange
- * needs the client secret, which must never reach a browser. Rules it keeps:
- * - Stateless. No database, no accounts, nothing written anywhere.
+ * This is the app's one server piece (made for Strava upload on Nov 21, 2026;
+ * see CLAUDE.md). It exists because Strava's token exchange needs the client
+ * secret, which must never reach a browser. Rules it keeps:
+ * - Nothing is written here. The one thing saved anywhere, a signed-in
+ *   rider's Strava connection, is connections.js's job.
  * - Nothing is logged: no tokens, no ride data, no Strava responses.
  * - The secret is read from the environment here and only here. It is never
  *   put in a response, an error message or a thrown Error.
@@ -113,6 +114,20 @@ export function stravaError(res) {
   return fail(400, 'rejected')
 }
 
+/**
+ * A token request Strava refused, as this app's error. Refused because of the
+ * app's own keys (a wrong or replaced client secret) is not the rider's
+ * doing, and must never read as "the rider removed access". Strava names what
+ * it refused in `errors[].resource`; its docs do not list these replies.
+ */
+export async function tokenError(res) {
+  if (res?.status === 403) return fail(403, 'app_full')
+  if (res?.status !== 400 && res?.status !== 401) return stravaError(res)
+  const errors = (await readJson(res))?.errors
+  const names = (r) => Array.isArray(errors) && errors.some((e) => e?.resource === r)
+  return names('Application') ? fail(503, 'bad_keys') : fail(401, 'unauthorized')
+}
+
 export async function readJson(res) {
   try {
     const body = await res.json()
@@ -131,7 +146,19 @@ export async function tokenRequest(app, params) {
   })
 }
 
-/** The token fields the browser keeps. Everything else Strava sent is dropped. */
+/** POST /oauth/revoke: remove this app's access at Strava. It needs the app's credentials. */
+export async function revokeRequest(app, token) {
+  return strava('/oauth/revoke', {
+    method: 'POST',
+    headers: {
+      authorization: `Basic ${Buffer.from(`${app.id}:${app.secret}`).toString('base64')}`,
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ token }).toString(),
+  })
+}
+
+/** The token fields the app keeps. Everything else Strava sent is dropped. */
 export function tokenReply(body) {
   if (!body || !isToken(body.access_token) || !isToken(body.refresh_token) || !Number.isFinite(body.expires_at)) return null
   const out = { access_token: body.access_token, refresh_token: body.refresh_token, expires_at: Math.round(body.expires_at) }

@@ -257,6 +257,8 @@ export interface EndedRide {
 export interface RideFile {
   rideId: number
   bytes: Uint8Array
+  /** Seconds recorded. */
+  seconds: number
   name: string
   /** Stable for the ride, so Strava can tell a second upload of it. */
   externalId: string
@@ -270,12 +272,43 @@ function cleanStravaMark(v: unknown): recorder.StravaMark | null {
   const m = v as Record<string, unknown>
   const uploadId = digits(m.uploadId)
   const activityId = digits(m.activityId)
-  if (!uploadId && !activityId && m.duplicate !== true) return null
+  if (!uploadId && !activityId && m.duplicate !== true && m.waiting !== true) return null
   return {
     ...(uploadId ? { uploadId } : {}),
     ...(activityId ? { activityId } : {}),
     ...(m.duplicate === true ? { duplicate: true } : {}),
+    ...(m.waiting === true ? { waiting: true } : {}),
     at: typeof m.at === 'number' && Number.isFinite(m.at) ? m.at : 0,
+  }
+}
+
+/** Saved rides Strava does not have yet: waiting to be sent, or sent and not finished there. The newest first. */
+export async function ridesForStrava(): Promise<{ id: number; uploadId: string | null }[]> {
+  const rides = await recorder.listEndedRides()
+  return rides
+    .map((r) => ({ id: r.id, startedAt: r.startedAt, origin: r.origin, mark: cleanStravaMark(r.strava) }))
+    .filter(({ origin, mark }) => origin === 'trainer' && mark && !mark.activityId && !mark.duplicate)
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map(({ id, mark }) => ({ id, uploadId: mark?.uploadId ?? null }))
+}
+
+/**
+ * A saved ride as a file for Strava: built by the same code as Download FIT.
+ * Refused for anything but a ride made on a real trainer: a fake ride
+ * (?fake=1) is never uploadable, and the server refuses its file as well.
+ */
+export async function stravaFile(rideId: number): Promise<RideFile> {
+  const row = await recorder.getRide(rideId)
+  if (!row || row.status !== 'ended') throw new Error('There is no finished ride to upload.')
+  if (row.origin !== 'trainer') throw new Error('Only a ride made on a real trainer can be uploaded.')
+  const samples = await recorder.getSamples(rideId)
+  if (samples.length === 0) throw new Error('Nothing was recorded.')
+  return {
+    rideId,
+    bytes: buildFit(samples, 'trainer'),
+    seconds: samples.length,
+    name: cleanName(row.name),
+    externalId: `weem-watts-${Math.round(samples[0].t / 1000)}`,
   }
 }
 
@@ -1820,25 +1853,6 @@ export class RideController {
     }
   }
 
-  /**
-   * The ended ride as a file for Strava: built by the same code as Download
-   * FIT. Refused for anything but a ride made on a real trainer: a fake ride
-   * (?fake=1) is never uploadable, and the server refuses its file as well.
-   */
-  rideFile = async (): Promise<RideFile> => {
-    if (this.phase !== 'ended' || this.rideRowId === null) throw new Error('There is no finished ride to upload.')
-    if (this.fake || this.rideOrigin !== 'trainer') throw new Error('Only a ride made on a real trainer can be uploaded.')
-    const rideId = this.rideRowId
-    const samples = await recorder.getSamples(rideId)
-    if (samples.length === 0) throw new Error('Nothing was recorded.')
-    return {
-      rideId,
-      bytes: buildFit(samples, 'trainer'),
-      name: this.rideName,
-      externalId: `weem-watts-${Math.round(samples[0].t / 1000)}`,
-    }
-  }
-
   /** Remember this ride's Strava upload on the ride, so a reload does not invite a second one. */
   markStrava = async (rideId: number, mark: recorder.StravaMark | null) => {
     const clean = cleanStravaMark(mark)
@@ -1846,7 +1860,6 @@ export class RideController {
       this.rideStrava = clean
       this.emit()
     }
-    if (!clean) return
     try {
       await recorder.markStrava(rideId, clean)
     } catch (err) {

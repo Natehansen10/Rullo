@@ -1,10 +1,15 @@
 /**
  * Strava upload, browser side. The rider connects once (OAuth), then uploads
- * a finished ride with a click. Nothing here runs on its own: no upload, no
- * post, no request to Strava without a click.
+ * a finished ride: on its own when the ride ends (the rider can turn that
+ * off), or with a click.
  *
- * - The athlete's tokens live in this browser (localStorage), like the
- *   profile and rides. Disconnect clears them and revokes access at Strava.
+ * - Signed in to Rullo, the connection is kept with the rider's account, on
+ *   the server: connect once, and any browser they sign in on can upload. The
+ *   tokens never reach a browser (server/connections.js).
+ * - Signed out, or where the server has no account database, the tokens live
+ *   in this browser (localStorage), as before accounts. The first time a
+ *   signed-in rider's Strava is needed, those move into the account.
+ * - Disconnect clears the connection and revokes access at Strava.
  * - Every call goes through the app's own functions in /api/strava. Strava's
  *   docs say nothing about calling the API from a browser (CORS), and the
  *   token exchange needs the client secret, which only the server has.
@@ -14,18 +19,26 @@
  * Built from Strava's docs as read on Nov 20, 2026 (Authentication, Uploads).
  */
 
+import { account } from './account'
+
 /** The smallest scope that allows an upload. Nothing is read. */
 const SCOPE = 'activity:write'
 const AUTHORIZE_URL = 'https://www.strava.com/oauth/authorize'
 const TOKENS_KEY = 'ww.strava'
 const PENDING_KEY = 'ww.strava.signin'
+/** Per rider: listed in `RIDER_KEYS` (rider.ts). '0' is off; anything else, or nothing, is on. */
+const AUTO_KEY = 'ww.stravaAuto'
+/** A shorter ride than this is a test spin: it waits for a click. */
+export const AUTO_UPLOAD_MIN_S = 120
 /** A sign-in that takes longer than this to come back is not trusted. */
 const SIGNIN_MAX_MS = 15 * 60 * 1000
 /** Refresh when the access token has less than this left. */
 const REFRESH_MARGIN_S = 300
 /** Strava asks for a second or more between checks; processing takes about 2 s on average. */
-const POLL_EVERY_MS = 2000
-const POLL_MAX_TRIES = 30
+const POLL_FIRST_MS = 2000
+/** Then each wait is longer, up to this: a slow ride must not use up Strava's limit on calls. About 75 s in all. */
+const POLL_LAST_MS = 8000
+const POLL_MAX_TRIES = 12
 
 export interface StravaTokens {
   accessToken: string
@@ -35,6 +48,24 @@ export interface StravaTokens {
   athlete: string
 }
 
+/** Does a ride go to Strava on its own when it ends? */
+export function autoUploadOn(): boolean {
+  try {
+    return localStorage.getItem(AUTO_KEY) !== '0'
+  } catch {
+    // Can't tell what the rider chose: leave it to a click.
+    return false
+  }
+}
+
+export function setAutoUpload(on: boolean): void {
+  try {
+    localStorage.setItem(AUTO_KEY, on ? '1' : '0')
+  } catch {
+    // storage unavailable
+  }
+}
+
 export type UploadPhase = 'idle' | 'uploading' | 'processing'
 
 export interface StravaState {
@@ -42,6 +73,8 @@ export interface StravaState {
   setup: 'unknown' | 'on' | 'off'
   /** The connected athlete's name, or null. */
   athlete: string | null
+  /** Kept with the rider's Rullo account, not just in this browser. */
+  inAccount: boolean
   /** Connecting or disconnecting. */
   busy: boolean
   upload: UploadPhase
@@ -53,13 +86,17 @@ export interface StravaState {
 export type UploadResult =
   | { kind: 'done'; activityId: string | null; duplicate: boolean; uploadId: string | null }
   | { kind: 'pending'; uploadId: string }
-  | { kind: 'failed'; message: string }
+  /** `retry`: nothing is wrong with the ride, so sending it later can work. */
+  | { kind: 'failed'; message: string; retry: boolean }
 
 const MESSAGES = {
-  offline: "You're offline. The ride is saved in this browser. Upload it when you're back online.",
-  down: 'Strava is not responding. The ride is saved in this browser. Try again later.',
+  offline: "You're offline.",
+  down: 'Strava is not responding. Try again later.',
   rateLimited: "Strava's rate limit is reached. Try again in 15 minutes.",
   revoked: 'Strava access was removed. Connect again on the Profile tab.',
+  declined: 'Strava was not allowed to upload. Connect again and leave the upload box checked.',
+  badKeys: "Rullo's own Strava keys were not accepted. Whoever runs this site needs to check them (README, Deploy).",
+  appFull: 'Strava turned the connection down. Rullo may be at the number of riders Strava allows it.',
   noPermission: 'Strava did not get permission to upload. Disconnect, connect again, and leave the upload box checked.',
   notSetUp: 'Strava upload is not set up yet.',
   refused: "This ride can't be uploaded.",
@@ -67,6 +104,9 @@ const MESSAGES = {
   cancelled: 'Strava sign-in was cancelled.',
   unverified: 'The Strava sign-in could not be verified. Try connecting again.',
   signInFailed: 'Strava did not accept the sign-in. Try connecting again.',
+  removeByHand: 'Disconnected here. Strava could not be reached to remove access: remove Rullo under Settings, My Apps on strava.com.',
+  signedOut: 'Your Rullo sign-in has expired. Sign in again on the Profile tab, under Account, then upload.',
+  accountDown: "Rullo's account service is not responding. Try again later.",
   stillProcessing: 'Strava is still processing the ride. Check again in a minute.',
 } as const
 
@@ -116,6 +156,8 @@ interface PendingSignIn {
   state?: unknown
   origin?: unknown
   rideId?: unknown
+  /** The Rullo account the connection is for, or null for this browser. */
+  userId?: unknown
   at?: unknown
 }
 
@@ -144,7 +186,15 @@ class Strava {
   private tokens = loadTokens()
   private clientId: string | null = null
   private configAsked: Promise<void> | null = null
-  private state: StravaState = { setup: 'unknown', athlete: this.tokens ? this.tokens.athlete || 'your Strava account' : null, busy: false, upload: 'idle', message: null }
+  /** Can the server keep a connection with an account? */
+  private accountsOn = false
+  /** The signed-in rider, set by the app. */
+  private userId: string | null = null
+  /** Strava did not let Rullo upload last time: ask on its page again, even if it knows Rullo. */
+  private askAgain = false
+  /** The account's connection has been read for `userId`. */
+  private linkP: Promise<void> | null = null
+  private state: StravaState = { setup: 'unknown', athlete: this.tokens ? this.tokens.athlete || 'your Strava account' : null, inAccount: false, busy: false, upload: 'idle', message: null }
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
@@ -167,18 +217,96 @@ class Strava {
    * shows (the Profile tab, an ended ride), never at page load, so the app
    * does not depend on a server. No answer, or an answer that is not ours
    * (local dev), counts as not set up, with nothing in the console.
+   * For a signed-in rider it then reads the connection in their account.
    */
-  checkSetup = (): Promise<void> => {
+  checkSetup = async (): Promise<void> => {
+    await this.readConfig()
+    if (!this.accountsOn || !this.userId) return
+    this.linkP ??= this.readLink(this.userId)
+    await this.linkP
+  }
+
+  /**
+   * After `checkSetup`: is Strava connected? 'unknown' when that could not be
+   * asked (offline, a server down), so a ride is kept waiting, not given up.
+   */
+  connected = (): 'yes' | 'no' | 'unknown' => {
+    if (this.state.athlete) return 'yes'
+    if (!this.configAsked) return 'unknown'
+    return this.accountsOn && this.userId && !this.linkP ? 'unknown' : 'no'
+  }
+
+  /** Who is signed in to Rullo, or null. Nothing is asked of the server until Strava is next needed. */
+  setUser = (userId: string | null) => {
+    if (userId === this.userId) return
+    this.userId = userId
+    this.linkP = null
+    // The last person's connection goes with them; a browser's own shows again.
+    this.set({ inAccount: false, athlete: this.localAthlete() })
+    // Strava is on screen, or was: read this rider's now.
+    if (userId && this.configAsked) void this.checkSetup()
+  }
+
+  private localAthlete = () => (this.tokens ? this.tokens.athlete || 'your Strava account' : null)
+
+  /** One call to our own functions as the signed-in rider. */
+  private async asAccount(path: string, init: RequestInit = {}): Promise<Reply> {
+    const jwt = await account.accessToken()
+    if (!jwt) return { status: 401, body: { error: 'signed_out' } }
+    return call(path, { ...init, headers: { ...(init.headers as Record<string, string>), 'x-rullo-account': jwt } })
+  }
+
+  /** What the account has. A connection made in this browser before moves in when the account has none. */
+  private async readLink(userId: string): Promise<void> {
+    const r = await this.asAccount('/api/strava/account')
+    if (this.userId !== userId) return
+    if (r.status !== 200) {
+      // No answer: this browser's own connection, if any, still works. Ask again next time.
+      this.linkP = null
+      return
+    }
+    let connected = r.body?.connected === true
+    let athlete = r.body?.athlete
+    const mine = this.tokens
+    if (!connected && mine) {
+      const moved = await this.asAccount('/api/strava/account', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refresh_token: mine.refreshToken, athlete: mine.athlete }),
+      })
+      // Strava may have changed the tokens on the way: a connection that could not be saved comes back.
+      const back = this.tokensFrom(moved, mine.athlete)
+      if (back) {
+        this.tokens = back
+        saveTokens(back)
+      }
+      connected = moved.status === 200 && moved.body?.connected === true
+      athlete = moved.body?.athlete
+      const refused = errorOf(moved) === 'unauthorized'
+      if (this.userId !== userId || (!connected && !refused)) {
+        if (this.userId === userId) this.linkP = null
+        if (!connected) return
+      }
+    }
+    // The account has it now, or Strava no longer accepts it: either way this browser's copy is done.
+    this.tokens = null
+    saveTokens(null)
+    if (this.userId !== userId) return this.set({ athlete: null })
+    this.set({ inAccount: true, athlete: connected ? (typeof athlete === 'string' && athlete) || 'your Strava account' : null })
+  }
+
+  private readConfig = (): Promise<void> => {
     this.configAsked ??= (async () => {
       const r = await call('/api/strava/config')
       const id = r.body?.client_id
       if (r.status === 200 && r.body?.configured === true && typeof id === 'string' && /^\d{1,12}$/.test(id)) {
         this.clientId = id
+        this.accountsOn = r.body.accounts === true
         this.set({ setup: 'on' })
       } else {
         this.set({ setup: 'off' })
-        // Offline is not "not set up": ask again next time.
-        if (r.status === 0) this.configAsked = null
+        // Offline, or a server having trouble, is not "not set up": ask again next time.
+        if (r.status === 0 || r.status >= 500) this.configAsked = null
       }
     })()
     return this.configAsked
@@ -200,7 +328,7 @@ class Strava {
     const bytes = crypto.getRandomValues(new Uint8Array(16))
     const state = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
     try {
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state, origin: window.location.origin, rideId, at: Date.now() }))
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state, origin: window.location.origin, rideId, userId: this.state.inAccount ? this.userId : null, at: Date.now() }))
     } catch {
       this.set({ busy: false, message: 'This browser blocks the storage the Strava sign-in needs.' })
       return
@@ -209,7 +337,7 @@ class Strava {
       client_id: this.clientId,
       redirect_uri: `${window.location.origin}/`,
       response_type: 'code',
-      approval_prompt: 'auto',
+      approval_prompt: this.askAgain ? 'force' : 'auto',
       scope: SCOPE,
       state,
     })
@@ -245,12 +373,27 @@ class Strava {
     // The rider can untick a permission on Strava's page. Without upload there is nothing to connect.
     const granted = (q.get('scope') ?? '').split(/[ ,]+/)
     if (!granted.includes(SCOPE)) {
-      this.set({ message: MESSAGES.noPermission })
+      this.askAgain = true
+      this.set({ message: MESSAGES.declined })
       return { ok: false, rideId }
     }
 
     this.set({ busy: true, message: null })
-    const r = await call('/api/strava/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })
+    const send = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) }
+    if (typeof pending.userId === 'string') {
+      // Made for a Rullo account: only that account may have it. The page has just loaded: wait to know who is signed in.
+      await account.accessToken()
+      const same = account.getSnapshot().user?.id === pending.userId
+      const r = same ? await this.asAccount('/api/strava/account', send) : { status: 401, body: { error: 'signed_out' } }
+      const ok = r.status === 200 && r.body?.connected === true
+      this.set({ busy: false, message: ok ? null : this.failure(r, MESSAGES.signInFailed) })
+      if (ok) {
+        this.linkP = null
+        await this.checkSetup()
+      }
+      return { ok, rideId }
+    }
+    const r = await call('/api/strava/token', send)
     const t = this.tokensFrom(r, '')
     if (!t) {
       this.set({ busy: false, message: this.failure(r, MESSAGES.signInFailed) })
@@ -278,6 +421,10 @@ class Strava {
     const e = errorOf(r)
     if (r.status === 0) return navigator.onLine === false ? MESSAGES.offline : MESSAGES.down
     if (e === 'not_configured') return MESSAGES.notSetUp
+    if (e === 'bad_keys') return MESSAGES.badKeys
+    if (e === 'app_full') return MESSAGES.appFull
+    if (e === 'signed_out') return MESSAGES.signedOut
+    if (e === 'account_down') return MESSAGES.accountDown
     if (e === 'rate_limited') return MESSAGES.rateLimited
     if (e === 'strava_down' || r.status >= 500) return MESSAGES.down
     if (e === 'no_permission') return MESSAGES.noPermission
@@ -285,6 +432,12 @@ class Strava {
     if (e === 'not_fit' || e === 'not_a_trainer_ride' || e === 'too_large' || e === 'bad_request' || e === 'forbidden') return MESSAGES.refused
     return fallback
   }
+
+  /** What happens next to a ride that did not get through. */
+  private withNext = (message: string) =>
+    autoUploadOn()
+      ? `${message.replace(/ Try again.*$/, '')} The ride is saved in this browser and goes to Strava on its own once Rullo can send it.`
+      : `${message} The ride is saved in this browser.`
 
   /** Forget the connection here, for good or because Strava no longer accepts it. */
   private forget(message: string | null) {
@@ -295,6 +448,13 @@ class Strava {
 
   /** Clear the tokens here and revoke this app's access at Strava. */
   disconnect = async () => {
+    if (this.state.inAccount) {
+      if (this.state.busy) return
+      this.set({ busy: true, message: null })
+      const r = await this.asAccount('/api/strava/account', { method: 'DELETE' })
+      if (r.status !== 200) return this.set({ busy: false, message: this.failure(r, MESSAGES.down) })
+      return this.forget(r.body?.revoked === true ? null : MESSAGES.removeByHand)
+    }
     const t = this.tokens
     if (!t || this.state.busy) return
     this.set({ busy: true, message: null })
@@ -303,8 +463,21 @@ class Strava {
     this.forget(
       r.status === 200 || errorOf(r) === 'unauthorized'
         ? null
-        : 'Disconnected here. Strava could not be reached to remove access: remove Rullo under Settings, My Apps on strava.com.',
+        : MESSAGES.removeByHand,
     )
+  }
+
+  /**
+   * The rider is deleting their Rullo account: remove access at Strava first,
+   * since the account's saved connection goes with it. Never stops the
+   * delete. Returns false when the rider has to remove Rullo at Strava by hand.
+   */
+  leaveAccount = async (): Promise<boolean> => {
+    await this.checkSetup()
+    if (!this.accountsOn) return true
+    const r = await this.asAccount('/api/strava/account', { method: 'DELETE' })
+    if (r.status === 200) this.forget(null)
+    return r.status === 200 && r.body?.revoked === true
   }
 
   /**
@@ -328,7 +501,13 @@ class Strava {
   }
 
   /** One call with the rider's token; on a refusal, refresh once and try again. */
-  private async authed(send: (token: string) => Promise<Reply>): Promise<Reply | { revoked: true }> {
+  private async authed(path: string, init: RequestInit = {}): Promise<Reply | { revoked: true }> {
+    if (this.state.inAccount) {
+      // The server has the token, and refreshes it.
+      const r = await this.asAccount(path, init)
+      return errorOf(r) === 'unauthorized' ? { revoked: true } : r
+    }
+    const send = (token: string) => call(path, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${token}` } })
     for (const force of [false, true]) {
       const t = await this.freshToken(force)
       if ('fail' in t) return t.revoked ? { revoked: true } : t.fail
@@ -339,58 +518,62 @@ class Strava {
   }
 
   /**
-   * Upload one ride and wait for Strava to process it. Always from a click.
+   * Upload one ride and wait for Strava to process it.
    * `resumeUploadId`: an upload Strava already has; only ask how it is doing.
+   * `onAccepted`: Strava has the file, under this id. Called before the wait, which the rider may cut short by closing the tab.
    */
-  upload = async (file: { bytes: Uint8Array; name: string; externalId: string } | null, resumeUploadId: string | null = null): Promise<UploadResult> => {
-    if (this.state.upload !== 'idle') return { kind: 'failed', message: 'An upload is already running.' }
+  upload = async (file: { bytes: Uint8Array; name: string; externalId: string } | null, resumeUploadId: string | null = null, onAccepted?: (uploadId: string) => Promise<void>): Promise<UploadResult> => {
+    if (this.state.upload !== 'idle') return { kind: 'failed', message: 'An upload is already running.', retry: true }
     const done = (result: UploadResult): UploadResult => {
-      this.set({ upload: 'idle', message: result.kind === 'failed' ? result.message : result.kind === 'pending' ? MESSAGES.stillProcessing : null })
+      this.set({ upload: 'idle', message: result.kind === 'failed' ? result.retry ? this.withNext(result.message) : result.message : result.kind === 'pending' ? MESSAGES.stillProcessing : null })
       return result
     }
     const failed = (r: Reply | { revoked: true }, fallback: string): UploadResult => {
       if ('revoked' in r) {
+        // Strava also answers this way when upload was not allowed: show its page in full next time.
+        this.askAgain = true
         this.forget(MESSAGES.revoked)
-        return { kind: 'failed', message: MESSAGES.revoked }
+        return { kind: 'failed', message: MESSAGES.revoked, retry: true }
       }
       if (errorOf(r) === 'not_configured') this.set({ setup: 'off' })
-      return done({ kind: 'failed', message: this.failure(r, fallback) })
+      const message = this.failure(r, fallback)
+      return done({ kind: 'failed', message, retry: message !== MESSAGES.refused && message !== MESSAGES.fake })
     }
     /** What Strava says about the upload: finished, failed, or still working (null). */
     const read = (b: Record<string, unknown> | null, uploadId: string | null): UploadResult | null => {
-      if (!b) return { kind: 'failed', message: MESSAGES.down }
+      if (!b) return { kind: 'failed', message: MESSAGES.down, retry: true }
       if (b.duplicate === true) return { kind: 'done', activityId: isDigits(b.duplicate_of) ? b.duplicate_of : null, duplicate: true, uploadId }
-      if (typeof b.error === 'string' && b.error) return { kind: 'failed', message: `Strava could not use the file: ${b.error.slice(0, 160)}` }
+      if (typeof b.error === 'string' && b.error) return { kind: 'failed', message: `Strava could not use the file: ${b.error.slice(0, 160)}`, retry: false }
       if (isDigits(b.activity_id)) return { kind: 'done', activityId: b.activity_id, duplicate: false, uploadId }
-      if (typeof b.status === 'string' && /deleted/i.test(b.status)) return { kind: 'failed', message: 'The activity was deleted on Strava.' }
+      if (typeof b.status === 'string' && /deleted/i.test(b.status)) return { kind: 'failed', message: 'The activity was deleted on Strava.', retry: false }
       return null
     }
 
     this.set({ upload: resumeUploadId ? 'processing' : 'uploading', message: null })
     let uploadId = resumeUploadId
     if (!uploadId) {
-      if (!file) return done({ kind: 'failed', message: MESSAGES.refused })
+      if (!file) return done({ kind: 'failed', message: MESSAGES.refused, retry: false })
       const q = new URLSearchParams({ name: file.name, external_id: file.externalId })
-      const r = await this.authed((token) =>
-        call(`/api/strava/upload?${q.toString()}`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
-          body: file.bytes,
-        }),
-      )
+      const r = await this.authed(`/api/strava/upload?${q.toString()}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: file.bytes,
+      })
       if ('revoked' in r || r.status !== 200) return failed(r, MESSAGES.refused)
       const first = read(r.body, isDigits(r.body?.id) ? r.body.id : null)
       if (first) return done(first)
-      if (!isDigits(r.body?.id)) return done({ kind: 'failed', message: MESSAGES.down })
+      if (!isDigits(r.body?.id)) return done({ kind: 'failed', message: MESSAGES.down, retry: true })
       uploadId = r.body.id
+      await onAccepted?.(uploadId)
       this.set({ upload: 'processing' })
     }
 
     for (let i = 0; i < POLL_MAX_TRIES; i++) {
-      await sleep(POLL_EVERY_MS)
-      const id = uploadId
-      const r = await this.authed((token) => call(`/api/strava/upload?id=${id}`, { headers: { authorization: `Bearer ${token}` } }))
+      await sleep(Math.min(POLL_FIRST_MS * 1.3 ** i, POLL_LAST_MS))
+      const r = await this.authed(`/api/strava/upload?id=${uploadId}`)
       if ('revoked' in r) return failed(r, MESSAGES.down)
+      // Strava does not know this upload: send the file again. It spots a ride it already has.
+      if (errorOf(r) === 'rejected') return done({ kind: 'failed', message: 'Strava lost track of the upload.', retry: true })
       if (r.status !== 200) {
         // Strava has the file. A hiccup while asking is not a failed upload: it can be checked again.
         this.set({ upload: 'idle', message: `${this.failure(r, MESSAGES.down)} Strava has the ride; press Check upload.` })

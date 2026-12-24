@@ -108,6 +108,8 @@ Compare the calories Strava shows with the ride's work in kJ. They should match 
 
 ## Part C: Strava upload (Nov 21, 2026)
 
+Changed Dec 23, 2026: a signed-in rider's connection is kept with their account, and a ride uploads when it ends. See `docs/strava-account.md`; where the two differ, that one is current.
+
 ### What was built
 
 - **Profile, Strava block:** connect, the connected athlete's name, disconnect.
