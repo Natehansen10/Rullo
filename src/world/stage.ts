@@ -287,13 +287,14 @@ class Stage {
     if (real > 0) this.times[this.timed++ % TIMED] = real
     this.spin += (this.cadence - this.spin) * (1 - Math.exp(-dt * 3))
     this.phase += (dt * this.spin * Math.PI * 2) / 60
+    // Before the draw: resizing the canvas clears it, so after the draw it would show a black frame.
+    if (real < 500) this.pace(real / 1000)
     try {
       world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4), this.phase)
     } catch (err) {
       this.fail(err)
       return
     }
-    if (real < 500) this.pace(real / 1000)
   }
 
   /** Drops the size of the picture, then the grass, when the computer cannot keep up, so the ride stays smooth. */
