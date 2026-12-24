@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { powerBars } from '../lib/powerBars'
 import { targetPct, targetWatts, zoneAt, type Interval } from '../lib/workout'
 
 /**
@@ -51,28 +52,14 @@ export function Skyline({ intervals, ftpW, totalS, labels = false, className = '
   )
 }
 
-/** A finished ride's power as the same skyline: every slice in the color of the zone it was ridden in. */
-export function PowerSkyline({ powerW, ftpW, className = '' }: { powerW: number[]; ftpW: number; className?: string }) {
-  const N = 220
-  const bars = useMemo(() => {
-    const out: { y: number; z: number }[] = []
-    const size = powerW.length / N
-    const avg: number[] = []
-    for (let i = 0; i < N; i++) {
-      const cut = powerW.slice(Math.floor(i * size), Math.max(Math.floor(i * size) + 1, Math.floor((i + 1) * size)))
-      avg.push(cut.reduce((a, b) => a + b, 0) / Math.max(1, cut.length))
-    }
-    const top = Math.max(...avg, 1) * 1.04
-    avg.forEach((v, i) => {
-      // The color follows a short average, so an effort on the edge of two zones reads as one block.
-      const near = avg.slice(Math.max(0, i - 4), i + 5).filter((x) => Math.abs(x - v) < 30)
-      out.push({ y: 100 - (v / top) * 100, z: zoneAt((near.reduce((a, b) => a + b, 0) / near.length / ftpW) * 100, ftpW) })
-    })
-    return out
-  }, [powerW, ftpW])
+const BARS = 220
+
+/** A finished ride's power as the same skyline: every bar in the color of the zone it was ridden in. */
+export function PowerSkyline({ powerW, ftpW, draw = false }: { powerW: number[]; ftpW: number; /** Drawn in left to right, the way it was ridden: the finish screen, once. */ draw?: boolean }) {
+  const bars = useMemo(() => powerBars(powerW, ftpW, BARS), [powerW, ftpW])
   return (
-    <div className={`pg-skyline pg-skyline-power ${className}`} aria-hidden>
-      <svg viewBox={`0 0 ${N} 100`} preserveAspectRatio="none">
+    <div className={`pg-skyline pg-skyline-power ${draw ? 'pg-skyline-draw' : ''}`} aria-hidden>
+      <svg viewBox={`0 0 ${BARS} 100`} preserveAspectRatio="none">
         <defs>
           {[1, 2, 3, 4, 5, 6, 7].map((z) => (
             <linearGradient key={z} id={`pg-p${z}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
@@ -82,7 +69,7 @@ export function PowerSkyline({ powerW, ftpW, className = '' }: { powerW: number[
           ))}
         </defs>
         {bars.map((b, i) => (
-          <rect key={i} x={i + 0.12} width={0.76} y={b.y} height={100 - b.y} fill={`url(#pg-p${b.z})`} />
+          <rect key={i} x={i + 0.12} width={0.76} y={100 - b.h * 100} height={b.h * 100} fill={`url(#pg-p${b.zone})`} />
         ))}
       </svg>
     </div>

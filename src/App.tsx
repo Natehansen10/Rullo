@@ -673,17 +673,19 @@ export default function App() {
   const lost = live && (s.connection.kind === 'failed' || s.connection.kind === 'disconnected')
   /**
    * The summary on screen is the ride that just ended. It is the finish
-   * screen: the ride's buttons are the top bar's, with the same primary as on
-   * the ended Ride tab, and the page has no Download FIT of its own.
+   * screen: the ride's buttons are the top bar's and the page has no Download
+   * FIT of its own. Its primary is Save as a picture, as on every summary.
    */
   const endedId = s.ended?.id ?? null
   const finished = route === 'summary' && endedId !== null && endedId === summaryId
-  /** A summary opened from Home's history has its own primary, Download FIT. */
+  /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
+  /** The page opens on a picture that runs up behind the top bar. */
+  const overPicture = route === 'home' || route === 'summary'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
-    historySummary ||
+    route === 'summary' ||
     route === 'workout' ||
     route === 'builder' ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
@@ -821,7 +823,7 @@ export default function App() {
           {s.canDownload && (
             <Button
               // One primary: Upload to Strava when it is on offer, else Download FIT.
-              variant={homeSide || (showUpload && !!st.athlete && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
+              variant={pagePrimary || (showUpload && !!st.athlete && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
               onClick={() => void ride.download()}
             >
               Download FIT
@@ -990,8 +992,8 @@ export default function App() {
 
   return (
     <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>
-      {/* On Home the picture runs up behind the bar. */}
-      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${route === 'home' ? 'pg-top-over' : ''}`}`}>
+      {/* The picture runs up behind the bar. */}
+      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${overPicture ? 'pg-top-over' : ''}`}`}>
         <div className="flex items-center gap-8">
           <a href={href('home')} className="flex items-center no-underline">
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
@@ -1020,7 +1022,7 @@ export default function App() {
           />
         </main>
       ) : route === 'summary' && summaryId !== null ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main>
           <RideSummaryPage
             key={summaryId}
             rideId={summaryId}
