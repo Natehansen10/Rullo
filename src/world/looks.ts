@@ -153,6 +153,7 @@ export const inkOf = (l: Daylight, k: Kind): string => (l === 'night' ? NIGHT_IN
 export const NIGHT_SKY = `
     float h=max(d.y,0.); c=mix(uHorizon,uZenith,1.-exp(-h*4.2));
     vec3 ax=normalize(vec3(.55,.42,-.72)); float mw=exp(-pow(dot(d,ax)*3.6,2.)); 
-    vec2 mp=vec2(atan(d.z,d.x)*3.,d.y*5.); float dust=vn(mp*1.7)*.5+vn(mp*4.1)*.3+vn(mp*9.)*.2; c+=vec3(.05,.06,.095)*mw*smoothstep(.25,.85,dust);
+    vec2 m1=vec2(atan(d.z,d.x)*3.,d.y*5.), m2=vec2(atan(-d.z,-d.x)*3.+20.,d.y*5.); // each has a seam where the other has none
+    float dust=mix(vn(m2*1.7)*.5+vn(m2*4.1)*.3+vn(m2*9.)*.2, vn(m1*1.7)*.5+vn(m1*4.1)*.3+vn(m1*9.)*.2, smoothstep(-.25,.25,d.x)); c+=vec3(.05,.06,.095)*mw*smoothstep(.25,.85,dust);
     for(int i=0;i<3;i++){ float s=90.+float(i)*85.; vec3 q=d*s, id=floor(q); float r=h21(id.xy+id.z*17.3+float(i)*7.); vec3 f=fract(q)-.5; 
       float on=step(.965-.03*mw,r); float b=on*(1.-smoothstep(0.,.34,length(f)))*(.4+2.4*pow(fract(r*91.7),4.)); c+=b*mix(vec3(.7,.82,1.),vec3(1.,.85,.66),fract(r*37.))*(.55+.45*sin(uTime*1.5+r*400.))*smoothstep(.0,.09,d.y)*1.5; }`

@@ -29,9 +29,11 @@ export function useSlidingChip<T extends HTMLElement>(selected: unknown): { trac
     // Measured to the fraction of a pixel, from the track's padding box (where the chip's 0,0 is).
     const t = track.getBoundingClientRect()
     const o = on.getBoundingClientRect()
-    chip.style.width = `${o.width}px`
-    chip.style.height = `${o.height}px`
-    chip.style.transform = `translate(${o.left - t.left - track.clientLeft}px, ${o.top - t.top - track.clientTop}px)`
+    // Inside a zoomed box (the riding world's controls in a small window) rects are in window pixels, styles are not.
+    const z = (track as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1
+    chip.style.width = `${o.width / z}px`
+    chip.style.height = `${o.height / z}px`
+    chip.style.transform = `translate(${(o.left - t.left) / z - track.clientLeft}px, ${(o.top - t.top) / z - track.clientTop}px)`
     if (snap) {
       void chip.offsetWidth
       chip.style.transition = ''
