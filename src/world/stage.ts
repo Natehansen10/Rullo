@@ -10,6 +10,7 @@
  * It only reads the ride. Nothing here can reach the trainer.
  */
 import type { Course } from '../lib/course'
+import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, rememberDetail, rememberedDetail } from './detail'
 import { Follower } from './follow'
 import { makeRoad, type Road } from './path'
 import * as THREE from 'three'
@@ -20,13 +21,13 @@ import { World } from './world'
 const AWAY_MS = 5 * 60_000
 /** No frame for this long means the window was hidden, not slow. */
 const AWAY_FRAME_MS = 3000
-/** Under this many frames a second for a few seconds, the picture gets a little coarser. */
-const SLOW_FPS = 48
+/** Under this many frames a second for PATIENCE_S, the picture gets plainer, once, and stays so. */
+const SLOW_FPS = 50
+const PATIENCE_S = 6
+/** A graphics card that needs less than this is not what is slow: a browser saving battery holds itself to 30 a second. */
+const EASY_MS = 12
 /** Still under this at the coarsest: say so. */
 const TOO_SLOW_FPS = 18
-
-/** The most pixels to start with: a 2560 x 1440 picture. Sharper costs smoothness and cannot be seen from the saddle. */
-const MOST_PIXELS = 2560 * 1440
 /** Frames the readout looks at: about the last 5 seconds. */
 const TIMED = 300
 
@@ -37,8 +38,12 @@ export interface StageStats {
   low: number
   width: number
   height: number
-  /** 1 is everything; less is thinner grass. */
-  detail: number
+  /** 1 is everything, `levels` the least. */
+  level: number
+  levels: number
+  /** Milliseconds a frame takes the graphics card (null: the browser does not say) and the processor. */
+  gpuMs: number | null
+  cpuMs: number
   gpu: string
 }
 
@@ -67,6 +72,8 @@ class Stage {
   /** Each fill has a number; a newer one makes the older one's result void. */
   private job = 0
   private ready = false
+  private warmed = false
+  private sized = ''
   private light: Daylight = 'day'
   private cadence = 0
   /** The cadence the legs turn at: it follows the readings instead of jumping with them. */
@@ -82,8 +89,10 @@ class Stage {
   private lastM = 0
   private v = 0
 
-  private ratio = Math.min(window.devicePixelRatio || 1, 2)
-  private quality = 1
+  private level = rememberedDetail()
+  /** The level was picked by timing real frames. Once per page. */
+  private tuned = false
+  private cpu = 0
   private frames = 0
   private framesS = 0
   private slowFor = 0
@@ -161,9 +170,12 @@ class Stage {
     return {
       fps: (1000 * n) / t.reduce((a, b) => a + b, 0),
       low: 1000 / t[Math.min(n - 1, Math.floor(n * 0.99))],
-      width: canvas.width,
-      height: canvas.height,
-      detail: this.quality,
+      width: world.drawn.w,
+      height: world.drawn.h,
+      level: this.level + 1,
+      levels: DETAILS.length,
+      gpuMs: world.timer.ms,
+      cpuMs: this.cpu,
       gpu: world.gpu(),
     }
   }
@@ -198,7 +210,7 @@ class Stage {
       this.world = new World(canvas, this.road, this.light)
       this.world.director.calm = prefersLessMotion()
       for (const k of this.marks) this.world.mark(this.road.fromRide(k.m), k.watts, k.color)
-      this.world.quality = this.quality
+      this.world.setDetail(DETAILS[this.level])
       this.host.append(canvas)
       this.fit()
     } catch (err) {
@@ -219,10 +231,18 @@ class Stage {
     try {
       const s = road.fromRide(rideM)
       const done = await world.fill(s, (p) => {
-        if (job === this.job) this.events?.progress(p)
+        if (job === this.job) this.events?.progress(p * 0.9)
         return job === this.job
       })
       if (!done || job !== this.job) return
+      if (!this.warmed) {
+        await world.warm()
+        if (job !== this.job) return
+        this.warmed = true
+        this.events?.progress(0.95)
+        await this.tune(world, s, () => job === this.job)
+        if (job !== this.job) return
+      }
       this.follower.reset(rideM, performance.now())
       this.lastM = rideM
       this.lastS = s
@@ -234,6 +254,30 @@ class Stage {
     } catch (err) {
       if (job === this.job) this.fail(err)
     }
+  }
+
+  /** Draws real frames behind the loading screen and picks the most detail this computer has time for. */
+  private async tune(world: World, s: number, go: () => boolean): Promise<void> {
+    if (this.tuned) return
+    for (;;) {
+      const ms: number[] = []
+      // The first ones are slow: the card wakes up, and new sizes are set up.
+      for (let i = 0; i < 9; i++) {
+        const t0 = performance.now()
+        world.frame(s, 0, 0, i / 60, 0)
+        world.sync()
+        ms.push(performance.now() - t0)
+        if (i > 1 && ms[i] > 150) break
+        await new Promise((r) => setTimeout(r))
+        if (!go()) return
+      }
+      const cost = Math.min(...ms.slice(1))
+      if (cost <= FRAME_BUDGET_MS || this.level >= LAST_DETAIL) break
+      // Far too slow: no need to try every level on the way down.
+      this.level = Math.min(LAST_DETAIL, this.level + (cost > FRAME_BUDGET_MS * 3 ? 2 : 1))
+      world.setDetail(DETAILS[this.level])
+    }
+    this.tuned = true
   }
 
   private fail(err: unknown): void {
@@ -250,14 +294,19 @@ class Stage {
   private fit(): void {
     const { host, world } = this
     if (!host || !world || host.clientWidth === 0) return
-    const most = Math.sqrt(MOST_PIXELS / (host.clientWidth * host.clientHeight))
-    world.resize(host.clientWidth, host.clientHeight, Math.min(this.ratio, most))
+    const w = host.clientWidth,
+      h = host.clientHeight,
+      size = `${w} ${h} ${window.devicePixelRatio}`
+    if (this.sized === size) return
+    this.sized = size
+    world.resize(w, h, Math.min(window.devicePixelRatio || 1, 2))
   }
 
   private start(): void {
     if (this.raf || !this.host || !this.ready) return
     this.lastFrame = performance.now()
     this.timed = 0
+    this.frames = this.framesS = this.slowFor = 0
     this.land()
     this.raf = requestAnimationFrame(this.loop)
   }
@@ -287,37 +336,37 @@ class Stage {
     if (real > 0) this.times[this.timed++ % TIMED] = real
     this.spin += (this.cadence - this.spin) * (1 - Math.exp(-dt * 3))
     this.phase += (dt * this.spin * Math.PI * 2) / 60
-    // Before the draw: resizing the canvas clears it, so after the draw it would show a black frame.
+    // Before the draw, so the new size is drawn in this same frame.
     if (real < 500) this.pace(real / 1000)
     try {
+      const t0 = performance.now()
       world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4), this.phase)
+      this.cpu += (performance.now() - t0 - this.cpu) * 0.05
     } catch (err) {
       this.fail(err)
       return
     }
   }
 
-  /** Drops the size of the picture, then the grass, when the computer cannot keep up, so the ride stays smooth. */
+  /** Slow for a while: one level down, for good. It never goes back up during a ride, so the picture does not swing. */
   private pace(dt: number): void {
     this.frames++
     this.framesS += dt
     if (this.framesS < 2) return
     const fps = this.frames / this.framesS
     this.frames = this.framesS = 0
-    if (fps >= SLOW_FPS) {
+    const gpu = this.world?.timer.ms ?? null
+    if (fps >= SLOW_FPS || (gpu !== null && gpu < EASY_MS)) {
       this.slowFor = 0
       return
     }
-    if (++this.slowFor < 2) return
+    this.slowFor += 2
+    if (this.slowFor < PATIENCE_S) return
     this.slowFor = 0
-    // From what is really drawn, which on a big screen is already less than `ratio`.
-    if (this.world) this.ratio = Math.min(this.ratio, this.world.renderer.getPixelRatio())
-    if (this.ratio > 0.75) {
-      this.ratio = Math.max(0.75, this.ratio * 0.8)
-      this.fit()
-    } else if (this.quality > 0.45) {
-      this.quality -= 0.25
-      if (this.world) this.world.quality = this.quality
+    if (this.level < LAST_DETAIL) {
+      this.level++
+      rememberDetail(this.level)
+      this.world?.setDetail(DETAILS[this.level])
     } else if (fps < TOO_SLOW_FPS && !this.toldSlow) {
       this.toldSlow = true
       this.events?.slow()
@@ -333,6 +382,8 @@ class Stage {
     this.canvas = null
     this.road = null
     this.course = undefined
+    this.warmed = false
+    this.sized = ''
     canvas?.removeEventListener('webglcontextlost', this.lost)
     canvas?.remove()
     world?.dispose()

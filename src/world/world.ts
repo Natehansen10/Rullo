@@ -10,10 +10,12 @@ import { newPoint, type Road, type RoadPoint } from './path'
 import { spruce, aspen, tuft, flowers, rock } from './plants'
 import type { Daylight } from '../lib/daylight'
 import { Director } from './camera'
+import { DETAILS, type Detail } from './detail'
 import { inkOf, lookGlsl, lookUniforms, MOODS, NIGHT_SKY, PULSES, type Kind } from './looks'
 import { Post } from './post'
 import { Rider } from './rider'
 import { summit, tops } from './marks'
+import { GpuTimer } from './timer'
 
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b)
 const GLSL_NOISE = `
@@ -51,7 +53,13 @@ const MOONLIGHT = C(0.38, 0.66, 1.05)
 type Uniforms = ReturnType<typeof makeUniforms>
 type FarAttribute = 'position' | 'normal' | 'color'
 type Plant = 'spruce' | 'aspen' | 'rock'
-type TreeSet = 'spruceNear' | 'spruceFar' | 'aspenNear' | 'aspenFar' | 'rock'
+type TreeSet = 'spruceNear' | 'spruceFar' | 'spruceTiny' | 'aspenNear' | 'aspenFar' | 'aspenTiny' | 'rock'
+/** Trees further than this are a few triangles: they are a few pixels tall. */
+const TINY_M = 450
+/** Grass further than this has fewer, wider blades. */
+const THIN_GRASS_M = 32
+/** Milliseconds a frame may spend planting grass. The rest waits for the next frame, so no frame is late. */
+const GRASS_MS = 1.2
 
 interface Tree {
   k: Plant
@@ -130,8 +138,11 @@ export class World {
   private beat = 0
   private readonly beats = Array.from({ length: PULSES }, () => ({ r: 0, a: 0 }))
   private sunAz: number | null = null
-  /** 1 draws everything; less thins the grass and brings the simple trees closer. */
-  quality = 1
+  readonly timer: GpuTimer
+  private detail: Detail = DETAILS[0]
+  private growing: { k: number; g: THREE.Group; more: Generator<void, void> } | null = null
+  /** One of each thing that comes and goes, kept so its shader is ready before it is first seen and is never thrown away. */
+  private readonly spares = new THREE.Group()
   private readonly path: Road
   private readonly land: Land
   private readonly scene = new THREE.Scene()
@@ -143,6 +154,7 @@ export class World {
   private readonly mats: Materials
   private readonly trees: Record<TreeSet, THREE.InstancedMesh>
   private readonly gTuft = tuft(9, 11)
+  private readonly gTuftFar = tuft(4, 11, 2.1)
   private readonly gFlower = flowers(5)
   private readonly gPost = new THREE.CylinderGeometry(0.055, 0.07, 1.5, 5)
   private readonly gPole = new THREE.CylinderGeometry(0.1, 0.15, 9.4, 6)
@@ -151,6 +163,7 @@ export class World {
   /** Shapes many meshes share: never thrown away with one of them. */
   private readonly shared = new Set<THREE.BufferGeometry>([
     this.gTuft,
+    this.gTuftFar,
     this.gFlower,
     this.gPost,
     this.gPole,
@@ -195,6 +208,7 @@ export class World {
     this.tops = tops(path)
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
     this.post = new Post(r, style)
+    this.timer = new GpuTimer(r.getContext() as WebGL2RenderingContext)
     r.shadowMap.enabled = true
     r.shadowMap.type = THREE.PCFShadowMap
     this.sun.castShadow = true
@@ -236,11 +250,15 @@ export class World {
       this.mat(glow && style === 'night' && o.map ? { ...o, emissiveMap: o.map, emissive: C(glow, glow, glow) } : o, {}, o.map ? 'board' : kind)
     for (const t of this.tops) this.marks.push(summit(path, t, ground, make))
     this.marks.forEach((m) => this.scene.add(m))
-    this.mood()
+    this.spares.add(this.sign(1, new THREE.Vector3(), path.at(0)))
+    if (!this.tops.length) this.spares.add(summit(path, path.len / 2, ground, make))
+    this.spares.visible = false
+    this.scene.add(this.spares)
+    this.light()
   }
 
   /** Sets the light. The sun stands ahead of the rider where the ride begins, and stays there as the road turns. */
-  private mood() {
+  private light() {
     const m = MOODS[this.style],
       U = this.U,
       h = this.here,
@@ -574,9 +592,11 @@ export class World {
     }
     return {
       spruceNear: inst(spruce(19, 11, 3), this.mats.spruce, 2600),
-      spruceFar: inst(spruce(6, 5, 5), this.mats.spruce, 16000, false),
+      spruceFar: inst(spruce(6, 5, 5), this.mats.spruce, 5000, false),
+      spruceTiny: inst(spruce(3, 3, 5), this.mats.spruce, 16000, false),
       aspenNear: inst(aspen(620, 0.033, 7), this.mats.aspen, 700),
-      aspenFar: inst(aspen(70, 0.1, 8), this.mats.aspen, 4000, false),
+      aspenFar: inst(aspen(70, 0.1, 8), this.mats.aspen, 1600, false),
+      aspenTiny: inst(aspen(30, 0.13, 8), this.mats.aspen, 4000, false),
       rock: inst(rock(4), this.mats.plain, 1600),
     }
   }
@@ -733,7 +753,8 @@ export class World {
       this.chunks.set(q.k, { i: q.i, j: q.j, res: q.res, mesh, trees: old?.trees ?? this.chunkTrees(q.i, q.j) })
       did = true
     }
-    if (did) this.treesDirty = true
+    // Once, when the last square is in: each time means sorting every tree and sending them all again.
+    if (did && !this.queue.length) this.treesDirty = true
     return this.queue.length
   }
 
@@ -743,14 +764,14 @@ export class World {
     this.treesDirty = false
     this.treesAt = { x, z }
     const T = this.trees,
-      n: Record<TreeSet, number> = { spruceNear: 0, spruceFar: 0, aspenNear: 0, aspenFar: 0, rock: 0 },
-      nearD = 115 * this.quality
+      n: Record<TreeSet, number> = { spruceNear: 0, spruceFar: 0, spruceTiny: 0, aspenNear: 0, aspenFar: 0, aspenTiny: 0, rock: 0 },
+      nearD = 115 * Math.max(0.3, this.detail.plants)
     for (const c of this.chunks.values())
       for (const t of c.trees) {
         const d = Math.hypot(t.x - x, t.z - z),
           ahead = (t.x - x) * this.here.dx + (t.z - z) * this.here.dz
         if ((t.k === 'rock' && d > 260) || (d > 90 && ahead < d * 0.25)) continue
-        const k: TreeSet = t.k === 'rock' ? 'rock' : `${t.k}${d < nearD ? 'Near' : 'Far'}`,
+        const k: TreeSet = t.k === 'rock' ? 'rock' : `${t.k}${d < nearD ? 'Near' : d < TINY_M ? 'Far' : 'Tiny'}`,
           o = T[k]
         if (n[k] >= o.instanceMatrix.count) continue
         const wide = t.k === 'spruce' ? 0.95 + (t.t % 1) * 0.35 : 1.05
@@ -764,8 +785,14 @@ export class World {
       }
     for (const k of Object.keys(n) as TreeSet[]) {
       T[k].count = n[k]
-      T[k].instanceMatrix.needsUpdate = true
-      if (T[k].instanceColor) T[k].instanceColor.needsUpdate = true
+      if (!n[k]) continue
+      // Only the ones in use go to the graphics card, not the whole buffer.
+      for (const a of [T[k].instanceMatrix, T[k].instanceColor]) {
+        if (!a) continue
+        a.clearUpdateRanges()
+        a.addUpdateRange(0, n[k] * a.itemSize)
+        a.needsUpdate = true
+      }
     }
   }
 
@@ -911,22 +938,23 @@ export class World {
     return g
   }
 
-  /** Grass and flowers on both sides of 10 m of road. */
-  private buildGrass(k: number) {
+  /** Grass and flowers on both sides of 10 m of road, a few tufts at a time: it stops at each yield and `g` is whole at the end. */
+  private *growGrass(k: number, g: THREE.Group): Generator<void, void> {
     const R = rng(k * 31337 + 5),
       path = this.path,
       land = this.land,
       s0 = k * GRASS_SEG,
-      n = 2300,
+      n = Math.round(2300 * this.detail.plants),
+      // Fewer tufts spread wider, so the verge still looks full.
+      wide = this.detail.plants ** -0.3,
       q = newPoint(),
-      c: Rgb = [0, 0, 0],
-      g = new THREE.Group()
+      c: Rgb = [0, 0, 0]
     const m = new THREE.InstancedMesh(this.gTuft, this.mats.grass, n),
       f = new THREE.InstancedMesh(this.gFlower, this.mats.flower, 45),
       o = path.at(s0)
     m.receiveShadow = f.receiveShadow = true
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)
-    f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(135), 3)
+    const tints = (m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)),
+      heads = (f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(135), 3))
     let a = 0,
       b = 0
     const petals = [
@@ -936,6 +964,7 @@ export class World {
       [0.75, 0.16, 0.1],
     ]
     for (let i = 0; i < n; i++) {
+      if (i % 50 === 49) yield
       const side = R() < 0.5 ? -1 : 1,
         off = 4.25 + 30 * Math.pow(R(), 2),
         s = s0 + R() * GRASS_SEG,
@@ -956,16 +985,16 @@ export class World {
       this.M.compose(
         this.V.set(x - o.x, h - o.y, z - o.z),
         this.Q.setFromAxisAngle(this.UP, r3 * 6.28),
-        this.S.set(0.5 + tall * 0.95, tall, 0.5 + tall * 0.95),
+        this.S.set((0.5 + tall * 0.95) * wide, tall, (0.5 + tall * 0.95) * wide),
       )
       this.M.toArray(m.instanceMatrix.array, a * 16)
-      m.instanceColor.array.set([c[0] * v * 1.12, c[1] * v * 1.12, c[2] * v], a * 3)
+      tints.array.set([c[0] * v * 1.12, c[1] * v * 1.12, c[2] * v], a * 3)
       a++
       const patch = noise(x / 16 + 50, z / 16)
       if (b < 45 && patch > 0.22 && r2 > 0.72 && off > 5.2 && off < 22) {
         this.S.set(0.7, tall * 1.35 + 0.1, 0.7)
         this.M.compose(this.V, this.Q, this.S).toArray(f.instanceMatrix.array, b * 16)
-        f.instanceColor.array.set(petals[Math.floor(clamp(noise(x / 45, z / 45 + 9) * 2 + 2, 0, 3.99))], b * 3)
+        heads.array.set(petals[Math.floor(clamp(noise(x / 45, z / 45 + 9) * 2 + 2, 0, 3.99))], b * 3)
         b++
       }
     }
@@ -973,10 +1002,37 @@ export class World {
     f.count = b
     g.add(m, f)
     g.position.set(o.x, o.y, o.z)
+    yield
     m.computeBoundingSphere()
     f.computeBoundingSphere()
+  }
+  private buildGrass(k: number) {
+    const g = new THREE.Group()
+    for (const _ of this.growGrass(k, g));
     return g
   }
+  /** Plants the verge ahead a little every frame. A whole piece at once made one frame in every few seconds late. */
+  private plant() {
+    const t0 = performance.now()
+    this.slide(this.grass, GRASS_SEG, 20, 150, null)
+    const G = this.growing
+    if (G && !this.wants(G.k)) this.growing = null
+    while (performance.now() - t0 < GRASS_MS) {
+      if (!this.growing) {
+        const k = this.missing[0]
+        if (k === undefined) return
+        const g = new THREE.Group()
+        this.growing = { k, g, more: this.growGrass(k, g) }
+      }
+      if (!this.growing.more.next().done) continue
+      this.scene.add(this.growing.g)
+      this.grass.set(this.growing.k, this.growing.g)
+      this.growing = null
+      return
+    }
+  }
+  private missing: number[] = []
+  private readonly wants = (k: number) => this.missing.includes(k)
 
   /** Give back what one object holds on the graphics card, but never a shape or material that others still use. */
   private release(o: THREE.Object3D) {
@@ -996,8 +1052,9 @@ export class World {
     size: number,
     back: number,
     ahead: number,
-    build: (k: number) => THREE.Group,
-    limit: number,
+    /** Null: only clear away and list what is missing, nearest first. */
+    build: ((k: number) => THREE.Group) | null,
+    limit = 0,
   ) {
     const k0 = Math.floor((this.s - back) / size),
       k1 = Math.floor((this.s + ahead) / size),
@@ -1013,7 +1070,12 @@ export class World {
         o.traverse((m) => this.release(m))
         map.delete(k)
       }
-    for (const k of [...want].sort((a, b) => Math.abs(a - now) - Math.abs(b - now)))
+    const near = [...want].sort((a, b) => Math.abs(a - now) - Math.abs(b - now))
+    if (!build) {
+      this.missing = near.filter((k) => !map.has(k))
+      return this.missing.length
+    }
+    for (const k of near)
       if (!map.has(k)) {
         if (made < limit) {
           const o = build.call(this, k)
@@ -1101,7 +1163,7 @@ export class World {
    */
   async fill(s: number, onProgress: (share: number) => boolean): Promise<boolean> {
     this.path.at(s, this.here)
-    this.mood()
+    this.light()
     this.sunAz ??= Math.atan2(this.U.uSun.value.z, this.U.uSun.value.x)
     this.steer(s, 0, 0)
     this.moveTo(s, 0, 0, true)
@@ -1216,21 +1278,22 @@ export class World {
     U.uZone.value.lerp(this.zone, 1 - Math.exp(-dt * 3))
     for (const m of this.marks) m.visible = m.children[0].position.distanceTo(this.camera.position) < 2500
     this.slide(this.segs, SEG, 120, 1000, this.buildSeg, 1)
-    this.slide(this.grass, GRASS_SEG, 20, 150, this.buildGrass, 1)
-    this.updateChunks(3)
-    this.updateFar(1.5)
+    this.plant()
+    this.updateChunks(2)
+    this.updateFar(1)
     this.placeTrees()
     for (const [k, g] of this.grass) {
       const m = g.children[0] as THREE.InstancedMesh,
         d = Math.abs((k + 0.5) * GRASS_SEG - s)
-      m.count = Math.floor(m.userData.n * this.quality * clamp(1.15 - d / 75, 0.1, 1))
+      m.count = Math.floor(m.userData.n * clamp(1.15 - d / 75, 0.1, 1))
+      m.geometry = d < THIN_GRASS_M ? this.gTuft : this.gTuftFar
     }
     const c = this.camera.position,
       e = this.here,
       dir = this.U.uSun.value,
       tx = c.x + e.dx * 60,
       tz = c.z + e.dz * 60,
-      q = (170 / 2048) * 8
+      q = (170 / this.detail.shadow) * 8
     this.sun.target.position.set(Math.round(tx / q) * q, this.cam.y, Math.round(tz / q) * q)
     this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 420)
     this.range.position.set(c.x, lerp(this.range.position.y, this.cam.y, 0.002), c.z)
@@ -1239,7 +1302,9 @@ export class World {
     const on = sp.z < 1 && Math.abs(sp.x) < 1.5
     const keep = this.post.shafts
     if (!on) this.post.shafts = 0
+    this.timer.begin()
     this.post.render(this.scene, this.camera, time)
+    this.timer.end()
     this.post.shafts = keep
   }
 
@@ -1259,13 +1324,79 @@ export class World {
       this.U.uPulse.value[i].set(b.r, b.a)
     })
   }
+  /** w, h: the size on the page. ratio: screen pixels to one of those. The 3D picture itself may be drawn smaller (see Detail). */
   resize(w: number, h: number, ratio: number) {
-    this.renderer.setPixelRatio(ratio)
-    this.renderer.setSize(w, h, false)
-    this.post.resize(Math.round(w * ratio), Math.round(h * ratio))
+    this.size = { w, h, ratio }
+    this.fit()
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
+  private size = { w: 4, h: 4, ratio: 1 }
+  /** Pixels the 3D picture is drawn at. */
+  readonly drawn = { w: 4, h: 4 }
+  private fit() {
+    const { w, h } = this.size,
+      ratio = Math.min(this.size.ratio, Math.sqrt(this.detail.screen / (w * h)))
+    // Setting the size clears the canvas, so only when it changes.
+    if (Math.abs(this.renderer.domElement.width - Math.floor(w * ratio)) + Math.abs(this.renderer.domElement.height - Math.floor(h * ratio)) > 0) {
+      this.renderer.setPixelRatio(ratio)
+      this.renderer.setSize(w, h, false)
+    }
+    const k = Math.min(1, Math.sqrt(this.detail.pixels / (w * h * ratio * ratio)))
+    this.drawn.w = Math.max(4, Math.round(w * ratio * k))
+    this.drawn.h = Math.max(4, Math.round(h * ratio * k))
+    this.post.resize(this.drawn.w, this.drawn.h, this.detail.samples, 1 / k)
+    this.timer.reset()
+  }
+
+  /** Draw more or less. Grass already planted is thinned, never added to. */
+  setDetail(d: Detail) {
+    if (d === this.detail) return
+    const share = d.plants / this.detail.plants
+    if (share < 1) for (const g of this.grass.values()) (g.children[0] as THREE.InstancedMesh).userData.n *= share
+    if (d.shadow !== this.detail.shadow) {
+      const sh = this.sun.shadow
+      sh.mapSize.set(d.shadow, d.shadow)
+      sh.map?.dispose()
+      sh.map = null
+    }
+    this.detail = d
+    this.growing = null
+    this.treesDirty = true
+    this.fit()
+  }
+
+  /**
+   * Gets every shader ready and every shape onto the graphics card, behind the loading screen. Without it the first
+   * mile sign, summit or near tree stops the picture for up to a second, on Windows most of all.
+   */
+  async warm(): Promise<void> {
+    const seen: [THREE.Object3D, boolean, boolean][] = []
+    this.scene.traverse((o) => seen.push([o, o.visible, o.frustumCulled]))
+    const show = () => seen.forEach(([o]) => ((o.visible = true), (o.frustumCulled = false)))
+    const back = () => seen.forEach(([o, v, f]) => ((o.visible = v), (o.frustumCulled = f)))
+    // Compiled side by side where the browser can, so the page stays alive meanwhile.
+    show()
+    this.post.aim()
+    const ready = this.renderer.compileAsync(this.scene, this.camera)
+    this.renderer.setRenderTarget(null)
+    back()
+    await ready
+    // One real picture of everything: the shadows have shaders of their own, and shapes are sent on first use.
+    show()
+    this.post.shafts = Math.max(this.post.shafts, 0.01)
+    this.post.render(this.scene, this.camera, 0)
+    this.sync()
+    back()
+    this.light()
+  }
+
+  /** Waits until the graphics card has drawn everything it was given. */
+  sync() {
+    const gl = this.renderer.getContext()
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.onePixel)
+  }
+  private readonly onePixel = new Uint8Array(4)
 
   /** The graphics card's name, as the browser gives it. */
   gpu(): string {

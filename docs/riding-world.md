@@ -32,7 +32,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 
 **For other pages:** `dayOrNight()` and `onDaylight()` in `src/lib/daylight.ts`; `new World(canvas, road, 'day' | 'night')`; `stage.drop()` brings the camera down from the sky at the start of a ride.
 
-**Not checked:** smoothness on a real graphics card (press P and read the first number), and a real ride on the Kickr.
+**Not checked:** smoothness after the Dec 24, 2026 speed work on Nate's laptop (press P and read all three lines), and a real ride on the Kickr.
 
 **Ride test**
 
@@ -86,7 +86,9 @@ Nothing sent to the trainer changed: `ble.ts`, `ftms.ts`, `heartRate.ts`, `recor
 - **A new dependency: three.js** (MIT). It is a separate file (about 150 kB compressed) that loads the first time the world is shown. Nothing is fetched from anywhere else.
 - **The world plays about 1.6 readings behind the numbers.** The trainer reports about once a second. Playing slightly behind lets the road move smoothly and never past a reading that has arrived.
 - **It never rolls backward.** An auto-pause takes back a few feet of distance. The world holds its place and lets the ride catch up.
-- **It looks after slow computers.** Under 42 frames a second it draws fewer pixels. Under 18 it says Numbers may be better. If it cannot draw at all, the Ride tab shows Numbers and says why.
+- **It looks after slow computers.** There are five levels of detail (`src/world/detail.ts`). Behind the loading screen it draws real frames, times them, and keeps the most detail that fits. If the ride still runs under 50 frames a second for 6 seconds it goes one level down and stays there; it never goes back up mid ride, because a picture that keeps changing looks worse than a plainer one. The lower level is remembered on that computer for 3 days (`ww.world-detail`, about the computer, so not a rider's key). When the browser times the graphics card (`src/world/timer.ts`) and the card has time to spare, the level is left alone: the browser is holding the frames back, usually to save battery. Under 18 frames a second at the last level it says Numbers may be better. If it cannot draw at all, the Ride tab shows Numbers and says why.
+- **No frame does a big job.** Grass ahead is planted a little every frame, and every shader is made ready behind the loading screen (`World.warm`). Anything new in the world must be in the scene, or in `spares`, by then, or its first sight stops the picture.
+- **Nate's laptop is the one to make smooth:** Windows, Intel Core Ultra 7, Intel graphics, no Nvidia card. Before this work it read 34 and 25 fps, slowest 4 and 6 (Dec 24, 2026).
 - **Reduced motion** starts on Numbers. The rider can still choose World.
 - **Test Hills is a perfect circle,** so the world bends it. Distance and hills are unchanged. A real GPX is ridden as it is.
 - **No Peloton name, logo or artwork.** The layout idea is borrowed; the look is Rullo's.

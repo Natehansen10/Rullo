@@ -22,7 +22,8 @@ export class Post {
 
   constructor(private readonly r: THREE.WebGLRenderer, look: Daylight) {
     const rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o })
-    this.full = rt({ samples: 4, depthBuffer: true })
+    // Half the memory of half floats, which is what slows a graphics chip that shares the computer's memory.
+    this.full = rt({ type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples: 4, depthBuffer: true })
     this.small = [rt(), rt(), rt(), rt()]
     this.rays = rt()
     const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
@@ -42,11 +43,17 @@ export class Post {
       { t: { value: null }, sun: { value: this.sun } },
     )
     this.last = mat(
-      `varying vec2 vUv; uniform sampler2D t,b1,b2,rays; uniform float ex,bloom,shafts,time;
+      `varying vec2 vUv; uniform sampler2D t,b1,b2,rays; uniform float ex,bloom,shafts,time,sharp; uniform vec2 px;
       float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
       vec3 aces(vec3 v){ mat3 a=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); v=a*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(b*v,0.,1.); }
       vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
-      void main(){ vec3 c=texture2D(t,vUv).rgb;
+      vec3 tm(vec3 c){ return c/(1.+max(c.r,max(c.g,c.b))); }
+      /* Drawn smaller than the screen: sharpen on the way up, never past what the neighbors hold, so edges get no halo. */
+      vec3 crisp(){ vec3 e=tm(texture2D(t,vUv).rgb); if(sharp<=0.) return texture2D(t,vUv).rgb;
+        vec3 a=tm(texture2D(t,vUv+vec2(px.x,0.)).rgb), b=tm(texture2D(t,vUv-vec2(px.x,0.)).rgb), c=tm(texture2D(t,vUv+vec2(0.,px.y)).rgb), d=tm(texture2D(t,vUv-vec2(0.,px.y)).rgb);
+        vec3 lo=min(e,min(min(a,b),min(c,d))), hi=max(e,max(max(a,b),max(c,d)));
+        vec3 o=clamp(e+(e*4.-a-b-c-d)*sharp,lo,hi); return o/max(1.-max(o.r,max(o.g,o.b)),1e-3); }
+      void main(){ vec3 c=crisp();
         c+=(texture2D(b1,vUv).rgb*.6+texture2D(b2,vUv).rgb*.7)*bloom;
         if(shafts>0.) c+=texture2D(rays,vUv).rgb*shafts;
         vec2 q=vUv-.5; c*=1.-dot(q,q)*.55; c=srgb(aces(c*ex/.6)); c+=(h(gl_FragCoord.xy+fract(time)*91.)-.5)*.012;
@@ -59,6 +66,8 @@ export class Post {
         bloom: { value: 0 },
         shafts: { value: 0 },
         time: { value: 0 },
+        sharp: { value: 0 },
+        px: { value: new THREE.Vector2() },
         rays: { value: null },
       },
     )
@@ -67,10 +76,22 @@ export class Post {
     this.scene.add(this.quad)
   }
 
-  resize(w: number, h: number): void {
+  /** w, h: what is drawn. up: how many times larger the screen is. */
+  resize(w: number, h: number, samples: number, up: number): void {
+    if (this.full.samples !== samples) {
+      this.full.samples = samples
+      this.full.dispose()
+    }
     this.full.setSize(w, h)
+    this.last.uniforms.px.value.set(1 / w, 1 / h)
+    this.last.uniforms.sharp.value = up > 1.05 ? Math.min(0.3, (up - 1) * 0.5) : 0
     this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2))
     this.small.forEach((t, i) => t.setSize(Math.max(2, w >> (i < 2 ? 2 : 4)), Math.max(2, h >> (i < 2 ? 2 : 4))))
+  }
+
+  /** Points the renderer at the picture's own target, so shaders are made ready for it. */
+  aim(): void {
+    this.r.setRenderTarget(this.full)
   }
 
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
