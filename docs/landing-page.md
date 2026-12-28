@@ -11,16 +11,22 @@ Dec 28, 2026. Nate asked for a promotional page with images of the app, what it 
 
 ## The ride
 
-212 frames, shot inside the riding world. A canvas draws the one for the place scrolled to (`src/landing/scrub.ts`). Computers get 1440 px frames (about 11 MB, spread-out ones first, so scrolling works after the first few). Phones get every second frame, cropped tall (2.5 MB). A browser that asks to save data, or for less motion, gets a few.
+212 frames, shot inside the riding world in 4K. A canvas draws the one for the place scrolled to (`src/landing/scrub.ts`). There are two sets:
+
+- **To scroll through:** 1920 px, about 16 MB (spread-out ones first, so scrolling works after the first few). Phones get every second frame, cropped tall, 4 MB.
+- **At rest:** the same frame in 4K (3840 x 2160, or 1344 x 2160 on a phone), 100 to 400 KB, fetched only where the scroll stops and faded in. Every second frame has one, so the ride always comes to rest on one of those. On Dec 28, 2026 Nate said the pictures looked blurry on his screen: the first version had 1440 px frames only.
+
+A screen no wider than the scrolling set gets no 4K frames. A browser that asks to save data gets a few frames and no 4K. One that asks for less motion gets a few frames, and the 4K picture at each caption.
 
 The watts are written by hand to fit the pictures. Speed comes from the app's own physics, grade and miles from the road.
 
 To shoot it again, when the world's look changes:
 
 1. `npx vite --port 5199`, and make a folder `f` where you run the shooter.
-2. `node scripts/landing/shoot.cjs drop`, then `steep`, `climb`, `night`, `finish`. About a minute each. Playwright must be installed.
-3. `python3 scripts/landing/pack.py f`
-4. `node scripts/landing/samples.cjs` makes the workout cards and the sample ride summary again.
+2. `node scripts/landing/shoot.cjs drop`, then `steep`, `climb`, `night`, `finish`. A few minutes each. Do not edit `src` while it runs: the dev server reloads the page and the run stops. Playwright must be installed.
+3. `node scripts/covers/cam.cjs z 3840 2400 0/1 night a8,b2,d2,c4,a4,c2,d1` shoots the power slider's pictures into a folder `z`.
+4. `python3 scripts/landing/pack.py f z`
+5. `node scripts/landing/samples.cjs` makes the workout cards and the sample ride summary again.
 
 `public/brand/share.jpg` is the picture a shared link shows.
 

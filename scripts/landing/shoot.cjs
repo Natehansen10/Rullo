@@ -1,7 +1,7 @@
 // Shoots one stretch of the landing page ride, frame by frame, from the real world. See docs/landing-page.md.
 // node scripts/landing/shoot.cjs <drop|steep|climb|night|finish>  -> frames in ./f
 const { chromium } = require('playwright'), fs=require('fs')
-const [name,every='1',W='1600',H='900']=process.argv.slice(2)
+const [name,every='1',W='3840',H='2160',stop]=process.argv.slice(2)
 const C={ // s: ride meters at start; sec: simulated length; n: frames
   steep:{light:'day',m:4100,sec:26,n:44,v:6.5,w:271,z:4},
   drop:{light:'day',m:500,sec:6,n:40,v:9,w:185,z:3,drop:1},
@@ -26,6 +26,8 @@ const C={ // s: ride meters at start; sec: simulated length; n: frames
   const w=new World(cv,r,c.light,meet)
   w.friend?.dress(Object.fromEntries([['jersey',''],['trim','-trim'],['stripe',''],['helmet','-helmet']].map(([k,x])=>[k,col('--ww-kit-celeste'+x)]).concat([['bike',col('--ww-bike-crema')]])))
   const tops=w.tops; let s=s0; if(s===null){const hi=tops.reduce((a,t)=>r.ele(t)>r.ele(a)?t:a,tops[0]); s=hi+c.top}
+  // A ride draws at most 2560 x 1440. These pictures are for 4K screens.
+  w.setDetail({pixels:1e9,screen:1e9,samples:4,plants:1,shadow:4096})
   w.resize(W,H,1)
   await document.fonts.load("700 46px 'Archivo Variable'")
   const zone=w.zone.clone().set(col(`--ww-z${c.z}`))
@@ -48,6 +50,6 @@ const C={ // s: ride meters at start; sec: simulated length; n: frames
  },[C,+W,+H])
  fs.writeFileSync(`f/${name}-road.json`,JSON.stringify(info)); console.log(name,JSON.stringify({...info,ele:0}))
  const log=[]; const E=+every
- for(let i=0;i<C.n;i+=E){const T=Date.now();const [d,...m]=await p.evaluate(dt=>go(dt),i?C.sec/C.n*E:.03);fs.writeFileSync(`f/${name}-${String(i).padStart(3,'0')}.jpg`,Buffer.from(d.split(',')[1],'base64'));log.push([i,...m]);if(i<E*2)console.log(name,i,Date.now()-T,'ms',m.join())}
+ for(let i=0;i<Math.min(C.n,+stop||C.n);i+=E){const T=Date.now();const [d,...m]=await p.evaluate(dt=>go(dt),i?C.sec/C.n*E:.03);fs.writeFileSync(`f/${name}-${String(i).padStart(3,'0')}.jpg`,Buffer.from(d.split(',')[1],'base64'));log.push([i,...m]);if(i<E*2)console.log(name,i,Date.now()-T,'ms',m.join())}
  fs.writeFileSync(`f/${name}-log.json`,JSON.stringify(log)); console.log(name,'done'); await b.close()
 })()
