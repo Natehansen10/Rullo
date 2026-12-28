@@ -12,9 +12,12 @@ const urls = (files: Record<string, string>) => {
   for (const k in files) out[Number(/(\d+)\.webp$/.exec(k)![1])] = files[k]
   return out
 }
-/** One address per frame. Tall ones, for phones, are every second frame. */
+/** One address per frame, to scroll through. Tall ones, for phones, are every second frame. */
 export const WIDE = urls(import.meta.glob<string>('./wide/*.webp', { query: '?url', import: 'default', eager: true }))
 const TALL = urls(import.meta.glob<string>('./tall/*.webp', { query: '?url', import: 'default', eager: true }))
+/** Every second frame again, in 4K. Too heavy to scroll through, so one is fetched only where the scroll rests. */
+export const WIDE_4K = urls(import.meta.glob<string>('./wide4k/*.webp', { query: '?url', import: 'default', eager: true }))
+const TALL_4K = urls(import.meta.glob<string>('./tall4k/*.webp', { query: '?url', import: 'default', eager: true }))
 
 export const FRAMES = data.log.length
 /** Meters along the road, elevation in meters and grade in %, per frame. */
@@ -27,8 +30,12 @@ export const FTP_W = 250
 export const RIDER: RiderParams = { massKg: 92, cdaM2: 0.34 }
 /** Share of the way to the scrolled place covered in one frame: a wheel's steps become a glide. */
 const EASE = 0.16
-/** Never draw more pixels than the frames have. */
-const MAX_DPR = 1.5
+/** Never draw more pixels than a 4K frame has. */
+const MAX_PX = { wide: 3840, tall: 1344 }
+/** How wide the frames to scroll through are: a screen this small needs nothing sharper. */
+const SCROLL_PX = { wide: 1920, tall: 840 }
+/** The resting picture comes in over this many frames, so it sharpens and does not jump. */
+const SHARPEN = 8
 /** Loaded first and spread out, then the ones between, so a fast scroll always has a frame near. */
 const PASSES = [16, 8, 4, 2, 1]
 const AT_ONCE = 8
@@ -81,6 +88,9 @@ export function startScrub(p: ScrubParts): () => void {
   const zoneColor = ZONES.map((z) => colors.getPropertyValue(`--ww-z${z.zone}`).trim())
   let set = WIDE
   let frames: (HTMLImageElement | undefined)[] = []
+  /** The 4K picture of the frame at rest, and how far in it is, 0 to 1. */
+  let sharp: { i: number; im: HTMLImageElement; in: number } | null = null
+  let asked = -1
   let load = 0
   let at = 0
   let want = 0
@@ -107,6 +117,7 @@ export function startScrub(p: ScrubParts): () => void {
     paint(nearest(i), 1)
     const cut = CUTS.find((c) => at < c && at > c - FADE)
     if (cut && !still.matches) paint(nearest(cut), (at - (cut - FADE)) / FADE)
+    else if (sharp && sharp.i === at) paint(sharp.im, sharp.in)
     for (const c of p.captions) {
       const shown = Math.min(c.from < 0 ? 1 : clamp((at - c.from) / 4, 0, 1), clamp((c.to - at) / 4, 0, 1))
       c.el.style.opacity = String(shown)
@@ -134,13 +145,37 @@ export function startScrub(p: ScrubParts): () => void {
   const tick = () => {
     raf = 0
     const left = want - at
+    if (sharp && sharp.i !== at) sharp = null
+    if (sharp && sharp.in < 1) {
+      sharp.in = Math.min(1, sharp.in + 1 / SHARPEN)
+      dirty = true
+    }
     const next = still.matches || Math.abs(left) < 0.05 ? want : at + left * EASE
     if (dirty || next !== at) {
       at = next
       dirty = false
       draw()
     }
-    if (at !== want) wake()
+    if (at !== want || (sharp && sharp.in < 1)) wake()
+    else sharpen()
+  }
+  /** At rest: the same frame again, with every pixel the screen can show. */
+  const sharpen = () => {
+    const big = set === TALL ? TALL_4K : WIDE_4K
+    if (saveData || asked === at || !big[at] || p.canvas.width <= (set === TALL ? SCROLL_PX.tall : SCROLL_PX.wide)) return
+    asked = at
+    const i = at
+    const im = new Image()
+    im.src = big[i]
+    // Read before it is drawn, so the page never stops for it.
+    im.decode().then(
+      () => {
+        if (stopped || at !== i || want !== i) return
+        sharp = { i, im, in: 0 }
+        wake()
+      },
+      () => {},
+    )
   }
   const wake = () => {
     if (!stopped) raf ||= requestAnimationFrame(tick)
@@ -150,10 +185,13 @@ export function startScrub(p: ScrubParts): () => void {
     const share = clamp(-p.ride.getBoundingClientRect().top / (p.ride.offsetHeight - innerHeight), 0, 1)
     const i = share * (FRAMES - 1)
     // Less motion: one still picture per caption, and no travel between them.
-    want = still.matches ? middle(p.captions.find((c) => i < c.to) ?? p.captions[p.captions.length - 1]) : i
+    want = still.matches ? middle(p.captions.find((c) => i < c.to) ?? p.captions[p.captions.length - 1]) : restAt(i)
+    if (want !== at) asked = -1
     wake()
   }
-  const middle = (c: Caption) => (c.from < 0 ? 0 : Math.round((c.from + Math.min(c.to, FRAMES - 1)) / 2))
+  /** The nearest frame with a 4K picture, and never halfway through a fade. */
+  const restAt = (i: number) => CUTS.find((c) => i < c && i > c - FADE) ?? 2 * Math.round(i / 2)
+  const middle = (c: Caption) => (c.from < 0 ? 0 : 2 * Math.round((c.from + Math.min(c.to, FRAMES - 1)) / 4))
 
   const fetchAll = async () => {
     const mine = ++load
@@ -189,13 +227,15 @@ export function startScrub(p: ScrubParts): () => void {
 
   const onSize = () => {
     const box = p.canvas.getBoundingClientRect()
-    const dpr = Math.min(devicePixelRatio || 1, MAX_DPR)
+    const now = box.width < box.height * 0.8 ? TALL : WIDE
+    const dpr = Math.min(devicePixelRatio || 1, (now === TALL ? MAX_PX.tall : MAX_PX.wide) / box.width)
     p.canvas.width = Math.round(box.width * dpr)
     p.canvas.height = Math.round(box.height * dpr)
-    const now = box.width < box.height * 0.8 ? TALL : WIDE
+    asked = -1
     if (now !== set || load === 0) {
       set = now
       frames = []
+      sharp = null
       void fetchAll()
     }
     dirty = true
