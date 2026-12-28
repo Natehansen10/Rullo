@@ -34,7 +34,7 @@ export const beforeStart = (t: TogetherState): boolean => (t.status === 'open' |
 export const atTheLine = (t: TogetherState, s: RideSnapshot): boolean =>
   beforeStart(t) && (s.phase === 'idle' || s.phase === 'ready') && !s.resuming && !s.recovery
 
-function useCopy(text: string): [string, () => void] {
+export function useCopy(text: string): [string, () => void] {
   const [said, setSaid] = useState('')
   useEffect(() => {
     if (!said) return
@@ -268,18 +268,35 @@ function useStart(s: RideSnapshot, t: TogetherState): { word: string; press: (()
   return { word: 'Start', press: f ? together.go : null, note: theirs }
 }
 
-/** The start line, over the world: the two riders wait under the arch. */
-export function StartLine({ s, t }: { s: RideSnapshot; t: TogetherState }) {
-  const count = useCountdown(t.goAt)
-  const { word, press, note } = useStart(s, t)
+/** A rider on their own at the start line, straight from setting up the ride. */
+export interface SoloLine {
+  /** When the countdown ends, or null before Start. */
+  goAt: number | null
+  start: () => void
+  leave: () => void
+}
+
+/** The same for a rider on their own: nobody to wait for. */
+function soloStart(s: RideSnapshot, start: () => void): ReturnType<typeof useStart> {
+  if (s.phase === 'ready' && s.connection.kind === 'connected') return { word: 'Start', press: start, note: 'Ready when you are' }
+  const busy = s.connection.kind === 'connecting' || s.connection.kind === 'reconnecting'
+  const press = busy || !s.supported || s.pairing ? null : () => ride.connect()
+  return { word: busy ? 'Connecting' : s.phase === 'ready' ? 'Reconnect' : 'Connect', press, note: 'Wake your trainer' }
+}
+
+/** The start line, over the world: the riders wait under the arch. `solo`: there is one. */
+export function StartLine({ s, t, solo }: { s: RideSnapshot; t: TogetherState; solo?: SoloLine }) {
+  const count = useCountdown(solo ? solo.goAt : t.goAt)
+  const two = useStart(s, t)
+  const { word, press, note } = solo ? soloStart(s, solo.start) : two
   const [said, copy] = useCopy(t.code ? inviteLink(t.code) : '')
   const what = [s.workout ? shortName(s.workout.workout.name) : 'Free ride', s.course?.course.name ?? 'Flat road']
-  const alone = t.host && (!t.friend || t.lost)
+  const alone = !solo && t.host && (!t.friend || t.lost)
   return (
     <section className="ww-world-line" aria-label="The start line">
       <div>
-        <h2>Insieme.</h2>
-        <p>{[t.friend ? `You and ${t.friend.name}` : 'You and a friend', ...what].join(' · ')}</p>
+        <h2>{solo ? 'Andiamo.' : 'Insieme.'}</h2>
+        <p>{[...(solo ? [] : [t.friend ? `You and ${t.friend.name}` : 'You and a friend']), ...what].join(' · ')}</p>
       </div>
       {count !== null ? (
         <div role="timer" aria-live="assertive" className="ww-world-count">

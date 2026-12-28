@@ -34,8 +34,10 @@ interface HomePageProps {
   riderName: string | null
   /** To the Workout tab, to pick a course and a workout. */
   onSetup: () => void
-  /** To the Ride tab. */
+  /** To the Ride tab, or to setting up a ride when nothing is picked. */
   onRide: () => void
+  /** To pick another road and workout. */
+  onChange: () => void
   /** To one workout's page on the Workout tab. */
   onOpen: (workoutId: string) => void
   /** A ride was deleted for good. */
@@ -118,7 +120,7 @@ function Week({ rides, today }: { rides: RideSummary[] | null; today: number }) 
  * workouts, the last rides, the season and every ride. Read-only: nothing
  * here changes a ride in progress.
  */
-export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: HomePageProps) {
+export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDeleted }: HomePageProps) {
   const signedIn = !!useAccount().user
   const { version: synced } = useSync()
   /** Null until the first rides are read. Newest first; may be the top of the list only while `complete` is false. */
@@ -205,6 +207,8 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
   const course = waiting ? null : (s.course?.course ?? null)
   const workout = waiting ? null : s.workout
   const picked = workout ? s.workouts.find((w) => w.id === workout.workout.id) : null
+  /** Nothing is picked: the button starts the picking. */
+  const unset = next.change && !course && !workout
   /** The newest ride that set a best: the one card that says so. */
   const newestBest = rides?.find((r) => prs.has(r.id))?.id ?? null
 
@@ -233,7 +237,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
             <span className="pg-eyebrow">{next.eyebrow ?? (riderName ? `Ready when you are, ${riderName}` : 'Ready when you are')}</span>
-            <h1 data-next-title>{waiting ? 'Unfinished ride' : workout ? shortName(workout.workout.name) : 'Free ride'}</h1>
+            <h1 data-next-title>{waiting ? 'Unfinished ride' : workout ? shortName(workout.workout.name) : unset ? (complete && rides?.length === 0 ? 'Your first ride' : 'Your next ride') : 'Free ride'}</h1>
             <p className="pg-facts">
               {started ? (
                 <>
@@ -246,7 +250,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
                 <>
                   {workout && <span>{workout.workout.rampTest ? 'Ramp test' : `${Math.round(workout.totalS / 60)} min`}</span>}
                   {picked && levelOf(picked) && <span>{levelOf(picked)}</span>}
-                  <span>{course?.name ?? 'Flat road'}</span>
+                  <span>{unset ? 'Pick a road and a workout' : (course?.name ?? 'Flat road')}</span>
                   {course && <span>{(course.lengthM / METERS_PER_MILE).toFixed(1)} mi</span>}
                   {course && <span>{Math.round(course.ascentM * FEET_PER_METER).toLocaleString()} ft</span>}
                 </>
@@ -256,8 +260,8 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
               <button type="button" className="pg-cta" onClick={onRide}>
                 {next.button}
               </button>
-              {next.change && (
-                <button type="button" className="pg-ghost" onClick={onSetup}>
+              {next.change && !unset && (
+                <button type="button" className="pg-ghost" onClick={onChange}>
                   Change
                 </button>
               )}

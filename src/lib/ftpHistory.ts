@@ -7,8 +7,8 @@
 import { PROFILE_LIMITS } from './profile'
 import type { RideSummary } from './history'
 
-/** Typed on the Profile tab, set from a ramp test, or taken from the suggestion (the best 20 minutes). */
-export type FtpSource = 'typed' | 'ramp' | 'best20'
+/** Typed, set from a ramp test, taken from the suggestion (the best 20 minutes), or the guess a new rider starts on. */
+export type FtpSource = 'typed' | 'ramp' | 'best20' | 'guess'
 
 export interface FtpChange {
   /** When it was set, ms since epoch. */
@@ -23,6 +23,7 @@ export const FTP_SOURCE_LABEL: Record<FtpSource, string> = {
   typed: 'Typed',
   ramp: 'Ramp test',
   best20: 'Best 20 minutes',
+  guess: 'Starting guess',
 }
 
 const KEY = 'ww.ftpHistory'
@@ -36,7 +37,7 @@ export const BEST20_FTP_SHARE = 0.95
 /** Only recent rides speak for the rider's fitness today. */
 export const SUGGEST_DAYS = 60
 
-const SOURCES: readonly FtpSource[] = ['typed', 'ramp', 'best20']
+const SOURCES: readonly FtpSource[] = ['typed', 'ramp', 'best20', 'guess']
 const [MIN_W, MAX_W] = PROFILE_LIMITS.ftpW
 const isWatts = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= MIN_W && v <= MAX_W
 

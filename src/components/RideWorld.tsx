@@ -15,7 +15,7 @@ import { targetPct, ZONES, type Target } from '../lib/workout'
 import type { stage as Stage, StageStats } from '../world/stage'
 import { remoteAvailable } from '../lib/remote'
 import { PHONE_ICON, PhoneEcho, PhonePanel } from './PhoneRemote'
-import { atTheLine, FriendPanel, StartLine } from './Together'
+import { atTheLine, FriendPanel, StartLine, type SoloLine } from './Together'
 import { Button } from './Button'
 import { SegmentedControl } from './SegmentedControl'
 import { formatClock } from '../lib/clock'
@@ -54,6 +54,8 @@ interface RideWorldProps {
   /** One line on who sets the load, for when the control row is out of the way. */
   load: string
   onView: (v: RideView) => void
+  /** The rider is on their own at the start line, or null. */
+  solo: SoloLine | null
   /** True once, when the rider has just pressed Ride: the camera comes down from the sky onto the bike. */
   takeDrop: () => boolean
   /** The world cannot be drawn here: the Ride tab goes back to Numbers. */
@@ -92,12 +94,16 @@ export function RideWorld(p: RideWorldProps) {
   // A shared ride. The world gets the start line and a place for the friend, and keeps them if the friend goes.
   const t = useTogether()
   const inRoom = t.status === 'open' || t.status === 'joining'
-  const line = atTheLine(t, s)
+  const solo = inRoom ? null : p.solo
+  const line = atTheLine(t, s) || !!solo
   const lineRef = useRef(line)
   lineRef.current = line
   const startM = (s.course?.startMi ?? 0) * METERS_PER_MILE
-  const [meetM, setMeetM] = useState(inRoom ? startM : null)
-  if (inRoom && (meetM === null || (line && meetM !== startM))) setMeetM(startM)
+  const [meetM, setMeetM] = useState(inRoom || solo ? startM : null)
+  if ((inRoom || solo) && (meetM === null || (line && meetM !== startM))) setMeetM(startM)
+  /** A friend has been here: past rides stay off this road, even if the friend goes. */
+  const [shared, setShared] = useState(inRoom)
+  if (inRoom && !shared) setShared(true)
 
   // The 3D code is its own file, fetched the first time the world is shown.
   useEffect(() => {
@@ -171,7 +177,7 @@ export function RideWorld(p: RideWorldProps) {
     if (!stageUp || !host) return
     const css = getComputedStyle(host)
     stageRef.current?.race(
-      ghosts && meetM === null
+      ghosts && !shared
         ? rivals.map((r, i) => ({
             ride: r,
             name: rideDay(r),
@@ -181,7 +187,7 @@ export function RideWorld(p: RideWorldProps) {
         : [],
       ride.getSnapshot().elapsedMs / 1000,
     )
-  }, [rivals, ghosts, stageUp, meetM])
+  }, [rivals, ghosts, stageUp, shared])
 
   // Day and night follow the clock between rides, and the rider's own pick at once.
   useEffect(
@@ -312,7 +318,7 @@ export function RideWorld(p: RideWorldProps) {
           </div>
         </div>
         <div className="flex flex-col items-end gap-3">
-          <div className="flex flex-wrap items-center justify-end gap-3">{line ? <Button onClick={together.leave}>Leave</Button> : p.actions}</div>
+          <div className="flex flex-wrap items-center justify-end gap-3">{line ? <Button onClick={solo ? solo.leave : together.leave}>Leave</Button> : p.actions}</div>
           <div ref={trayRef} className="ww-world-aside relative flex gap-2">
             {remoteAvailable() && (
               <RoundButton label="Phone remote" expanded={tray === 'phone'} onClick={() => setTray(tray === 'phone' ? null : 'phone')}>
@@ -402,7 +408,7 @@ export function RideWorld(p: RideWorldProps) {
         </div>
       )}
 
-      {line && <StartLine s={s} t={t} />}
+      {line && <StartLine s={s} t={t} solo={solo ?? undefined} />}
       {!line && inRoom && t.friend && s.phase !== 'ended' && <FriendPanel t={t} />}
       {s.course && s.phase === 'riding' && !inRoom && <Board s={s} live={s.course} rides={rivals} />}
       {!bare && !line && !p.messages && <div className="ww-world-control ww-world-aside">{p.control}</div>}
