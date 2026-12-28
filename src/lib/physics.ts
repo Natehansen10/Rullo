@@ -11,7 +11,9 @@
  * Two indoor adjustments (see config.ts): only INERTIA_SHARE of the mass
  * resists a change of speed, so speed settles in seconds; and with no power
  * the speed runs down to 0 in COAST_DOWN_S. Neither changes the steady speed
- * for a given power and grade.
+ * for a given power and grade. The one exception to the run-down: on a course
+ * descent the caller can let the bike roll (see COAST_GRADE), and then gravity
+ * carries it at the speed the hill alone gives.
  *
  * Written from the standard cycling power model (Martin et al., 1998).
  * Reference for the approach: serpentine physics.ts (MIT).
@@ -20,6 +22,7 @@ import {
   AIR_DENSITY,
   CDA_BY_POSITION,
   COAST_DOWN_S,
+  COAST_GRADE,
   CRR,
   DEFAULT_BIKE_WEIGHT_LB,
   DEFAULT_POSITION,
@@ -58,8 +61,9 @@ export function steadySpeedMps(r: RiderParams, powerW: number, grade = 0): numbe
   const p = Math.max(0, powerW) * DRIVETRAIN_EFFICIENCY
   if (p === 0) return 0
   const a = Math.atan(grade)
-  // Newton's method on f(v) = F(v) * v - p
-  let v = 8
+  // Newton's method on f(v) = F(v) * v - p. It starts above any real answer:
+  // from a low speed on a steep descent it would head for the wrong root.
+  let v = 60
   for (let i = 0; i < 30; i++) {
     const f = resistiveForce(r, v, grade) * v - p
     const df = r.massKg * G * (CRR * Math.cos(a) + Math.sin(a)) + 1.5 * AIR_DENSITY * r.cdaM2 * v * v
@@ -68,6 +72,14 @@ export function steadySpeedMps(r: RiderParams, powerW: number, grade = 0): numbe
     v = Math.max(0.1, next)
   }
   return v
+}
+
+/** The speed (m/s) a descent alone holds with no pedaling. 0 where a rider who stops pedaling should stop. */
+function rollSpeedMps(r: RiderParams, grade: number): number {
+  if (grade > COAST_GRADE) return 0
+  const a = Math.atan(grade)
+  const pull = -r.massKg * G * (CRR * Math.cos(a) + Math.sin(a))
+  return Math.sqrt(Math.max(0, pull) / (0.5 * AIR_DENSITY * r.cdaM2))
 }
 
 export class SpeedModel {
@@ -89,11 +101,20 @@ export class SpeedModel {
     return this.v
   }
 
-  /** Advance the model by dt seconds at constant power and grade. Returns meters traveled along the road. */
-  step(powerW: number, dtS: number, grade = 0): number {
+  /** Moving on a descent that carries the rider without pedaling. */
+  canRoll(grade: number): boolean {
+    return this.v > 0.5 && rollSpeedMps(this.rider, grade) > 0
+  }
+
+  /**
+   * Advance the model by dt seconds at constant power and grade. Returns meters
+   * traveled along the road. `roll`: with no power, let a descent carry the bike.
+   */
+  step(powerW: number, dtS: number, grade = 0, roll = false): number {
     const p = Math.max(0, powerW) * DRIVETRAIN_EFFICIENCY
     if (p > 0) this.coastFrom = null
     else if (this.coastFrom === null) this.coastFrom = this.v
+    const rollMps = roll && p === 0 ? rollSpeedMps(this.rider, grade) : 0
     const inertiaKg = this.rider.massKg * INERTIA_SHARE
     let meters = 0
     let remaining = dtS
@@ -104,8 +125,12 @@ export class SpeedModel {
       const v = grade < 0 ? Math.max(before, 0.1) : before
       const ke = Math.max(0, 0.5 * inertiaKg * v * v + (p - resistiveForce(this.rider, v, grade) * v) * h)
       let next = Math.sqrt((2 * ke) / inertiaKg)
-      // Not pedaling: run down in a straight line to 0 in COAST_DOWN_S, even on a descent.
-      if (this.coastFrom !== null) next = Math.max(0, Math.min(next, before - (this.coastFrom / COAST_DOWN_S) * h))
+      // Not pedaling: run down in a straight line to 0 in COAST_DOWN_S, or to what the descent holds.
+      if (this.coastFrom !== null) {
+        if (before > 0 && before <= rollMps) this.coastFrom = next // the hill has it; a later run-down starts from here
+        else next = Math.max(rollMps, Math.min(next, before - (this.coastFrom / COAST_DOWN_S) * h))
+        if (before === 0) next = 0 // a hill never starts a stopped bike
+      }
       this.v = next
       meters += ((before + next) / 2) * h
       remaining -= h

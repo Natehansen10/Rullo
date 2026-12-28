@@ -1285,8 +1285,9 @@ export class RideController {
       }
     }
     const dtS = gap > 0 && gap <= MAX_SAMPLE_GAP_MS ? gap / 1000 : 0
+    const rolling = !pedaling && this.canRoll()
 
-    if (pedaling) {
+    if (pedaling || rolling) {
       if (this.zeroSince !== null) this.cancelPendingPause()
     } else if (this.zeroSince === null) {
       this.zeroSince = t
@@ -1305,7 +1306,7 @@ export class RideController {
       const eleBefore = elevationAt(c, before)
       const grade = gradeAt(c, before)
       this.smoothGrade += (grade - this.smoothGrade) * Math.min(1, dtS / GRADE_SMOOTH_S)
-      this.distanceM += this.speed.step(power, dtS, grade)
+      this.distanceM += this.speed.step(power, dtS, grade, rolling)
       const rise = elevationAt(c, this.positionM()) - eleBefore
       if (rise > 0) this.climbedM += rise
     } else {
@@ -1314,6 +1315,17 @@ export class RideController {
     this.advanceWorkout(dtS, t, power)
 
     if (this.zeroSince !== null && t - this.zeroSince >= AUTO_PAUSE_AFTER_MS) this.pause()
+  }
+
+  /**
+   * Whether the hill carries a rider who is not pedaling: moving, on a course
+   * descent (COAST_GRADE). Then the ride goes on instead of pausing. Never
+   * during a workout: its clock waits for the rider, so stopping still pauses.
+   */
+  private canRoll(): boolean {
+    if (!this.course) return false
+    if (this.workout && this.workoutStarted && this.workoutS < totalS(this.intervals)) return false
+    return this.speed.canRoll(gradeAt(this.course, this.positionM()))
   }
 
   /**

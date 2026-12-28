@@ -38,6 +38,13 @@ export const DRIVETRAIN_EFFICIENCY = 0.976
 export const INERTIA_SHARE = 0.15
 /** With no power, speed runs down to 0 in this long, like the flywheel does when the rider stops. */
 export const COAST_DOWN_S = 4
+/**
+ * On a course, a descent at least this steep (rise / run) carries a rider who
+ * stops pedaling: speed eases to what the hill alone gives, and the ride does
+ * not pause while it rolls. Gentler than this, stopping is stopping. A 1%
+ * descent rolls at about 11 mph.
+ */
+export const COAST_GRADE = -0.01
 
 /** No data for this long means the numbers are stale. */
 export const STALE_AFTER_MS = 3000

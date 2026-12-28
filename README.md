@@ -219,7 +219,7 @@ On a course with no workout, the control row switches to **Grade** and the train
 1. Before connecting, pick **Flat road** or a course in step 1 of the Workout tab. **Test Hills** is a made-up 12 mi loop for testing.
 2. **Start at mile** (in the course's overview) defaults to where your last ride on that course ended. Change it, or press **From the start**.
 3. Press **Next**, then **Ride this workout** on a workout, or **Done: go to Ride** for a free ride. The course is on the Ride tab only after that.
-4. Connect, then press **Start ride** (or **Start workout**). Speed comes from power and grade: climbs slow you down, descents speed you up. With no workout the trainer follows the hills (Grade mode); with a workout it follows the workout.
+4. Connect, then press **Start ride** (or **Start workout**). Speed comes from power and grade: climbs slow you down, descents speed you up. Stop pedaling and you stop in 4 seconds, except on a descent of 1% or more, which carries you to the bottom (not during a workout). With no workout the trainer follows the hills (Grade mode); with a workout it follows the workout.
 5. The FIT file is marked as a virtual ride with elevation, so Strava shows it as a Virtual Ride.
 
 Import your own GPX on the **Profile** tab. An imported course is picked in step 1 of the Workout tab; it is not on the Ride tab until you confirm it there.

@@ -55,7 +55,7 @@ In the throttled run the ride clock advanced 62 s over 61.5 s of wall time and t
 - **ERG:** pause and the low-cadence release are separate states and don't fight. The release is about the trainer (see part 4); the pause is about the ride. A stopped rider is released first and paused at 3 s. The first pedal stroke resumes the ride; ERG re-engages later, at 60 rpm.
 - **Fake trainer:** **S** stops pedaling until pressed again, then spins back up from 0 rpm at 22 rpm per second.
 
-**Known trade-off:** coasting a course descent for more than 3 s pauses the ride. Indoors that is right (you are off the pedals), but it is not what a real descent does. Soft-pedal on descents. Not pausing on descents was held back as a feature.
+**Known trade-off:** coasting a course descent for more than 3 s pauses the ride. Indoors that is right (you are off the pedals), but it is not what a real descent does. Soft-pedal on descents. Not pausing on descents was held back as a feature. **Changed Dec 28, 2026:** a free ride on a course now rolls down descents; see "Rolling down hills" at the end.
 
 **Proof (fake trainer, FIT decoded with @garmin/fitsdk):** ride 15 s, stop 11 s, ride 12 s, coast 2 s, ride 6 s, stop 9 s, End Ride.
 
@@ -125,7 +125,7 @@ Level 0 itself is fine: the same project reports the Core 2's range as raw bytes
 **Chose:**
 
 - **`INERTIA_SHARE = 0.15`.** Only 15% of the mass resists a change of speed. Gravity, rolling resistance and drag still use the full mass, so steady speed at any power and grade is exactly what it was. Why 15%: speed covers 90% of a change in about 6 s, and 1 Hz power noise of ±8 W moves speed only ±0.25 mph. Lower shares made speed twitchy.
-- **`COAST_DOWN_S = 4`.** With 0 W, speed runs down in a straight line to 0 in 4 s from wherever it was, including on a descent. This is a flywheel, not a road bike. Auto-pause then freezes distance at 3 s and puts it back to where the pedaling stopped, so a stop adds nothing.
+- **`COAST_DOWN_S = 4`.** With 0 W, speed runs down in a straight line to 0 in 4 s from wherever it was, including on a descent (changed Dec 28, 2026, for free rides on a course). This is a flywheel, not a road bike. Auto-pause then freezes distance at 3 s and puts it back to where the pedaling stopped, so a stop adds nothing.
 - Speed still comes from power only. Cadence is not in the formula.
 
 **Numbers (203 lb, hoods), old model then new:**
@@ -465,3 +465,16 @@ The final review of parts 1 to 5 left a short list. Closed here.
 - The Heart rate tile (added by the Home work the same day) took the room a side-by-side power tile would have used.
 - Power, Cadence and Heart rate in one row below 1280 would fit course only and workout only. Course + workout would still be about 44px short. A fit that holds means hiding something at 1024, such as the course note line and the mile ticks.
 - **Nate's call (Nov 21, 2026): accept the scroll at 1024.** The layout is unchanged. The fit target stays 1280x720. Below 1280 wide the page may scroll with a course or workout row, and the hover chip may flip above the strip.
+
+## Rolling down hills (Dec 28, 2026)
+
+Nate asked whether speed is right and really follows power, resistance and incline. The math held up: 150 W is 18.5 mph on the flat, 6.5 mph up 5% and 35.2 mph down 5% (203 lb rider and bike, on the hoods). One thing was wrong: stop pedaling at 30 mph on a descent and speed fell to 0 in 4 s and the ride paused.
+
+- **Now a descent carries you.** On a course grade of -1% or steeper (`COAST_GRADE`), with no power, speed eases to what the hill alone gives (18.8 mph at -2%, 31.8 mph at -5%) and the ride goes on. The seconds are recorded at 0 W. Where the hill runs out, the usual 4 s run-down and the auto-pause take over, and the pause goes back to there, not to the last pedal stroke.
+- **Unchanged:** flats and climbs stop you in 4 s. A stopped bike never starts rolling by itself. Before Start nothing rolls.
+- **During a workout, stopping still pauses,** on any grade: the workout clock waits for the rider.
+- **Cost:** get off the bike on a long descent and the ride rolls to the bottom without you. Press End Ride, or stop on a flat.
+- Also fixed: `steadySpeedMps` gave 0.2 mph on steep descents. No screen used it there.
+- Nothing sent to the trainer changed.
+
+**On the Kickr:** pick Test Hills from mile 4, stop pedaling on the way down. Speed should hold around 30 mph and reach 0 near the bottom, then "Paused".
