@@ -98,7 +98,7 @@ export function bearer(request) {
 /** Call Strava. Never throws: a network failure or timeout comes back as null. */
 export async function strava(path, init) {
   try {
-    return await fetch(STRAVA + path, { ...init, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) })
+    return await fetch(STRAVA + path, { signal: AbortSignal.timeout(TIMEOUT_MS), ...init, redirect: 'error' })
   } catch {
     return null
   }
@@ -167,6 +167,7 @@ export function tokenReply(body) {
   if (a && typeof a === 'object') {
     const name = [a.firstname, a.lastname].filter((x) => typeof x === 'string' && x.trim()).join(' ')
     out.athlete = plain(name, 80)
+    if (Number.isSafeInteger(a.id) && a.id > 0) out.athlete_id = a.id
   }
   return out
 }
