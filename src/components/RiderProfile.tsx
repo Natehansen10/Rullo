@@ -66,7 +66,8 @@ export function RiderProfile(p: RiderProfileProps) {
   const signedIn = !!useAccount().user
   const { version: synced } = useSync()
   const [now] = useState(() => Date.now())
-  const [rides, setRides] = useState<RideSummary[] | null>(peekHistory)
+  /** Null until read. An empty list from last time is not trusted: rides may have come since. */
+  const [rides, setRides] = useState<RideSummary[] | null>(() => (peekHistory()?.length ? peekHistory() : null))
   useEffect(() => {
     let live = true
     loadHistory()
@@ -119,7 +120,7 @@ export function RiderProfile(p: RiderProfileProps) {
         {draft ? (
           <Editor
             draft={draft}
-            onDraft={setDraft}
+            onDraft={(change) => setDraft((d) => d && change(d))}
             nameLocked={!p.editable}
             onCancel={close}
             onSave={() => {
@@ -262,7 +263,7 @@ const FADE_MS = 600
 const RIDER_SIZES = 'max(25vw, 40vh)'
 const riderSet = (o: Outfit, light: Daylight) => `${riderUrl(o, light)} 480w, ${riderUrl(o, light, false, true)} 960w`
 
-function Editor({ draft, onDraft, nameLocked, onSave, onCancel }: { draft: Draft; onDraft: (d: Draft) => void; nameLocked: boolean; /** Returns what went wrong, or null. */ onSave: () => string | null; onCancel: () => void }) {
+function Editor({ draft, onDraft, nameLocked, onSave, onCancel }: { draft: Draft; /** Changes on top of the latest draft: a photo arrives a moment after it is picked. */ onDraft: (change: (d: Draft) => Draft) => void; nameLocked: boolean; /** Returns what went wrong, or null. */ onSave: () => string | null; onCancel: () => void }) {
   const { look } = draft
   const [wrong, setWrong] = useState<string | null>(null)
   const head = useRef<HTMLHeadingElement>(null)
@@ -274,7 +275,7 @@ function Editor({ draft, onDraft, nameLocked, onSave, onCancel }: { draft: Draft
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  const set = (l: Partial<RiderLook>) => onDraft({ ...draft, look: { ...look, ...l } })
+  const set = (l: Partial<RiderLook>) => onDraft((d) => ({ ...d, look: { ...d.look, ...l } }))
   return (
     <form
       className="pg-editor"
@@ -291,12 +292,15 @@ function Editor({ draft, onDraft, nameLocked, onSave, onCancel }: { draft: Draft
         </h2>
         <JerseyPicker value={look} onChange={set} />
         <BikePicker value={look} onChange={set} />
-        <PicturePicker value={look} onChange={set} photo={draft.photo} onPhoto={(photo) => onDraft({ ...draft, photo, look: { ...look, pic: 'photo' } })} />
+        <PicturePicker value={look} onChange={set} photo={draft.photo} onPhoto={(photo) => onDraft((d) => ({ ...d, photo, look: { ...d.look, pic: 'photo' } }))} />
         <label className="pg-field">
           <span>
             Name {nameLocked && <em>Locked while you ride</em>}
           </span>
-          <input value={draft.name} maxLength={MAX_RIDER_NAME_CHARS} autoComplete="given-name" disabled={nameLocked} onChange={(e) => onDraft({ ...draft, name: e.target.value })} />
+          <input value={draft.name} maxLength={MAX_RIDER_NAME_CHARS} autoComplete="given-name" disabled={nameLocked} onChange={(e) => {
+            const name = e.target.value
+            onDraft((d) => ({ ...d, name }))
+          }} />
         </label>
         <label className="pg-field">
           <span>
@@ -365,7 +369,7 @@ function RoadSoFar({ rides, now, look, photo }: { rides: RideSummary[] | null; n
     <section aria-label="The road so far">
       <div className="pg-shelf-head">
         <h2>The road so far</h2>
-        <span className="pg-aside">{rides && (passed.length ? `${passed.length} passed` : 'Your first ride sets the first stone')}</span>
+        <span className="pg-aside">{rides && (passed.length ? `${passed.length} passed` : 'None passed yet')}</span>
       </div>
       {/* It can scroll sideways, so the keyboard must reach it. */}
       <div ref={scroller} className="pg-road" tabIndex={0} role="group" aria-label="Milestones">

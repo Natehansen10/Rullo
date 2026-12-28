@@ -323,12 +323,13 @@ export default function App() {
   const route = useRoute()
   const summaryId = useSummaryId()
   // Only the Ride tab follows the rider's appearance. Before paint, so a tab change never shows a frame in the wrong colors.
+  const profileSection = useProfileSection()
+  const ownPage = route === 'profile' && profileSection === 'overview'
   useLayoutEffect(() => {
     setPageDark(route !== 'ride')
     // Home is long now: a page opened from the middle of it starts at its own top.
     window.scrollTo(0, 0)
-  }, [route, summaryId])
-  const profileSection = useProfileSection()
+  }, [route, summaryId, ownPage])
   /** The outcome of the last back up or restore, shown on the Profile tab. */
   const [backupNote, setBackupNote] = useState<string | null>(null)
 

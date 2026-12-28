@@ -5,7 +5,7 @@
  */
 
 /* ---- The rider on the road ---- */
-.pg-me-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; height: max(720px, 100svh); overflow: hidden; background: var(--pg-ink); }
+.pg-me-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; height: max(720px, 100svh); overflow: clip; background: var(--pg-ink); }
 .pg-me-pic { position: absolute; inset: 0; z-index: -2; container-type: size; animation: pg-arrive 1400ms var(--ww-ease) both; }
 /* The picture covers the window and keeps its shape, so the rider can be laid on the road in percent. */
 .pg-me-pic > div { --w: max(100cqw, 160cqh); position: absolute; top: calc((100cqh - var(--w) / 1.6) * 0.3); left: calc((100cqw - var(--w)) * 0.6); width: var(--w); aspect-ratio: 1.6; }
@@ -79,17 +79,18 @@
 .pg-face { display: block; flex: none; border-radius: 50%; object-fit: cover; background: var(--ww-raised); }
 
 /* ---- The road so far ---- */
+.pg-shelf-head h2 { white-space: nowrap; }
 .pg-aside { font-size: 15px; color: var(--ww-fg-muted); font-variant-numeric: tabular-nums; }
 .pg-road { margin: 0 calc(-1 * var(--pg-pad)); overflow: auto hidden; scrollbar-width: none; }
 .pg-road > div { position: relative; min-width: 1080px; height: 440px; }
 .pg-road > div > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pg-road li { position: absolute; width: 132px; font-size: 14px; line-height: 1.35; text-align: center; translate: -50% calc(-100% + 3px); }
-.pg-road li[data-ahead] { opacity: 0.8; }
+.pg-road li[data-ahead] :is(b, span) { opacity: 0.8; }
 .pg-road li b { display: block; font-size: 15px; font-weight: 700; }
 .pg-road li span { color: var(--ww-fg-muted); font-variant-numeric: tabular-nums; }
 .pg-road li svg { width: 74px; margin: 6px auto 0; }
-.pg-road text { font: italic 400 1em var(--ww-font-display); text-anchor: middle; }
-.pg-road text[data-unit] { font: 700 13px var(--ww-font-sans); }
+.pg-road text { font-family: var(--ww-font-display); font-style: italic; text-anchor: middle; }
+.pg-road text[data-unit] { font-family: var(--ww-font-sans); font-size: 13px; font-style: normal; font-weight: 700; }
 .pg-road-me { position: absolute; border: 3px solid var(--ww-fg); border-radius: 50%; translate: -50% -50%; }
 
 /* ---- The month, the bests, the last rides, the settings ---- */

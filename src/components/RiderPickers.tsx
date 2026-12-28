@@ -48,16 +48,13 @@ export function BikePicker({ value, onChange }: PickProps) {
   )
 }
 
-export function PicturePicker({ value, onChange, photo, onPhoto }: PickProps & { photo: string | null; onPhoto: (url: string) => void }) {
+export function PicturePicker({ value, onChange, photo, onPhoto }: PickProps & { photo: string | null; /** The photo is read: keep it, and set `pic` to 'photo'. Update from the latest state, reading takes a moment. */ onPhoto: (url: string) => void }) {
   const [bad, setBad] = useState(false)
   const take = (f: File | undefined) => {
     if (!f) return
     setBad(false)
     photoFrom(f)
-      .then((url) => {
-        onPhoto(url)
-        onChange({ ...value, pic: 'photo' })
-      })
+      .then(onPhoto)
       .catch(() => setBad(true))
   }
   return (
