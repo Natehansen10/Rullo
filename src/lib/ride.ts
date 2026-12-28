@@ -41,6 +41,7 @@ import { createFakeTrainer, isFakeMode } from './fakeTrainer'
 import { createBleHeartRate, heartRateNeedsList, type HeartRateSensor, type HeartRateStatus } from './heartRate'
 import type { PairKind } from './pairing'
 import { buildFit, downloadFit, type RideOrigin } from './fit'
+import { pairSpeed, rejoinM, type Pace } from './sideBySide'
 import { FEET_PER_METER, METERS_PER_MILE, MPS_TO_MPH, SpeedModel } from './physics'
 import { logFtpChange, type FtpSource } from './ftpHistory'
 import { intervalCue, playCue } from './sound'
@@ -440,6 +441,12 @@ export class RideController {
   private startedAt = 0
   private endedAt = 0
   private distanceM = 0
+  /** A shared ride: the friend's latest pace, or null when riding alone. Set by `rideWith`. */
+  private friend: (() => Pace | null) | null = null
+  /** Course skipped to be beside the friend again, m. Never counted as distance. */
+  private skippedM = 0
+  /** The speed the bike moves at: the rider's own, or the pair's in a shared ride. */
+  private movingMps = 0
   private lastPowerW = 0
   private cadenceRpm = 0
   private lastDataAt = 0
@@ -592,7 +599,7 @@ export class RideController {
       powerW: avg === null ? null : Math.max(0, Math.round(avg)),
       powerTrace: this.trace.view(),
       cadenceRpm: hasData ? Math.round(this.cadenceRpm) : null,
-      speedMph: hasData ? this.speed.speedMps * MPS_TO_MPH : null,
+      speedMph: hasData ? this.movingMps * MPS_TO_MPH : null,
       distanceMi: this.distanceM / METERS_PER_MILE,
       elapsedMs: Math.max(0, elapsedMs),
       soFar: this.soFar(),
@@ -1027,6 +1034,7 @@ export class RideController {
     }
     this.course = this.stagedCourse
     this.startOffsetM = this.stagedCourse ? this.stagedStartM : 0
+    this.skippedM = 0
     this.lastEndM = this.stagedCourse ? this.stagedLastEndM : null
     this.seedGrade()
     this.setRideWorkout(this.workouts.find((x) => x.id === this.stagedWorkoutId) ?? null)
@@ -1041,6 +1049,7 @@ export class RideController {
   private clearRideSetup() {
     this.course = null
     this.startOffsetM = 0
+    this.skippedM = 0
     this.lastEndM = null
     this.smoothGrade = 0
     this.setRideWorkout(null)
@@ -1155,7 +1164,7 @@ export class RideController {
   }
 
   private positionM(): number {
-    return this.course ? Math.min(this.course.lengthM, this.startOffsetM + this.distanceM) : 0
+    return this.course ? Math.min(this.course.lengthM, this.startOffsetM + this.skippedM + this.distanceM) : 0
   }
 
   private courseLive(): CourseLive | null {
@@ -1192,7 +1201,10 @@ export class RideController {
         this.phase = this.rideId ? 'riding' : 'ready'
         this.lastDataAt = 0
         this.lastPhysicsAt = 0
-        if (!this.rideId) this.speed.reset()
+        if (!this.rideId) {
+          this.speed.reset()
+          this.movingMps = 0
+        }
         this.trace.clear()
         keepAwake(true)
       }
@@ -1263,6 +1275,7 @@ export class RideController {
     const dtS = gap > 0 && gap <= MAX_SAMPLE_GAP_MS ? gap / 1000 : 0
     this.seedGrade()
     this.speed.step(power, dtS, this.course ? gradeAt(this.course, this.positionM()) : 0)
+    this.movingMps = this.speed.speedMps
   }
 
   /** The trainer's grade starts at the grade where the rider is, not at 0 (Grade mode before Start). */
@@ -1300,22 +1313,59 @@ export class RideController {
       }
     }
 
+    if (pedaling) this.rejoin(t)
     const c = this.course
     if (c) {
       const before = this.positionM()
       const eleBefore = elevationAt(c, before)
       const grade = gradeAt(c, before)
       this.smoothGrade += (grade - this.smoothGrade) * Math.min(1, dtS / GRADE_SMOOTH_S)
-      this.distanceM += this.speed.step(power, dtS, grade, rolling)
+      this.move(this.speed.step(power, dtS, grade, rolling), dtS, t)
       const rise = elevationAt(c, this.positionM()) - eleBefore
       if (rise > 0) this.climbedM += rise
     } else {
-      this.distanceM += this.speed.step(power, dtS)
+      this.move(this.speed.step(power, dtS), dtS, t)
     }
     this.advanceWorkout(dtS, t, power)
 
     if (this.zeroSince !== null && t - this.zeroSince >= AUTO_PAUSE_AFTER_MS) this.pause()
   }
+
+  /**
+   * Move the bike. Alone, by the meters the rider's own effort made. In a
+   * shared ride, at the pair's speed. A rider who has stopped is not towed.
+   */
+  private move(ownM: number, dtS: number, t: number) {
+    const f = this.friend?.() ?? null
+    const own = this.speed.speedMps
+    this.movingMps = f && own > 0 ? pairSpeed(f, own, this.roadM(), t) : own
+    this.distanceM += f && own > 0 ? this.movingMps * dtS : ownM
+  }
+
+  /** Far behind the friend (after a stop, a reload or lost internet): be beside them again. */
+  private rejoin(t: number) {
+    this.skippedM += rejoinM(this.friend?.() ?? null, this.roadM(), t)
+  }
+
+  /** Where the rider is along the road, m. It keeps counting past the end of a course, and works with no course. */
+  private roadM(): number {
+    return this.startOffsetM + this.skippedM + this.distanceM
+  }
+
+  /** Ride with a friend (their pace, asked for at each reading), or alone again with null. Speed and place only: nothing sent to the trainer looks at it. */
+  rideWith = (friend: (() => Pace | null) | null) => {
+    this.friend = friend
+  }
+
+  /** What a shared ride tells the friend's browser. */
+  forFriend = () => ({
+    placeM: this.roadM(),
+    ownMps: this.paused ? 0 : this.speed.speedMps,
+    pairMps: this.paused ? 0 : this.movingMps,
+    watts: this.paused ? 0 : (this.smoother.average(this.smoothing) ?? this.lastPowerW),
+    rpm: this.paused ? 0 : this.cadenceRpm,
+    ftpW: this.profile.ftpW,
+  })
 
   /**
    * Whether the hill carries a rider who is not pedaling: moving, on a course
@@ -1350,6 +1400,7 @@ export class RideController {
     this.zeroMark = null
     this.heldSamples = []
     this.speed.reset()
+    this.movingMps = 0
     this.syncWorkoutTarget()
   }
 
@@ -1406,6 +1457,7 @@ export class RideController {
       this.paused = true
       this.pausedAt = now
       this.speed.reset()
+      this.movingMps = 0
     }
     this.startWorkout()
     this.emit()
@@ -1415,6 +1467,7 @@ export class RideController {
     this.phase = 'riding'
     this.startedAt = t
     this.distanceM = 0
+    this.skippedM = 0
     this.totals = noTotals()
     // The first sample is stamped on a whole second after Start, never before it.
     this.lastRecordedSec = Math.floor(t / 1000)
@@ -1474,7 +1527,7 @@ export class RideController {
       t: sec * 1000,
       powerW: Math.round(this.lastPowerW),
       cadenceRpm: Math.round(this.cadenceRpm),
-      speedMps: this.speed.speedMps,
+      speedMps: this.movingMps,
       distanceM: this.distanceM,
       ...(this.course
         ? { courseM: this.positionM(), altitudeM: elevationAt(this.course, this.positionM()) }
@@ -1941,6 +1994,7 @@ export class RideController {
     this.startedAt = 0
     this.endedAt = 0
     this.distanceM = 0
+    this.skippedM = 0
     this.totals = noTotals()
     this.lastDataAt = 0
     this.lastPhysicsAt = 0
@@ -1952,6 +2006,7 @@ export class RideController {
     this.smoother.clear()
     this.trace.clear()
     this.speed.reset()
+    this.movingMps = 0
     this.resetWorkoutRun()
   }
 
@@ -2003,6 +2058,7 @@ export class RideController {
       if (last !== null && last < c.lengthM - NEAR_FINISH_M) this.stagedStartM = last
       if (confirmed) {
         this.startOffsetM = this.stagedStartM
+        this.skippedM = 0
         this.lastEndM = this.stagedLastEndM
         this.seedGrade()
       }
@@ -2051,6 +2107,7 @@ export class RideController {
       if (this.course && !this.courses.some((c) => c.id === this.course?.id)) {
         this.course = null
         this.startOffsetM = 0
+        this.skippedM = 0
         this.lastEndM = null
         this.smoothGrade = 0
         this.autoMode()
@@ -2097,6 +2154,7 @@ export class RideController {
     if (this.course?.id === id) {
       this.course = null
       this.startOffsetM = 0
+      this.skippedM = 0
       this.lastEndM = null
       this.smoothGrade = 0
       this.autoMode()
@@ -2131,6 +2189,7 @@ export class RideController {
     this.pausedAt = rec.last.t + 1000
     this.pausedTotalMs = rec.last.pausedMs ?? 0
     this.speed.reset()
+    this.movingMps = 0
     this.recovery = null
     // The averages carry on from the seconds already saved.
     const totals = (this.totals = noTotals())
@@ -2144,12 +2203,15 @@ export class RideController {
       .catch((err) => console.error('Could not read the ride so far:', err))
     this.course = null
     this.startOffsetM = 0
+    this.skippedM = 0
     this.smoothGrade = 0
     if (rec.ride.courseId) {
       const c = this.courses.find((x) => x.id === rec.ride.courseId) ?? null
       if (c) {
         this.course = c
         this.startOffsetM = rec.ride.startOffsetM ?? 0
+        // A shared ride may have skipped road to stay beside the friend.
+        this.skippedM = Math.max(0, (rec.last.courseM ?? 0) - this.startOffsetM - rec.last.distanceM)
         this.seedGrade()
       } else {
         this.notice = 'That ride\'s course is no longer available. Continuing as a free ride.'

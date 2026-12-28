@@ -54,6 +54,19 @@ export function createClient(url, key, opts) {
       onAuthStateChange: (f) => { listeners.push(f); return { data: { subscription: { unsubscribe() {} } } } },
       signOut: async () => { localStorage.removeItem(sk); listeners.forEach((f) => f('SIGNED_OUT', null)); return { error: null } },
     },
+    // Two tabs of one browser are two riders. `window.__cut = true` is lost internet.
+    channel: (topic) => {
+      const bc = new BroadcastChannel(topic)
+      let hear = () => {}
+      const ch = {
+        on: (_t, { event }, fn) => { hear = (d) => d.event === event && fn(d); return ch },
+        subscribe: (fn) => { setTimeout(() => fn('SUBSCRIBED'), 20); return ch },
+        send: async (m) => { if (!window.__cut) bc.postMessage(JSON.parse(JSON.stringify(m))); return 'ok' },
+        unsubscribe: async () => { bc.close(); return 'ok' },
+      }
+      bc.onmessage = (e) => { if (!window.__cut) setTimeout(() => hear(e.data), window.__lag ?? 80) }
+      return ch
+    },
     from: (t) => new Query(t),
     rpc: async (name) => {
       const me = JSON.parse(localStorage.getItem(sk)).user.id

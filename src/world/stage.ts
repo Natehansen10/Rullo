@@ -10,6 +10,7 @@
  * It only reads the ride. Nothing here can reach the trainer.
  */
 import type { Course } from '../lib/course'
+import type { FriendNow } from './friend'
 import type { GhostLook } from './ghosts'
 import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, rememberDetail, rememberedDetail } from './detail'
 import { Follower } from './follow'
@@ -53,6 +54,12 @@ export interface StageStats {
   loadMs: number
 }
 
+export interface Meet {
+  startM: number
+  color: string
+  mine: string
+}
+
 export interface StageEvents {
   /** Building the land: 0 to 1. */
   progress(share: number): void
@@ -85,6 +92,12 @@ class Stage {
   private warmed = false
   private sized = ''
   private light: Daylight = 'day'
+  /** A shared ride: where it starts, as the ride counts, and the two riders' colors. Null: riding alone. */
+  private meet: Meet | null = null
+  private met: Meet | null = null
+  private friendNow: (Omit<FriendNow, 'place'> & { rideM: number }) | null = null
+  private waiting = false
+  private mine = ''
   private cadence = 0
   /** The cadence the legs turn at: it follows the readings instead of jumping with them. */
   private spin = 0
@@ -112,14 +125,15 @@ class Stage {
   private toldSlow = false
 
   /** Put the world on the page and start drawing. `rideM`: where the ride is, meters as the ride counts them. */
-  show(host: HTMLElement, course: Course | null, rideM: number, light: Daylight, events: StageEvents): void {
+  show(host: HTMLElement, course: Course | null, rideM: number, light: Daylight, meet: Meet | null, events: StageEvents): void {
     clearTimeout(this.away)
     this.host = host
     this.events = events
     this.light = light
+    this.meet = meet
     this.observer = new ResizeObserver(() => this.fit())
     this.observer.observe(host)
-    if (this.world && this.canvas && this.course === course && this.world.style === light) {
+    if (this.world && this.canvas && this.course === course && this.world.style === light && (!meet || this.met?.startM === meet.startM)) {
       host.append(this.canvas)
       this.fit()
       if (this.ready) {
@@ -173,6 +187,15 @@ class Stage {
     if (!this.world) return
     this.world.race(this.rivals.map((r) => r.look))
     this.nextWarm = 1
+  }
+
+  /** A shared ride: the friend as last heard, whether the two wait at the start line, and what the rider's own tag says there. */
+  together(friend: (Omit<FriendNow, 'place'> & { rideM: number }) | null, waiting: boolean, mine: string): void {
+    this.friendNow = friend
+    this.waiting = waiting
+    this.mine = mine
+    // Before the first picture, so it opens on the line and does not swing there.
+    if (this.world && !this.ready) this.world.director.atLine = waiting
   }
 
   /** Swing round to see the road behind for a few seconds, or back again. */
@@ -244,7 +267,9 @@ class Stage {
       this.canvas = canvas
       this.road = makeRoad(course)
       this.course = course
-      this.world = new World(canvas, this.road, this.light)
+      this.met = this.meet
+      this.world = new World(canvas, this.road, this.light, this.meet && { at: this.road.fromRide(this.meet.startM), color: this.meet.color, mine: this.meet.mine })
+      this.world.director.atLine = this.waiting
       this.world.director.calm = prefersLessMotion()
       for (const k of this.marks) this.world.mark(this.road.fromRide(k.m), k.watts, k.color)
       this.world.setDetail(DETAILS[this.level])
@@ -387,6 +412,8 @@ class Stage {
         const at = this.rivals.map((r) => r.ride.placeAt(played))
         world.pack(at.map((m) => (m === null ? null : road.fromRide(m))), this.rivals.map((r) => r.ride.cadenceAt(played)), s, dt)
       }
+      const f = this.friendNow
+      if (this.met) world.together(f && { ...f, place: road.fromRide(f.rideM) }, s, this.waiting, this.mine, dt)
       world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4), this.phase)
       this.cpu += (performance.now() - t0 - this.cpu) * 0.05
     } catch (err) {
