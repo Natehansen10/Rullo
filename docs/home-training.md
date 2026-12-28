@@ -1,5 +1,7 @@
 # Home that shows training
 
+**Dec 28, 2026:** totals and power bests moved to the profile page (`docs/profile.md`). The rest is as below.
+
 Asked for by Nate on Nov 24, 2026. Home was a column of white panels of equal weight: Next (a sentence and a button), Totals, Power bests, Ride history. Nothing said where to look first, and nothing showed training over time. No trainer code changed and nothing on the Ride tab changed, so there is nothing to ride-test.
 
 Screenshots: `docs/screenshots/home-training.png` (a course and a workout picked), `home-training-flat.png` (nothing picked), `home-training-hover.png` (a day pointed at), `home-training-empty.png` (no rides).

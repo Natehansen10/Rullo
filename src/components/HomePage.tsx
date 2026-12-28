@@ -1,30 +1,27 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   BEST_LABEL,
-  BEST_WINDOWS_S,
-  bestHolders,
   deleteRide,
   downloadRide,
   loadHistory,
   peekHistory,
   prsByRide,
-  totalsOf,
   type BestWindow,
   type RideSummary,
 } from '../lib/history'
 import { useDaylight } from '../hooks/useDaylight'
-import { dayOrNight } from '../lib/daylight'
-import { dateOf, feet, hms, miles, setupOf } from '../lib/rideFormat'
+import { dateOf, hms, miles, setupOf } from '../lib/rideFormat'
 import { profileHref, summaryHref } from '../hooks/useRoute'
 import { useToday } from '../hooks/useToday'
 import { BACKUP_NUDGE_RIDES, ridesSinceBackup } from '../lib/backup'
-import { cardCover, coversFor, heroCover } from '../lib/covers'
+import { coversFor, heroCover } from '../lib/covers'
 import { FEET_PER_METER, METERS_PER_MILE } from '../lib/physics'
 import type { RideSnapshot, WorkoutOption } from '../lib/ride'
 import { sumDays, trainingDays } from '../lib/training'
 import { Button } from './Button'
 import { useAccount, useSync } from '../hooks/useAccount'
 import { TrainingChart } from './TrainingChart'
+import { kj, RideCard } from './RideCard'
 import { Skyline } from './Skyline'
 import { levelOf, Shelf, shortName, WorkoutCard } from './WorkoutCard'
 
@@ -47,8 +44,6 @@ interface HomePageProps {
 /** Rows of history shown at first, and added by each Show more. */
 const PAGE = 10
 const EMPTY = '--'
-/** The picture on a ride with no workout. */
-const FREE_COVER = 'd2'
 /** How long Confirm delete stays up before it goes back to Delete. */
 const CONFIRM_MS = 3000
 
@@ -72,7 +67,6 @@ const DAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 /** Cards on a shelf. The Workout tab has the rest. */
 const SHELF = 8
 const QUICK_S = 1200
-const kj = (j: number) => Math.round(j / 1000).toLocaleString()
 
 /** What the picture says over the next ride, and what its one button does. */
 function nextRide(s: RideSnapshot): { eyebrow: string | null; button: string; change: boolean } {
@@ -117,7 +111,7 @@ function Week({ rides, today }: { rides: RideSummary[] | null; today: number }) 
 /**
  * Home: the picture is the screen. The next ride fills the window, drawn in
  * the riding world, with its workout along the foot. Under it: shelves of
- * workouts, the last rides, the season and every ride. Read-only: nothing
+ * workouts, the last rides, the training of the last weeks and every ride. Read-only: nothing
  * here changes a ride in progress.
  */
 export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDeleted }: HomePageProps) {
@@ -166,12 +160,9 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
     return () => clearTimeout(t)
   }, [confirming])
 
-  /** Bests and PR tags wait for the full list: half a list would hand out the wrong PRs. */
-  const holders = useMemo(() => (rides && complete ? bestHolders(rides) : null), [rides, complete])
+  /** PR tags wait for the full list: half a list would hand out the wrong PRs. */
   const prs = useMemo(() => (rides && complete ? prsByRide(rides) : new Map<number, BestWindow[]>()), [rides, complete])
 
-  /** "--" until every ride is read, so nothing moves when the numbers land. */
-  const totals = useMemo(() => (rides && complete ? totalsOf(rides) : null), [rides, complete])
   /** Rides that are in no backup. Waits for the full list, like the totals. */
   const unsaved = useMemo(() => (rides && complete ? ridesSinceBackup(rides) : 0), [rides, complete])
 
@@ -281,26 +272,9 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
 
         {rides && rides.length > 0 && (
           <Shelf title="Your last rides">
-            {rides.slice(0, SHELF).map((r) => {
-              const w = s.workouts.find((x) => x.id === r.workoutId)
-              return (
-                <a key={r.id} className="pg-card" href={summaryHref(r.id)}>
-                  <span className="pg-card-pic">
-                    <img {...cardCover((w && covers.get(w.id)) || FREE_COVER, dayOrNight(new Date(r.startedAt)))} alt="" loading="lazy" draggable={false} />
-                    {r.workJ !== undefined && (
-                      <span className="pg-ride-out">
-                        <b>{kj(r.workJ)}</b> kJ
-                      </span>
-                    )}
-                    {r.id === newestBest && <span className="pg-pr">New best {BEST_LABEL[(prs.get(r.id) as BestWindow[]).slice(-1)[0]]}</span>}
-                  </span>
-                  <span className="pg-card-name">{r.workoutId ? shortName(w?.name ?? r.workoutName ?? 'Workout') : 'Free ride'}</span>
-                  <span className="pg-card-meta">
-                    {dateOf(r.startedAt, now).day} · {Math.round(r.movingMs / 60000)} min · {Math.round(r.avgPowerW)} W
-                  </span>
-                </a>
-              )
-            })}
+            {rides.slice(0, SHELF).map((r) => (
+              <RideCard key={r.id} r={r} workouts={s.workouts} covers={covers} now={now} best={r.id === newestBest ? prs.get(r.id)?.slice(-1)[0] : undefined} />
+            ))}
           </Shelf>
         )}
 
@@ -315,44 +289,19 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
         )}
 
         {rides && rides.length > 0 && (
-          <section className="pg-season" aria-label="Your season">
-            <h2>Your season</h2>
-            <div className="pg-totals">
-              <span>
-                <b>{totals ? totals.rides : EMPTY}</b>
-                {totals?.rides === 1 ? 'ride' : 'rides'}
-              </span>
-              <span>
-                <b>{totals ? (totals.movingMs / 3600000).toFixed(totals.movingMs < 36e6 ? 1 : 0) : EMPTY}</b>hours
-              </span>
-              <span>
-                <b>{totals ? miles(totals.distanceM, 0) : EMPTY}</b>miles
-              </span>
-              <span>
-                <b>{totals ? feet(totals.ascentM) : EMPTY}</b>feet climbed
-              </span>
+          <section className="pg-season" aria-label="Your training">
+            <div className="pg-shelf-head">
+              <h2>Your training</h2>
+              <a className="pg-more" href={profileHref('overview')}>
+                Your totals and bests
+              </a>
             </div>
             <TrainingChart rides={complete ? rides : null} today={today} failed={failed} />
-            <div className="pg-bests">
-              {BEST_WINDOWS_S.map((win) => {
-                const h = holders?.[win] ?? null
-                return (
-                  <span key={win}>
-                    <i>Best {BEST_LABEL[win]}</i>
-                    <b>
-                      {h ? Math.round(h.w) : EMPTY}
-                      {h && <small> W</small>}
-                    </b>
-                    <em>{h ? dateOf(h.startedAt, now).day : complete ? 'no ride this long' : '\u00a0'}</em>
-                  </span>
-                )
-              })}
-            </div>
           </section>
         )}
         {shelf('Go hard', longer('hard'))}
 
-        <section aria-label="Ride history" className="pg-history">
+        <section id="every-ride" aria-label="Ride history" className="pg-history">
           <div className="flex flex-col gap-2 pb-4">
             <h2>Every ride</h2>
             {failed ? (

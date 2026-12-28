@@ -14,7 +14,7 @@ import { DETAILS, type Detail } from './detail'
 import { GLSL_NOISE, GLSL_SKY } from './glsl'
 import { inkOf, lookGlsl, lookUniforms, NIGHT_SKY, PULSES, type Kind } from './looks'
 import { Post } from './post'
-import { Rider } from './rider'
+import { Rider, type Dress } from './rider'
 import { finishLine, summit, tops, type Finish } from './marks'
 import { Party } from './party'
 import { Friend, Tag, type FriendNow } from './friend'
@@ -1543,6 +1543,11 @@ export class World {
     this.me.say('You', mine)
     const g = this.rider.group.position
     this.me.mesh.position.set(g.x, g.y + 1.73, g.z)
+  }
+  /** What each of them wears. Can change at any time. */
+  dress(mine: Dress, friend: Dress | null) {
+    this.rider.dress(mine)
+    if (friend) this.friend?.dress(friend)
   }
   private readonly friend: Friend | null = null
   private readonly me: Tag | null = null

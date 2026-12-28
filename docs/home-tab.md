@@ -1,5 +1,7 @@
 # Home tab and power zones
 
+**Dec 28, 2026:** totals and power bests moved to the profile page (`docs/profile.md`).
+
 Asked for by Nate on Nov 20, 2026. Built ahead of the v3.2 ride test as a third exception (see `CLAUDE.md`). No trainer code changed, so there is nothing to ride-test.
 
 ## Part 1: power zones chart

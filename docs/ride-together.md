@@ -9,7 +9,7 @@ Asked for by Nate: link up with another rider and ride together, live. He chose 
 1. **Ride with a friend**, on a workout's page (or Free ride), opens a panel with the link to send. A rider still called "Rider 1" is asked for a name first, and keeps it.
 2. The friend's link (`#/with/<code>`) opens **Ride with Nate**: the workout, the road, their name, Join. On a browser that cannot reach a trainer it says to open the link on the computer by the trainer.
 3. **The start line.** Both riders stand under an arch, seen from the front. Each connects a trainer there. The host presses Start, and 3, 2, 1 starts both rides. A guest cannot start; they can always leave.
-4. **The ride.** The friend is the second solid rider, on the right in celeste, half a bike ahead (more on a climb, where the camera is at the side). Their power, zone and cadence take the place of the past rides, which are off in a shared ride.
+4. **The ride.** The friend is the second solid rider, on the right in the jersey they picked, half a bike ahead (more on a climb, where the camera is at the side). Their power, zone and cadence take the place of the past rides, which are off in a shared ride.
 5. **Ride on alone**, in View settings, leaves the room. Ending the ride does too.
 
 The Numbers screen has one row for all of this, and the top bar's Start starts both.
@@ -17,7 +17,7 @@ The Numbers screen has one row for all of this, and the top bar's Start starts b
 ## How it works
 
 - **The link is the key.** The host opens a room with a random 130-bit code (`src/lib/together.ts`) and sends the link. No account and no email setup is needed on either side. The room is a Supabase Realtime broadcast channel, which is open to the publishable key by default. Nothing in it is stored.
-- **Once a second each browser says** its rider's name, place, speed, power, cadence and FTP. The host also says the plan: a built-in course and workout. Never heart rate, weight or email.
+- **Once a second each browser says** its rider's name, place, speed, power, cadence and FTP, and which jersey, bike and picture they picked. A photo is its own message (under 24 KB), sent only when the friend's browser asks. The host also says the plan: a built-in course and workout. Never heart rate, weight or email.
 - **Both move at the average of their two speeds** (`src/lib/sideBySide.ts`), with a nudge of at most 30% that closes a small gap. So speed and distance, on screen and in the saved ride, are the pair's. Power, heart rate, calories and workout targets stay each rider's own.
 - **If one stops,** the other rides on at their own speed. More than 60 m behind, the rider who comes back is put beside the friend. The skipped road is not counted as distance or climbing.
 - **Lost internet** is the same: after 5 seconds without a reading each rides alone, and they are put together again after.

@@ -33,10 +33,10 @@ const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
 const SUMMARY = /^#\/rides\/(\d+)$/
 /**
- * The Profile tab shows one section at a time: `#/profile` is the first
- * ("Your numbers"), `#/profile/data` another. An unknown section is the first.
+ * The Profile tab: `#/profile` is the rider's own page, and each group of
+ * settings behind it has an address (`#/profile/data`). An unknown one is the first.
  */
-export const PROFILE_SECTIONS = ['numbers', 'account', 'riders', 'files', 'data'] as const
+export const PROFILE_SECTIONS = ['overview', 'numbers', 'account', 'riders', 'files', 'data'] as const
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number]
 const PROFILE = /^#\/profile(?:\/([a-z]+))?$/
 
@@ -107,7 +107,7 @@ export function useInviteCode(): string | null {
 
 function profileSection(): ProfileSection {
   const name = PROFILE.exec(window.location.hash)?.[1]
-  return PROFILE_SECTIONS.find((p) => p === name) ?? 'numbers'
+  return PROFILE_SECTIONS.find((p) => p === name) ?? 'overview'
 }
 
 /** The section of the Profile tab the address names. */
@@ -116,7 +116,7 @@ export function useProfileSection(): ProfileSection {
 }
 
 export function profileHref(section: ProfileSection): string {
-  return section === 'numbers' ? HASH.profile : `${HASH.profile}/${section}`
+  return section === 'overview' ? HASH.profile : `${HASH.profile}/${section}`
 }
 
 export function goProfile(section: ProfileSection): void {

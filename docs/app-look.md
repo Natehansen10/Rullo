@@ -7,7 +7,7 @@ Nate asked on Dec 24, 2026 for Home, Workout, Profile and the finish screen to f
 1. Home: built.
 2. The finish screen and ride summary, with a picture to save and send: built.
 3. Workout: a picture library and a full-screen page per workout: built.
-4. Profile: built. The Strava connection works exactly as it did.
+4. Profile: built. The Strava connection works exactly as it did. The rider's own page came Dec 28, 2026 (`docs/profile.md`).
 5. Day and night pictures: built.
 6. The camera drop: built. `dropRef` in `App.tsx` says when, `stage.drop()` in `src/world/stage.ts` does it.
 

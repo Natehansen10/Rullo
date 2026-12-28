@@ -84,14 +84,14 @@ export function createClient(url, key, opts) {
     // Two tabs of one browser are two riders. `window.__cut = true` is lost internet.
     channel: (topic) => {
       const bc = new BroadcastChannel(topic)
-      let hear = () => {}
+      const heard = {}
       const ch = {
-        on: (_t, { event }, fn) => { hear = (d) => d.event === event && fn(d); return ch },
+        on: (_t, { event }, fn) => { heard[event] = fn; return ch },
         subscribe: (fn) => { setTimeout(() => fn('SUBSCRIBED'), 20); return ch },
         send: async (m) => { if (!window.__cut) bc.postMessage(JSON.parse(JSON.stringify(m))); return 'ok' },
         unsubscribe: async () => { bc.close(); return 'ok' },
       }
-      bc.onmessage = (e) => { if (!window.__cut) setTimeout(() => hear(e.data), window.__lag ?? 80) }
+      bc.onmessage = (e) => { if (!window.__cut) setTimeout(() => heard[e.data.event]?.(e.data), window.__lag ?? 80) }
       return ch
     },
     from: (t) => new Query(t),

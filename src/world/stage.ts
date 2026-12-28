@@ -11,6 +11,7 @@
  */
 import type { Course } from '../lib/course'
 import type { FriendNow } from './friend'
+import type { Dress } from './rider'
 import type { GhostLook } from './ghosts'
 import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, rememberDetail, rememberedDetail } from './detail'
 import { Follower } from './follow'
@@ -98,6 +99,7 @@ class Stage {
   private friendNow: (Omit<FriendNow, 'place'> & { rideM: number }) | null = null
   private waiting = false
   private mine = ''
+  private worn: { mine: Dress; friend: Dress | null } | null = null
   private cadence = 0
   /** The cadence the legs turn at: it follows the readings instead of jumping with them. */
   private spin = 0
@@ -198,6 +200,12 @@ class Stage {
     if (this.world && !this.ready) this.world.director.atLine = waiting
   }
 
+  /** What the rider wears, and the friend in a shared ride. */
+  dress(mine: Dress, friend: Dress | null): void {
+    this.worn = { mine, friend }
+    this.world?.dress(mine, friend)
+  }
+
   /** Swing round to see the road behind for a few seconds, or back again. */
   lookBack(): void {
     this.world?.director.lookBack()
@@ -269,6 +277,7 @@ class Stage {
       this.course = course
       this.met = this.meet
       this.world = new World(canvas, this.road, this.light, this.meet && { at: this.road.fromRide(this.meet.startM), color: this.meet.color, mine: this.meet.mine })
+      if (this.worn) this.world.dress(this.worn.mine, this.worn.friend)
       this.world.director.atLine = this.waiting
       this.world.director.calm = prefersLessMotion()
       for (const k of this.marks) this.world.mark(this.road.fromRide(k.m), k.watts, k.color)

@@ -1,0 +1,168 @@
+/*
+ * The rider's own page (RiderProfile.tsx): them on the road, the editor beside
+ * them, the road so far, the month and their bests. The settings behind it are
+ * in pages.css. Not in a layer, for the same reason as there.
+ */
+
+/* ---- The rider on the road ---- */
+.pg-me-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; height: max(720px, 100svh); overflow: clip; background: var(--pg-ink); }
+.pg-me-pic { position: absolute; inset: 0; z-index: -2; container-type: size; animation: pg-arrive 1400ms var(--ww-ease) both; }
+/* The picture covers the window and keeps its shape, so the rider can be laid on the road in percent. */
+.pg-me-pic > div { --w: max(100cqw, 160cqh); position: absolute; top: calc((100cqh - var(--w) / 1.6) * 0.3); left: calc((100cqw - var(--w)) * 0.6); width: var(--w); aspect-ratio: 1.6; }
+.pg-me-pic img { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The same box as BOX in scripts/riders/pack.py, over the size of the shot. Its edges melt into the road's own picture. */
+.pg-me-pic .pg-me-rider {
+  inset: 15% auto auto 57.5%; width: 25%; height: 74%;
+  mask: linear-gradient(to right, transparent, var(--pg-ink) 7%, var(--pg-ink) 93%, transparent), linear-gradient(transparent, var(--pg-ink) 5%, var(--pg-ink) 95%, transparent);
+  mask-composite: intersect;
+  animation: pg-dress 500ms var(--ww-ease);
+}
+@keyframes pg-dress { from { opacity: 0; } }
+.pg-me-veil {
+  position: absolute; inset: 0; z-index: -1; transition: opacity var(--ww-dur-layout);
+  background:
+    linear-gradient(color-mix(in srgb, var(--pg-ink) 56%, transparent), transparent 20%),
+    linear-gradient(to top, var(--pg-ink) 3%, color-mix(in srgb, var(--pg-ink) 66%, transparent) 17%, transparent 44%),
+    linear-gradient(to right, color-mix(in srgb, var(--pg-ink) 62%, transparent), transparent 52%);
+}
+.pg-me-veil[data-light='night'] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--pg-ink) 32%, transparent), transparent 20%),
+    linear-gradient(to top, var(--pg-ink) 3%, color-mix(in srgb, var(--pg-ink) 60%, transparent) 17%, transparent 44%),
+    linear-gradient(to right, color-mix(in srgb, var(--pg-ink) 46%, transparent), transparent 52%);
+}
+.pg-me-copy { display: grid; justify-items: start; gap: 16px; padding: 0 var(--pg-pad) 34px; }
+.pg-me h1 { max-width: 60vw; font-size: clamp(88px, 13.5vw, 230px); line-height: 0.82; padding-bottom: 0.06em; }
+.pg-me h1[data-long] { font-size: clamp(56px, 7.4vw, 128px); line-height: 0.92; }
+.pg-me-copy > p { max-width: 34ch; font-size: 20px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
+.pg-me[data-editing] .pg-strip { visibility: hidden; }
+
+/* ---- The editor: beside the rider, or under them on a phone ---- */
+.pg-editor { position: absolute; top: 96px; bottom: 24px; left: var(--pg-pad); z-index: 6; display: flex; flex-direction: column; width: 432px; border-radius: 24px; background: color-mix(in srgb, var(--pg-ink) 88%, transparent); animation: pg-editor 280ms var(--ww-ease); }
+@keyframes pg-editor { from { translate: 0 14px; opacity: 0; } }
+.pg-editor > div { display: grid; flex: 1; align-content: start; gap: 22px; overflow-y: auto; padding: 24px 24px 12px; }
+.pg-editor h2:focus { outline: none; }
+.pg-editor footer { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px 24px 22px; }
+.pg-editor footer p { width: 100%; font-size: 14px; font-weight: 600; }
+.pg-editor footer p:empty { display: none; }
+.pg-editor :is(.pg-cta, .pg-ghost) { min-width: 0; height: 52px; border-radius: 26px; }
+.pg-editor .pg-cta { min-width: 140px; font-size: 17px; }
+
+/* The pickers (RiderPickers.tsx), wherever they stand */
+.pg-pick-label { display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; }
+.pg-pick-label em { font-style: normal; font-weight: 400; color: var(--ww-fg-muted); }
+.pg-pick-note { font-size: 14px; line-height: 1.45; color: var(--ww-fg-muted); }
+.pg-pics + .pg-pick-note:empty { display: none; }
+.pg-pics + .pg-pick-note { margin-top: 12px; color: var(--ww-fg); }
+.pg-kits { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin-top: 12px; }
+.pg-kits button { aspect-ratio: 1; border-radius: 50%; cursor: pointer; transition: scale 200ms var(--ww-ease); }
+.pg-kits i { display: block; height: 100%; border-radius: 50%; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--ww-fg) 22%, transparent); }
+.pg-bikes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pg-bikes button { height: 40px; padding: 0 18px; border-radius: 20px; font-size: 14px; font-weight: 600; background: var(--ww-raised); cursor: pointer; }
+.pg-bikes button:hover { background: var(--ww-line); }
+.pg-bikes [aria-pressed='true'] { background: var(--ww-fg); color: var(--pg-ink); }
+.pg-pics { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px 8px; margin-top: 14px; }
+.pg-pics :is(button, label) { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--ww-raised); cursor: pointer; transition: scale 200ms var(--ww-ease); }
+.pg-pics img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; }
+.pg-pics svg { width: 24px; }
+.pg-pics input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pg-pics input::file-selector-button { cursor: pointer; }
+:is(.pg-kits, .pg-pics) :is(button, label):hover { scale: 1.07; }
+:is(.pg-kits, .pg-pics) :is(button, label):active { scale: 0.95; }
+:is(.pg-kits button[aria-pressed='true'], .pg-pics button[aria-pressed='true'], .pg-pics label[data-on]) { outline: 3px solid var(--ww-fg); outline-offset: 3px; }
+:is(.pg-kits button, .pg-pics button):focus-visible, .pg-pics label:has(:focus-visible) { outline: 3px dashed var(--ww-fg); outline-offset: 3px; }
+.pg-field { display: block; font-size: 15px; font-weight: 700; }
+.pg-field span { display: flex; justify-content: space-between; }
+.pg-field em { font-style: normal; font-weight: 400; color: var(--ww-fg-muted); }
+.pg-field :is(input, textarea) { display: block; width: 100%; margin-top: 8px; padding: 13px 16px; border-radius: 12px; font-size: 16px; font-weight: 400; line-height: 1.45; background: var(--ww-raised); resize: none; }
+.pg-field :disabled { color: var(--ww-fg-muted); }
+.pg-face { display: block; flex: none; border-radius: 50%; object-fit: cover; background: var(--ww-raised); }
+
+/* ---- The road so far ---- */
+.pg-shelf-head h2 { white-space: nowrap; }
+.pg-aside { font-size: 15px; color: var(--ww-fg-muted); font-variant-numeric: tabular-nums; }
+.pg-road { margin: 0 calc(-1 * var(--pg-pad)); overflow: auto hidden; scrollbar-width: none; }
+.pg-road > div { position: relative; min-width: 1080px; height: 440px; }
+.pg-road > div > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pg-road li { position: absolute; width: 132px; font-size: 14px; line-height: 1.35; text-align: center; translate: -50% calc(-100% + 3px); }
+.pg-road li[data-ahead] :is(b, span) { opacity: 0.8; }
+.pg-road li b { display: block; font-size: 15px; font-weight: 700; }
+.pg-road li span { color: var(--ww-fg-muted); font-variant-numeric: tabular-nums; }
+.pg-road li svg { width: 74px; margin: 6px auto 0; }
+.pg-road text { font-family: var(--ww-font-display); font-style: italic; text-anchor: middle; }
+.pg-road text[data-unit] { font-family: var(--ww-font-sans); font-size: 13px; font-style: normal; font-weight: 700; }
+.pg-road-me { position: absolute; border: 3px solid var(--ww-fg); border-radius: 50%; translate: -50% -50%; }
+
+/* ---- The month, the bests, the last rides, the settings ---- */
+.pg-me-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.pg-panel { min-width: 0; padding: 24px; border-radius: 20px; background: var(--ww-surface); }
+.pg-panel-head { display: flex; align-items: center; gap: 16px; min-height: 36px; margin-bottom: 18px; }
+.pg-panel-head h3 { font-size: 17px; font-weight: 700; }
+.pg-panel-head .pg-aside { margin-left: auto; text-align: right; }
+.pg-month-turn { display: flex; margin-right: -8px; }
+.pg-month-turn button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
+.pg-month-turn button:hover { background: var(--ww-raised); }
+.pg-month-turn :disabled { opacity: 0.3; cursor: default; background: none; }
+.pg-month-turn svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pg-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px 6px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pg-cal abbr { font-size: 13px; text-decoration: none; color: var(--ww-fg-muted); }
+.pg-cal :is(span, a) { display: grid; place-items: center; justify-self: center; width: 34px; height: 34px; border-radius: 50%; color: var(--ww-fg-muted); }
+.pg-cal a { font-weight: 700; background: var(--ww-accent); color: var(--ww-accent-ink); }
+.pg-cal a:hover { background: var(--ww-accent-hover); }
+.pg-cal [data-today] { outline: 2px solid var(--ww-fg); outline-offset: 2px; }
+.pg-cal span[data-today] { color: var(--ww-fg); }
+.pg-best li { display: grid; grid-template-columns: 90px 1fr auto; align-items: baseline; padding: 13px 0; border-top: 1px solid var(--ww-line); font-size: 16px; }
+.pg-best li:first-child { border: 0; padding-top: 0; }
+.pg-best b { font-size: 28px; font-weight: 700; font-stretch: 112%; line-height: 1; font-variant-numeric: tabular-nums; }
+.pg-best small { font-size: 15px; }
+.pg-best :is(a, em) { font-size: 15px; font-style: normal; color: var(--ww-fg-muted); }
+.pg-best a:hover { color: var(--ww-fg); text-decoration: underline; text-underline-offset: 4px; }
+.pg-me-rides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+#settings { scroll-margin-top: 32px; }
+.pg-me-set { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+.pg-me-set a { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 20px; border-radius: 20px; background: var(--ww-surface); transition: background-color 200ms, scale 200ms var(--ww-ease); }
+.pg-me-set a:hover { background: var(--ww-raised); }
+.pg-me-set a:active { scale: 0.98; }
+.pg-me-set svg { color: var(--ww-fg-muted); transition: translate 200ms var(--ww-ease); }
+.pg-me-set a:hover svg { translate: var(--ww-nudge); }
+.pg-me-set span { grid-column: 1 / -1; font-size: 14px; color: var(--ww-fg-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-me-pic, .pg-me-pic .pg-me-rider, .pg-editor { animation: none; }
+  .pg-kits button, .pg-pics :is(button, label), .pg-me-set :is(a, svg) { transition: none; }
+}
+@media (max-width: 1100px) {
+  .pg-me-set { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 860px) {
+  .pg-me-hero { height: max(700px, 100svh); }
+  /* A picture of its own, taller than wide, with the rider in the middle. */
+  .pg-me-pic > div { --w: max(100cqw, 55.72cqh); top: 0; left: calc((100cqw - var(--w)) / 2); aspect-ratio: 1300 / 2333; }
+  .pg-me-pic .pg-me-rider { inset: 16.717% auto auto 32%; width: 50%; height: 53.065%; }
+  .pg-me-pic > div { height: calc(var(--w) * 2333 / 1300); }
+  .pg-me-veil,
+  .pg-me-veil[data-light='night'] {
+    background:
+      linear-gradient(color-mix(in srgb, var(--pg-ink) 56%, transparent), transparent 20%),
+      linear-gradient(to top, var(--pg-ink) 14%, color-mix(in srgb, var(--pg-ink) 74%, transparent) 38%, transparent 62%);
+  }
+  .pg-me-copy { gap: 12px; padding-bottom: 22px; }
+  .pg-me h1 { max-width: 100%; }
+  .pg-me-copy > p { font-size: 17px; }
+  .pg-me .pg-strip { gap: 14px; padding-bottom: 20px; }
+  .pg-me .pg-strip b { font-size: 27px; }
+  .pg-me .pg-body { gap: 44px; }
+  .pg-editor { inset: auto 0 0; width: auto; height: 52%; border-radius: 24px 24px 0 0; background: var(--ww-surface); }
+  .pg-editor > div { padding: 20px 20px 8px; }
+  .pg-editor footer { padding: 12px 20px 18px; }
+  .pg-pics { grid-template-columns: repeat(6, 1fr); }
+  .pg-me-two, .pg-me-rides { grid-template-columns: minmax(0, 1fr); }
+  .pg-me-rides .pg-card:nth-child(n + 2) { display: none; }
+  .pg-panel { padding: 20px; }
+}
+@media (max-width: 560px) {
+  .pg-me-set { grid-template-columns: 1fr; }
+  .pg-panel-head { flex-wrap: wrap; gap: 4px 16px; }
+  .pg-panel-head .pg-month-turn { margin-left: auto; }
+  .pg-panel-head:has(.pg-month-turn) .pg-aside { order: 3; width: 100%; margin: 0; text-align: left; }
+}

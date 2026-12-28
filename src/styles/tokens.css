@@ -64,6 +64,56 @@
   --ww-z6: #cc2f36;
   --ww-z7: #a8306a;
 
+  /*
+   * What a rider can wear (Dec 28, 2026): jersey, its bands, the helmet's stripe and the helmet.
+   * src/lib/riderLook.ts reads them for the 3D world. Oliva is what every rider wore before.
+   * The pictures in public/riders are shot in these colors: shoot them again after a change (scripts/riders).
+   */
+  --ww-kit-oliva: #7c893c;
+  --ww-kit-oliva-trim: #eee7d4;
+  --ww-kit-oliva-stripe: #ce593c;
+  --ww-kit-oliva-helmet: #eee7d4;
+  --ww-kit-celeste: #6fc2b4;
+  --ww-kit-celeste-trim: #f0e8d8;
+  --ww-kit-celeste-stripe: #22484a;
+  --ww-kit-celeste-helmet: #f0e8d8;
+  --ww-kit-rosa: #dd8398;
+  --ww-kit-rosa-trim: #f0e8d8;
+  --ww-kit-rosa-stripe: #8c3148;
+  --ww-kit-rosa-helmet: #f0e8d8;
+  --ww-kit-giallo: #e6ae2c;
+  --ww-kit-giallo-trim: #2a2a2c;
+  --ww-kit-giallo-stripe: #2a2a2c;
+  --ww-kit-giallo-helmet: #f0e8d8;
+  --ww-kit-rosso: #b92f2a;
+  --ww-kit-rosso-trim: #f0e8d8;
+  --ww-kit-rosso-stripe: #b92f2a;
+  --ww-kit-rosso-helmet: #f0e8d8;
+  --ww-kit-blu: #27508a;
+  --ww-kit-blu-trim: #f0e8d8;
+  --ww-kit-blu-stripe: #27508a;
+  --ww-kit-blu-helmet: #f0e8d8;
+  --ww-kit-nero: #2b2b2e;
+  --ww-kit-nero-trim: #c9a24a;
+  --ww-kit-nero-stripe: #c9a24a;
+  --ww-kit-nero-helmet: #2b2b2e;
+  --ww-kit-bianco: #efe8da;
+  --ww-kit-bianco-trim: #b92f2a;
+  --ww-kit-bianco-stripe: #b92f2a;
+  --ww-kit-bianco-helmet: #efe8da;
+  --ww-bike-crema: #eee7d4;
+  --ww-bike-nero: #232325;
+
+  /* The milestone stones on the Profile page: the stone, one still ahead, the ink on it, and a cap for each kind. */
+  --ww-stone: #ece4d2;
+  --ww-stone-ahead: #2e2c28;
+  --ww-stone-ink: #1b1a18;
+  --ww-stone-ink-muted: #5c5850;
+  --ww-stone-rides: #4b5320;
+  --ww-stone-miles: #a13b2f;
+  --ww-stone-feet: #2f6b74;
+  --ww-stone-weeks: #b5850e;
+
   /* Type */
   --ww-font-sans: 'Archivo Variable', system-ui, sans-serif;
   --ww-font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;

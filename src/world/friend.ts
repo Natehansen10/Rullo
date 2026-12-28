@@ -1,12 +1,12 @@
 /**
  * The friend in a shared ride: a second solid rider, on the rider's right, in
- * their own colors, with a tag. They are where the pair is, not where the last
+ * the jersey they picked, with a tag. They are where the pair is, not where the last
  * message said to the inch, so a slow connection never makes them jump.
  */
 import * as THREE from 'three'
 import { clamp } from './noise'
 import { newPoint, type Road } from './path'
-import { Rider } from './rider'
+import { Rider, type Dress } from './rider'
 
 /** What the world is told about the friend. */
 export interface FriendNow {
@@ -112,11 +112,15 @@ export class Friend {
     private readonly path: Road,
     color: string,
   ) {
-    this.rider = new Rider(material, true, false, true)
+    this.rider = new Rider(material)
     this.rider.group.add(new THREE.Mesh(shade.geometry, shade.material))
     this.tag = new Tag(color)
     this.group.add(this.rider.group, this.tag.mesh)
     this.group.visible = false
+  }
+
+  dress(d: Dress): void {
+    this.rider.dress(d)
   }
 
   /** me: the rider's place. lean: how the rider leans. aside: 0 with the camera behind, 1 at the rider's side, where the friend would be hidden. */

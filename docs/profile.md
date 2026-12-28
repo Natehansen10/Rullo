@@ -1,5 +1,30 @@
 # Profile tab
 
+## You are the rider, Dec 28, 2026
+
+Nate asked for a profile page where riders see and change their profile, with a picture or a set of icons, a description, and what Peloton's has. He picked "Bold: you are the rider" from two mockups. The rules are "The pages" in DESIGN.md.
+
+### What was built
+
+- **`#/profile` is the rider's own page** (`src/components/RiderProfile.tsx`). The settings sections below keep their addresses; Your numbers moved to `#/profile/numbers`.
+- **The look** (`src/lib/riderLook.ts`): jersey, bike, picture, a line about you, where you ride. `ww.riderLook` and `ww.riderPhoto` are per rider, in backups, and synced.
+- **Pickers** (`src/components/RiderPickers.tsx`) are controlled parts, used by any page that dresses a rider.
+- **The same jersey in the riding world** (`dress` in `src/world/rider.ts`), and on the friend you ride with.
+- **The road so far** (`src/lib/milestones.ts`): worked out from the saved rides each time, never stored. Deleting a ride can take a stone back.
+- **Totals and bests moved here from Home.** Each number is still in one place.
+
+### Calls
+
+- **Nobody sees a profile but its rider**, and a friend in a shared ride, who gets the name, picture, jersey and bike. There are no public pages. The line and the place are never sent to a friend.
+- **A photo is cut to a 192 px square in the browser** and kept under 24 KB. Its location and other hidden details are dropped. A photo that is no longer the picture is deleted.
+- **The hero is pictures, not live 3D:** one road, and the rider cut out as a patch laid over it, so a change of jersey loads 30 to 70 KB and the page needs no graphics card.
+- **Weeks in a row** run Sunday to Saturday, like the calendar. This week counts once you ride and does not break the run before that.
+- **Oliva is the jersey everyone had before**, so nobody's rider changed.
+
+### Shooting the pictures again
+
+When the world or the rider changes: `npx vite --port 5199`, then `node scripts/riders/shoot.cjs /tmp/riders` (add `0/3`, `1/3`, `2/3` to split it), then `python3 scripts/riders/pack.py /tmp/riders`. Edit no file while it runs.
+
 ## Pass 1: layout, Nov 22, 2026
 
 Asked for by Nate on Nov 22, 2026, after a read of the research (`docs/zwift-accounts-profile-flow-research.md`, `docs/zwift-complaints-research.md`). The old page was one 768 px column about 2,000 px tall with six unrelated jobs stacked in it. No trainer code changed, so there is nothing to ride-test.
@@ -17,7 +42,7 @@ Asked for by Nate on Nov 22, 2026, after a read of the research (`docs/zwift-acc
 ### Calls
 
 - **Weight and position are one panel, FTP and zones another.** The first set is about speed, the second about power. The zones chart is still right under the FTP field.
-- **Power bests, totals and history stay on Home.** Zwift riders complain that stats are scattered; each number here lives in one place.
+- **Power bests, totals and history stay on Home** (totals and bests moved to the profile page Dec 28, 2026). Zwift riders complain that stats are scattered; each number here lives in one place.
 - **Links land on the right section.** Coming back from Strava sign-in and "Connect Strava to upload" open Data and connections. The rider's name in the top bar opens Riders.
 - **"Riding since"** is the earlier of the rider's creation date and their first ride: a rider made by the rider-id pass has rides older than their own date.
 - **The last backup is per rider** (`ww.lastBackupAt`, in `RIDER_KEYS`). It is not written into a backup and a restore does not set it. It records that Back up was pressed here; it cannot know the file was kept.
