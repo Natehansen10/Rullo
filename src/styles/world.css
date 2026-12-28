@@ -592,3 +592,52 @@
     }
   }
 }
+
+/* The phone remote, on the computer: the card with the code, and the note of what the phone changed. */
+@layer components {
+  .ww-phone {
+    display: grid;
+    justify-items: center;
+    gap: var(--ww-space-3);
+    text-align: center;
+    color: var(--ww-fg-muted);
+  }
+  .ww-phone h2 {
+    font: italic 400 28px/1.1 var(--ww-font-display);
+    color: var(--ww-fg);
+  }
+  /* A camera needs a dark code on a light ground, in both themes: the ground is the ink's opposite. */
+  .ww-phone-code {
+    display: grid;
+    width: 220px;
+    height: 220px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--ww-code-ground);
+    color: var(--ww-veil);
+  }
+  .ww-phone-echo {
+    position: absolute;
+    right: calc(2.6 * var(--u));
+    bottom: calc(24 * var(--u));
+    display: flex;
+    align-items: center;
+    gap: calc(0.9 * var(--u));
+    padding: calc(0.8 * var(--u)) calc(1.8 * var(--u));
+    border-radius: 999px;
+    background: var(--ww-fg);
+    color: var(--ww-bg);
+    font-size: max(16px, calc(2.2 * var(--u)));
+    font-variant-numeric: tabular-nums;
+  }
+  .ww-phone-echo span {
+    opacity: 0.66;
+  }
+  .ww-phone-echo b {
+    font-weight: 700;
+  }
+  .ww-phone-echo svg {
+    width: 1.1em;
+    height: 1.1em;
+  }
+}

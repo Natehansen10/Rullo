@@ -342,6 +342,18 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **Reduced motion** starts on Numbers. In the world, the camera then stays behind the rider and there are no rings, rain, confetti or fireworks.
 - **Fallback.** Where 3D cannot be drawn, or stops, the Ride tab shows Numbers and a notice says why.
 
+## The phone remote (Dec 28, 2026)
+
+Nate picked "The whole phone is the control". `remote.html`, `RemotePage`, `src/styles/remote.css`. Always dark.
+
+- **The screen is the control.** Top half harder, bottom half easier, a slide for more. No small targets while riding: the only buttons are the 60px pills at the foot.
+- **The level.** A field of color stands as high as the load, in the color of its power zone, over a picture from the riding world. It never goes so low that the number does not fit in it, or so high that the harder arrow does not. Two ticks at the edges are the rider's own power on the same scale; none where the load is a percentage.
+- **Text on the level** keeps 4.5:1: the zone color is mixed with `--ww-veil` (66%, and 46% for Z1, which is light). Mix again if a zone color changes.
+- **One big number:** the target, in watts where there are watts. Then "You", in words.
+- **On its side** there is no height for a level: the color fills the screen.
+- **Not live is gray** and says so, as everywhere.
+- **On the computer:** a round button and a panel with the code (`--ww-code-ground`, dark on light in both themes, or a camera cannot read it), and a cream pill by the target that shows what the phone changed for 2.6 seconds, old value then new.
+
 ## Banned
 
 Purple, gradients (except a veil over a picture and the skyline's fade), blur, glow, shadows (except the pop-up card's, under Spacing and shape), emoji, nested panels, centered hero layouts (except the riding world), Inter, Geist, default shadcn or Tailwind palette colors, hex values outside `tokens.css`, a color that assumes a theme (`white`, `black`, a tint of `fg` used to dim), a filter or blend that recolors artwork for Dark.

@@ -29,7 +29,7 @@ import { Button } from './Button'
 import { SegmentedControl } from './SegmentedControl'
 import { Stat } from './Stat'
 import { TextField } from './TextField'
-import { formatClock } from './WorkoutRow'
+import { formatClock } from '../lib/clock'
 
 const TAG_LABEL: Record<CustomTag, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 const KINDS = ['steady', 'ramp'] as const

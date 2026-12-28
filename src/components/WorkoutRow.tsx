@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { INTERVAL_HEADS_UP_S } from '../config'
 import type { WorkoutLive } from '../lib/ride'
+import { formatClock } from '../lib/clock'
 import { Button } from './Button'
 import { Stat } from './Stat'
 import { WorkoutStrip } from './WorkoutStrip'
@@ -19,14 +20,6 @@ interface WorkoutRowProps {
   /** Shown together with a course: stats on one line and a shorter strip. */
   compact?: boolean
   className?: string
-}
-
-export function formatClock(s: number): string {
-  const t = Math.max(0, Math.ceil(s))
-  const h = Math.floor(t / 3600)
-  const m = Math.floor((t % 3600) / 60)
-  const ss = String(t % 60).padStart(2, '0')
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
 /** Workout progress in the ride panel: interval stats over a strip of every interval. */

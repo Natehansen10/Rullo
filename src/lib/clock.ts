@@ -1,0 +1,8 @@
+/** m:ss, or h:mm:ss from an hour up. A part of a second counts as one, so a countdown ends at 0:00. */
+export function formatClock(s: number): string {
+  const t = Math.max(0, Math.ceil(s))
+  const h = Math.floor(t / 3600)
+  const m = Math.floor((t % 3600) / 60)
+  const ss = String(t % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+}

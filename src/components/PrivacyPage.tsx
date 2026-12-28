@@ -44,6 +44,13 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
             <Item>If you connect Strava, the permission it gives Rullo to upload, and your name there. It is kept on the server and never sent to a browser.</Item>
           </ul>
         </Part>
+        <Part title="Using your phone as a remote">
+          <p className="text-fg-muted">
+            While a phone is connected, your computer sends it your power, cadence, FTP, target and workout interval about once a second, through
+            Supabase. The code on your screen is the key: anyone who has it can control your ride, and New code shuts them out. None of it is stored, and
+            your heart rate, weight, name and email are never sent.
+          </p>
+        </Part>
         <Part title="Riding with a friend">
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>

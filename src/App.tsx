@@ -10,6 +10,7 @@ import { AccountBlock } from './components/AccountBlock'
 import { PairingStep } from './components/PairingStep'
 import { PrivacyPage } from './components/PrivacyPage'
 import { PowerTrace } from './components/PowerTrace'
+import { PhonePanel } from './components/PhoneRemote'
 import { SegmentedControl } from './components/SegmentedControl'
 import { StatusPill, type StatusTone } from './components/StatusPill'
 import { StravaBlock } from './components/StravaBlock'
@@ -40,6 +41,8 @@ import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection
 import { downloadBackup, restoreBackup } from './lib/backup'
 import { account } from './lib/account'
 import { claimAccount, releaseAccount, sync } from './lib/sync'
+import { remoteAvailable } from './lib/remote'
+import { closeRemote, onRemotePage, openRemote, remoteCode, remoteHost } from './lib/remoteRide'
 import { applyTheme, setPageDark } from './lib/theme'
 import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
@@ -732,6 +735,11 @@ export default function App() {
       setConfirmEnd(true)
       return
     }
+    finishRide()
+  }
+
+  /** End the ride for good: Confirm end here, or on the phone. */
+  const finishRide = () => {
     setConfirmEnd(false)
     endedAtRef.current = Date.now()
     void ride.endRide().then(() => {
@@ -773,6 +781,27 @@ export default function App() {
     // From the finish screen the next ride starts where rides do. From any other page the rider stays put, as before.
     if (finished) go('ride')
   }
+
+  // The phone remote's Start and End are this page's own.
+  const phoneStart = () => {
+    // The same rule as the Start button: with a friend at the line, it waits for the host.
+    if (!waitForHost && (t.goAt === null || t.started)) onStart()
+  }
+  const phoneRef = useRef({ start: phoneStart, end: finishRide })
+  phoneRef.current = { start: phoneStart, end: finishRide }
+  useEffect(() => {
+    onRemotePage({ start: () => phoneRef.current.start(), end: () => phoneRef.current.end() })
+    return () => {
+      onRemotePage(null)
+      closeRemote()
+    }
+  }, [])
+  // A computer that has paired a phone before listens for it from Connect on. Otherwise the phone button starts it.
+  const riding = s.phase !== 'idle'
+  useEffect(() => {
+    if (riding && remoteAvailable() && remoteCode() && remoteHost.getSnapshot().status === 'off') openRemote()
+  }, [riding])
+  const [phonePanel, setPhonePanel] = useState(false)
 
   const modeSwitch = (
     <SegmentedControl
@@ -1296,6 +1325,18 @@ export default function App() {
               {s.connection.kind === 'connected' ? `${s.connection.protocol}` : 'Kickr Core 2 over FTMS'}
               {' · '}power smoothed over {s.smoothing}s
             </span>
+            {remoteAvailable() && (
+              <span className="relative">
+                <button type="button" className="ww-link cursor-pointer" aria-expanded={phonePanel} onClick={() => setPhonePanel(!phonePanel)}>
+                  Phone remote
+                </button>
+                {phonePanel && (
+                  <div className="absolute bottom-full left-1/2 z-3 mb-3 w-[280px] -translate-x-1/2 rounded-lg border border-line bg-surface p-4 font-sans text-body">
+                    <PhonePanel />
+                  </div>
+                )}
+              </span>
+            )}
             {worldWorks && (
               <SegmentedControl label="Ride screen" options={RIDE_VIEWS} value={'numbers' as RideView} onChange={onView} format={(v) => RIDE_VIEW_LABEL[v]} />
             )}
