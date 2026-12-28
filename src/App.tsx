@@ -40,7 +40,10 @@ import {
 } from './config'
 import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
-import { go, goProfile, goStart, goSummary, href, isRoute, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId } from './hooks/useRoute'
+import { beforeTrip, go, goProfile, goStart, goSummary, href, inSetup, isRoute, leaveSetup, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId, summaryHref, useWorkoutId, workoutHref, type Route } from './hooks/useRoute'
+import { useAccount } from './hooks/useAccount'
+import { goBack, leaveTo, pushTo, replaceTo, scrollOnArrival } from './lib/nav'
+import { isWayIn, rememberNext, takeNext, takeSignup } from './lib/session'
 import { downloadBackup, restoreBackup } from './lib/backup'
 import { isDemo } from './lib/demo'
 import { account } from './lib/account'
@@ -50,7 +53,7 @@ import { closeRemote, onRemotePage, openRemote, remoteCode, remoteHost } from '.
 import { applyTheme, setPageDark } from './lib/theme'
 import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
-import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider } from './lib/rider'
+import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider, switchRiderSignedIn } from './lib/rider'
 import { useTogether } from './hooks/useTogether'
 import { together, TOGETHER_COUNTDOWN_MS } from './lib/together'
 import { planOf } from './lib/togetherRide'
@@ -61,8 +64,14 @@ import { AUTO_UPLOAD_MIN_S, autoUploadOn, strava } from './lib/strava'
 import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
 
+/** The screens anyone may open. Everything else is the app, and needs a sign-in. */
+const OPEN_ROUTES: readonly Route[] = ['login', 'signup', 'reset', 'welcome', 'privacy', 'with']
+
 /** A rider who asks for the landing page (`#/welcome`) from inside the app. */
 const LandingPage = lazy(() => import('./landing/LandingPage'))
+
+// The app puts each screen where it was left (see scrollOnArrival), once its lists are drawn.
+window.history.scrollRestoration = 'manual'
 
 const EMPTY = '--'
 const CONFIRM_MS = 3000
@@ -323,14 +332,37 @@ export default function App() {
   const arrivalRef = useRef<number | null>(null)
   const route = useRoute()
   const summaryId = useSummaryId()
+  /** The page open on the Workout tab, from the address. */
+  const workoutDetail = useWorkoutId()
+
+  // The way in (Dec 28, 2026): the app opens only for a signed-in rider. A ride on the bike is never taken
+  // away: signed out in the middle of one, the app stays until New ride.
+  const { user, setup } = useAccount()
+  const open = setup === 'off' || !!user || s.phase !== 'idle'
+  const hadUser = useRef(false)
+  if (user) hadUser.current = true
+  const shut = !open && !OPEN_ROUTES.includes(route)
+  useLayoutEffect(() => {
+    if (!shut) return
+    // Signed out by choice: the next one in, who may be somebody else, starts at Home.
+    if (hadUser.current) takeNext()
+    else rememberNext(window.location.hash)
+    replaceTo(href('login'))
+  }, [shut])
   // Only the Ride tab follows the rider's appearance. Before paint, so a tab change never shows a frame in the wrong colors.
   const profileSection = useProfileSection()
   const ownPage = route === 'profile' && profileSection === 'overview'
   useLayoutEffect(() => {
     setPageDark(route !== 'ride')
     // Home is long now: a page opened from the middle of it starts at its own top.
-    window.scrollTo(0, 0)
-  }, [route, summaryId, ownPage])
+    // Gone back to, it is where it was left.
+    const y = scrollOnArrival()
+    window.scrollTo(0, y)
+    if (y === 0) return
+    // Its lists may take a frame to be as long as they were.
+    const again = requestAnimationFrame(() => window.scrollTo(0, y))
+    return () => cancelAnimationFrame(again)
+  }, [route, summaryId, ownPage, workoutDetail])
   /** The outcome of the last back up or restore, shown on the Profile tab. */
   const [backupNote, setBackupNote] = useState<string | null>(null)
 
@@ -382,15 +414,27 @@ export default function App() {
     return ok
   }
 
-  /** Signed in on the login page: into the app, at Home. A new account goes to set up its first ride, and its name replaces "Rider 1". */
-  const leaveLogin = useCallback(
-    (name: string | null) => {
-      const me = riders?.riders.find((r) => r.id === riders.current)
-      if (name && me && DEFAULT_RIDER_NAME.test(me.name) && renameRider(me.id, name)) setRiders(listRiders())
-      go(name === null ? 'home' : 'start')
-    },
-    [riders],
-  )
+  /** On the way out of the login page, or about to reload as another rider. */
+  const movingRef = useRef(false)
+  /** Signed in on the login page: to the screen that was asked for, or Home. A new account goes to set up its first ride, and its name replaces "Rider 1". Back does not return to the login page. */
+  const leaveLogin = useCallback(() => {
+    const email = account.getSnapshot().user?.email
+    // The account's rides are another rider's here: the page is about to reload as them.
+    if (movingRef.current || email === undefined) return
+    movingRef.current = true
+    const fresh = takeSignup(email)
+    const all = listRiders()
+    const me = all?.riders.find((r) => r.id === all.current)
+    if (fresh?.name && me && DEFAULT_RIDER_NAME.test(me.name) && renameRider(me.id, fresh.name)) setRiders(listRiders())
+    const next = takeNext() ?? fresh?.next ?? null
+    // A friend is waiting: that comes before setting up a first ride.
+    const to = next?.startsWith(`${href('with')}/`) ? next : fresh ? href('start') : (next ?? href('home'))
+    // Once the new name has drawn: the setup greets the rider by it.
+    setTimeout(() => {
+      movingRef.current = false
+      leaveTo(to, isWayIn)
+    })
+  }, [])
 
   /** What a friend sees. A name given for a ride together becomes the rider's name, in place of "Rider 1". */
   const me: MyName = {
@@ -445,9 +489,6 @@ export default function App() {
         setBackupNote(`${err instanceof Error ? err.message : 'Could not read that file.'} Nothing was changed.`)
       })
   }
-  /** The page open on the Workout tab. Kept here so the builder and Home can open one. */
-  const [workoutDetail, setWorkoutDetail] = useState<string | null>(null)
-
   /** Open the workout builder on a new workout, a custom workout (edit) or a copy of any workout. */
   const openBuilder = (kind: 'new' | 'edit' | 'copy', id: string | null, returnTo: ReturnTo) => {
     const workout = id ? ride.getWorkout(id) : null
@@ -495,10 +536,17 @@ export default function App() {
       if (p.files) void ride.reloadFiles()
     })
     void account.start((user) => {
-      const other = claimAccount(user.id)
-      if (other) {
-        // One account is one rider: two riders on it would mix their rides.
-        void account.signOut().then(() => account.say(`That account is ${other}'s on this browser. Switch to ${other} under Riders to use it.`))
+      const owner = claimAccount(user.id)
+      if (owner.is !== 'me') {
+        // One account is one rider: two on it would mix their rides. The page opens again as the account's own
+        // rider, or as a new one when somebody else signs in on this computer. Nobody's rides move.
+        const id = owner.is === 'other' ? owner.id : addRider()
+        if (id && canSwitchRef.current && switchRiderSignedIn(id)) {
+          movingRef.current = true
+          window.location.reload()
+          return
+        }
+        void account.signOut().then(() => account.say('That account belongs to another rider on this computer. End your ride and disconnect the trainer, then sign in again.'))
         return
       }
       sync.setUser(user)
@@ -539,10 +587,10 @@ export default function App() {
       if (!back) return
       // The ended ride comes back on its summary, where End Ride left the rider, with its buttons in the top bar.
       if (back.rideId !== null && (await ride.reopenEnded(back.rideId))) {
-        goSummary(back.rideId)
+        replaceTo(summaryHref(back.rideId))
         // The ride they connected Strava for goes now, as the next ones will.
         if (back.ok) void autoUploadRef.current()
-      } else goProfile('data')
+      } else replaceTo(profileHref('data'))
     })
   }, [])
 
@@ -788,8 +836,11 @@ export default function App() {
   }
 
   /** From Home or a workout's page onto the bike. Going back to a ride that is on takes no drop: its numbers come first. */
-  const goRiding = () => {
+  const takeDrop = () => {
     dropRef.current = view === 'world' && worldWorks && ride.getSnapshot().phase !== 'riding'
+  }
+  const goRiding = () => {
+    takeDrop()
     go('ride')
   }
 
@@ -883,7 +934,9 @@ export default function App() {
   const zoneNow = dimLive || s.powerW === null ? null : zoneAt((s.powerW / s.profile.ftpW) * 100, s.profile.ftpW)
   const zone = useHeld(zoneNow, ZONE_HOLD_S * 1000)
 
-  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' ? 'workout' : route} />
+  /** Where the wordmark goes. A demo is the ride alone, and signed out there is no app to go to: the landing page. */
+  const home = isDemo() || !open ? href('welcome') : href('home')
+  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' ? 'workout' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1086,6 +1139,9 @@ export default function App() {
     )
 
   const world = route === 'ride' && view === 'world' && worldWorks
+  // On the way to the login page.
+  if (shut) return null
+
   if (world) {
     return (
       <RideWorld
@@ -1093,6 +1149,7 @@ export default function App() {
         zone={zone}
         dimLive={dimLive}
         dimRide={dimRide}
+        home={home}
         nav={tabs}
         actions={rideActions}
         messages={rideNotices}
@@ -1128,8 +1185,17 @@ export default function App() {
     )
   }
 
-  // The login page is a page of its own: no tabs, no ride buttons. Riding never needs it.
-  if (route === 'login' || route === 'signup' || route === 'reset') return <LoginPage mode={route} onDone={leaveLogin} />
+  // The login page is a page of its own: no tabs, no ride buttons.
+  if (route === 'login' || route === 'signup' || route === 'reset') {
+    return (
+      <LoginPage
+        mode={route}
+        onDone={leaveLogin}
+        others={riders?.riders.filter((r) => r.id !== riders.current) ?? []}
+        onSwitch={onSwitchRider}
+      />
+    )
+  }
 
   // Setting up a ride takes the whole window too: one decision at a time.
   if (route === 'start') {
@@ -1142,10 +1208,12 @@ export default function App() {
           confirm()
           ride.setIntensity(effortPct)
           setAtLine(true)
-          goRiding()
+          takeDrop()
+          // Back from the ride is the screen before the setup, not its last step.
+          leaveSetup(href('ride'))
         }}
-        onLeave={() => go('home')}
-        onBusy={() => go('ride')}
+        onLeave={() => leaveSetup(beforeTrip(inSetup) ?? href('home'))}
+        onBusy={() => leaveSetup(href('ride'))}
       />
     )
   }
@@ -1155,14 +1223,20 @@ export default function App() {
       {/* The picture runs up behind the bar. */}
       <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${overPicture ? 'pg-top-over' : ''}`}`}>
         <div className="flex items-center gap-8">
-          <a href={href('home')} className="flex items-center no-underline">
+          <a href={home} className="flex items-center no-underline">
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
             <span className="ww-wordmark" role="img" aria-label="Rullo" />
           </a>
           {tabs}
         </div>
         <div className="flex items-center gap-3">
-          {rideActions}
+          {open ? (
+            rideActions
+          ) : (
+            <a href={href('login')} className="pg-ghost pg-sign-in">
+              Sign in
+            </a>
+          )}
         </div>
       </header>
 
@@ -1171,20 +1245,14 @@ export default function App() {
           <HomePage
             s={s}
             riderName={me.asked ? riderName : null}
-            onSetup={() => {
-              setWorkoutDetail(null)
-              go('workout')
-            }}
+            onSetup={() => go('workout')}
             onChange={() => goStart('road')}
             onRide={() => {
               // Nothing picked yet: pick it now, one decision at a time.
               if (s.canChooseCourse && waiting && !s.course && !s.workout) go('start')
               else goRiding()
             }}
-            onOpen={(id) => {
-              setWorkoutDetail(id)
-              go('workout')
-            }}
+            onOpen={(id) => pushTo(workoutHref(id))}
             onDeleted={onRideDeleted}
           />
         </main>
@@ -1194,7 +1262,7 @@ export default function App() {
             key={summaryId}
             rideId={summaryId}
             s={s}
-            onBack={() => go('home')}
+            onBack={() => goBack(href('home'))}
             onDeleted={onRideDeleted}
             finished={finished}
             arrive={arrivalRef.current === summaryId}
@@ -1265,13 +1333,14 @@ export default function App() {
             backupNote={backupNote}
           />
         </main>
-      ) : route === 'with' && inviteCode ? (
+      ) : route === 'with' ? (
         <main>
-          <JoinPage key={inviteCode} s={s} code={inviteCode} me={me} onGo={() => go('ride')} />
+          {/* In place of the invite: Back from the ride does not open it again. */}
+          <JoinPage key={inviteCode} s={s} code={inviteCode} me={me} onGo={() => replaceTo(href('ride'))} signedOut={!open} onWayIn={() => rememberNext(window.location.hash)} />
         </main>
       ) : route === 'privacy' ? (
         <main className="flex flex-1 flex-col px-8 py-6">
-          <PrivacyPage onBack={() => (window.history.length > 1 ? window.history.back() : goProfile('account'))} />
+          <PrivacyPage onBack={() => goBack(open ? profileHref('account') : href('welcome'))} />
         </main>
       ) : route === 'builder' ? (
         <main className="flex flex-1 flex-col px-8 py-6">
@@ -1281,12 +1350,9 @@ export default function App() {
             onSave={ride.saveCustomWorkout}
             onSaved={(id) => {
               // Like Zwift: Save lands on the new workout's overview, ready to ride.
-              setWorkoutDetail(id)
-              go('workout')
+              replaceTo(workoutHref(id))
             }}
-            onClose={(returnTo) => {
-              go(returnTo)
-            }}
+            onClose={(returnTo) => goBack(returnTo === 'profile' ? profileHref('files') : href('workout'))}
           />
         </main>
       ) : route === 'workout' ? (
@@ -1295,7 +1361,6 @@ export default function App() {
             s={s}
             notice={s.notice && <Notice title={s.notice} />}
             detail={workoutDetail}
-            onDetail={setWorkoutDetail}
             onStageCourse={(id) => void ride.stageCourse(id)}
             onStartMi={ride.setStartMi}
             onRide={(workoutId) => {

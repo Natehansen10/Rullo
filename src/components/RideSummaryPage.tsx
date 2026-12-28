@@ -1,3 +1,4 @@
+import { href, useBackName } from '../hooks/useRoute'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { coversFor, coverUrl, heroCover } from '../lib/covers'
 import { dayOrNight } from '../lib/daylight'
@@ -66,6 +67,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     if (arriving) onArrived?.()
     // Once, when the page opens.
   }, [])
+  const backName = useBackName(href('home'))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [drawing, setDrawing] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -112,7 +114,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
         <p className="text-fg-muted">This ride is not saved in this browser. It may have been deleted, or it was never ended.</p>
         {/* On the finish screen the top bar still has the ended ride's primary. */}
         <Button variant={finished ? 'secondary' : 'primary'} onClick={onBack}>
-          ← Home
+          ← {backName}
         </Button>
       </div>
     )
@@ -210,7 +212,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
           <div className="pg-hero-copy">
             {!finished && (
               <button type="button" className="pg-back" onClick={onBack}>
-                ← Home
+                ← {backName}
               </button>
             )}
             <span className="pg-eyebrow">{finished ? 'Ride saved' : `${day}, ${time}`}</span>

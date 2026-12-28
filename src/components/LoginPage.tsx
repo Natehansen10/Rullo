@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAccount } from '../hooks/useAccount'
+import { loadHistory, peekHistory } from '../lib/history'
+import { rememberSignup } from '../lib/session'
+import { riderHasAccount } from '../lib/sync'
 import { useDaylight } from '../hooks/useDaylight'
 import { href, type Route } from '../hooks/useRoute'
 import { account, MIN_PASSWORD } from '../lib/account'
@@ -15,8 +18,11 @@ export type LoginMode = Extract<Route, 'login' | 'signup' | 'reset'>
 
 interface LoginPageProps {
   mode: LoginMode
-  /** Signed in: into the app, with the name typed at sign-up, if any. */
-  onDone: (name: string | null) => void
+  /** Signed in: into the app. */
+  onDone: () => void
+  /** Everyone else who rides on this computer: each has their own sign-in. */
+  others: { id: string; name: string }[]
+  onSwitch: (id: string) => void
 }
 
 type Screen = 'login' | 'signup' | 'reset' | 'code' | 'newPassword' | 'off'
@@ -83,16 +89,16 @@ function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) =
  * The login page (Dec 28, 2026, Nate picked "Bold: the form on the picture"):
  * sign in with email and password, create an account, reset a password, and
  * the code that confirms an email or a reset. One page; the address
- * says which (`#/login`, `#/signup`, `#/reset`). Riding never needs it.
+ * says which (`#/login`, `#/signup`, `#/reset`). The way into the app: a rider this browser knows
+ * goes straight past it.
  */
-export function LoginPage({ mode, onDone }: LoginPageProps) {
+export function LoginPage({ mode, onDone, others, onSwitch }: LoginPageProps) {
   const a = useAccount()
   const light = useDaylight()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
-  const signedUp = useRef<string | null>(null)
 
   const screen: Screen =
     a.setup === 'off' ? 'off'
@@ -102,21 +108,38 @@ export function LoginPage({ mode, onDone }: LoginPageProps) {
 
   // Signed in (and not setting a new password): into the app.
   useEffect(() => {
-    if (a.user && !a.recovery) onDone(signedUp.current)
+    if (a.user && !a.recovery) onDone()
   }, [a.user, a.recovery, onDone])
 
-  // A new screen starts without the last one's message, and the email carries over.
+  // Another of the three screens starts without the last one's message or code, and the email carries over.
+  const modeRef = useRef(mode)
   useEffect(() => {
-    account.clearMessage()
+    if (modeRef.current === mode) return
+    modeRef.current = mode
+    account.cancelSend()
     setPassword('')
+    setCode('')
   }, [mode])
+
+  /** Rides made here before signing in. They are never lost: say so. */
+  const [waiting, setWaiting] = useState(() => peekHistory()?.length ?? 0)
+  useEffect(() => {
+    let live = true
+    loadHistory()
+      .then((all) => live && setWaiting(all.length))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (a.busy) return
     if (screen === 'login') void account.signIn(email, password)
     else if (screen === 'signup') {
-      signedUp.current = name.trim() || null
+      // Before the account is made: signing in may follow at once, and the email's link opens another tab.
+      rememberSignup(email, name.trim())
       void account.signUp(email, password)
     } else if (screen === 'reset') void account.sendReset(email)
     else if (screen === 'code') void account.verifyCode(code)
@@ -143,9 +166,15 @@ export function LoginPage({ mode, onDone }: LoginPageProps) {
         <a href="#/welcome" className="no-underline">
           <span className="ww-wordmark" role="img" aria-label="Rullo" />
         </a>
-        <a href={href('home')} className="lg-ghost">
-          Ride without an account
-        </a>
+        {screen === 'off' ? (
+          <a href={href('home')} className="lg-ghost">
+            Go to Home
+          </a>
+        ) : (
+          <a href={href('welcome')} className="lg-ghost">
+            About Rullo
+          </a>
+        )}
       </header>
 
       <main className="lg-main">
@@ -210,6 +239,14 @@ export function LoginPage({ mode, onDone }: LoginPageProps) {
               </>
             )}
 
+            {waiting > 0 && !a.user && (screen === 'login' || screen === 'signup') && (
+              <p className="lg-lede">
+                {riderHasAccount()
+                  ? `Your ${waiting === 1 ? 'ride is' : `${waiting} rides are`} still on this computer. Sign in to see ${waiting === 1 ? 'it' : 'them'}.`
+                  : `The ${waiting === 1 ? 'ride' : `${waiting} rides`} on this computer ${waiting === 1 ? 'goes' : 'go'} into your account when you sign in.`}
+              </p>
+            )}
+
             <p className="lg-message" role="status" aria-live="polite">
               {a.message ?? ''}
             </p>
@@ -237,6 +274,16 @@ export function LoginPage({ mode, onDone }: LoginPageProps) {
               )}
             </div>
           </form>
+        )}
+        {others.length > 0 && !a.user && (screen === 'login' || screen === 'signup') && (
+          <p className="lg-others">
+            Someone else riding?
+            {others.map((r) => (
+              <button key={r.id} type="button" className="lg-link" onClick={() => onSwitch(r.id)}>
+                Switch to {r.name}
+              </button>
+            ))}
+          </p>
         )}
       </main>
     </div>

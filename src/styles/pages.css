@@ -88,6 +88,8 @@
 .pg-hero .pg-skyline-draw { animation: pg-draw 1600ms 200ms linear both; }
 .pg-notice { display: flex; flex-direction: column; gap: 12px; margin-bottom: auto; padding: 0 var(--pg-pad) 24px; }
 .pg-back { padding: 8px 0; font-size: 15px; font-weight: 700; cursor: pointer; }
+.pg-profile .pg-back { align-self: flex-start; padding-inline: var(--pg-pad); text-decoration: none; }
+.pg-top .pg-sign-in { display: inline-flex; align-items: center; height: 42px; border-radius: 21px; padding-inline: 22px; text-decoration: none; }
 .pg-back:hover { text-decoration: underline; text-underline-offset: 4px; }
 .pg-said { min-height: 1.4em; font-size: 15px; }
 .pg-cta:disabled { opacity: 0.6; cursor: default; }
@@ -166,6 +168,7 @@
 .pg-zones b { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---- Profile ---- */
+a.pg-ghost { display: inline-flex; align-items: center; text-decoration: none; }
 .pg-profile .pg-hero-in { justify-content: flex-start; align-items: center; gap: 28px; }
 .pg-avatar { flex: none; border-radius: 50%; transition: scale 200ms var(--ww-ease); }
 .pg-avatar:hover { scale: 1.05; }

@@ -4,6 +4,7 @@ import { go, href } from '../hooks/useRoute'
 import { heroCover } from '../lib/covers'
 import { steadySpeedMps } from '../lib/physics'
 import type { WorkoutOption } from '../lib/ride'
+import { storedUser } from '../lib/session'
 import { ZONES, zoneOfWatts, zoneRanges } from '../lib/workout'
 import cards from './cards.json'
 import { COURSE_MI, FRAMES, FTP_W, MPS_TO_MPH, PROFILE, RIDER, startScrub, WIDE, WIDE_4K, type ScrubParts } from './scrub'
@@ -16,7 +17,7 @@ const ZWIFT_PRICING = 'https://www.zwift.com/pricing'
 /** Rullo against Zwift. Zwift's side was read on its pricing page on Dec 28, 2026: read it again before changing a row. */
 const VERSUS: { what: string; rullo: string; note?: string; zwift: string }[] = [
   { what: 'Price', rullo: 'Free', zwift: '$19.99 a month plus tax. Zwift Plus is $29.99.' },
-  { what: 'First ride', rullo: 'No account, no card', zwift: '14 days free, with a payment method on file' },
+  { what: 'First ride', rullo: 'Free account, no card', zwift: '14 days free, with a payment method on file' },
   { what: 'Setup', rullo: 'Open a browser tab', zwift: 'Download the app for Mac, Windows, iOS, Android or Apple TV' },
   { what: 'Roads', rullo: 'Yours', note: 'Load any GPX file and ride it', zwift: '12 virtual worlds' },
   { what: 'Workouts', rullo: '35, plus your own', zwift: 'Over 1,000' },
@@ -25,12 +26,18 @@ const VERSUS: { what: string; rullo: string; note?: string; zwift: string }[] = 
 
 const QUESTIONS: [string, string][] = [
   ['Is it really free?', 'Yes. No trial, no card, no ads.'],
-  ['Do I need an account?', 'No. You can ride without one. An account backs up your rides and brings them to your other computers.'],
+  ['Do I need an account?', 'Yes, a free one: an email and a password. It keeps your rides safe and brings them to your other computers.'],
   ['Will my trainer work?', 'Rullo uses the standard Bluetooth trainer protocol (FTMS). It is built and ridden on a Wahoo KICKR CORE 2.'],
-  ['Where do my rides go?', 'They stay in your browser. With an account they are backed up too. You can download or delete any of them.'],
+  ['Where do my rides go?', 'Into your account, with a copy in your browser. You can download or delete any of them.'],
 ]
 
 function SignUp({ children = 'Create free account' }: { children?: ReactNode }) {
+  if (storedUser())
+    return (
+      <a className="pg-cta" href={href('home')}>
+        Open Rullo
+      </a>
+    )
   return (
     <a className="pg-cta" href={href('signup')}>
       {children}
@@ -221,6 +228,8 @@ function Summary() {
  */
 export default function LandingPage() {
   const [solid, setSolid] = useState(false)
+  /** A rider this browser knows: the way in is one press, not a form. */
+  const inside = storedUser() !== null
   const belowRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const on = () => setSolid((belowRef.current?.getBoundingClientRect().top ?? 1) < innerHeight * 0.2)
@@ -236,10 +245,18 @@ export default function LandingPage() {
         <a href={href('welcome')} className="ld-logo" onClick={() => window.scrollTo({ top: 0 })}>
           <span className="ww-wordmark" role="img" aria-label="Rullo" />
         </a>
-        <a className="pg-ghost" href={href('login')}>
-          Sign in
-        </a>
-        <SignUp>Sign up free</SignUp>
+        {inside ? (
+          <a className="pg-cta" href={href('home')}>
+            Open Rullo
+          </a>
+        ) : (
+          <>
+            <a className="pg-ghost" href={href('login')}>
+              Sign in
+            </a>
+            <SignUp>Sign up free</SignUp>
+          </>
+        )}
       </header>
 
       <main>
@@ -254,7 +271,7 @@ export default function LandingPage() {
             </div>
             <div className="ld-shelf">
               {(cards as (WorkoutOption & { cover: string })[]).map((w) => (
-                <WorkoutCard key={w.id} w={w} cover={w.cover} ftpW={FTP_W} onOpen={() => go('workout')} />
+                <WorkoutCard key={w.id} w={w} cover={w.cover} ftpW={FTP_W} onOpen={() => go(inside ? 'workout' : 'signup')} />
               ))}
             </div>
           </section>
@@ -363,9 +380,11 @@ export default function LandingPage() {
               <h2>Get on.</h2>
               <div className="ld-acts">
                 <SignUp />
-                <a className="pg-ghost" href={href('home')}>
-                  Ride without an account
-                </a>
+                {!inside && (
+                  <a className="pg-ghost" href={href('login')}>
+                    Sign in
+                  </a>
+                )}
               </div>
             </div>
           </section>
@@ -374,7 +393,7 @@ export default function LandingPage() {
 
       <footer className="ld-foot">
         <span>Rullo. Free indoor rides, right in your browser.</span>
-        <a href={href('login')}>Sign in</a>
+        <a href={inside ? href('home') : href('login')}>{inside ? 'Open Rullo' : 'Sign in'}</a>
         <a href={href('privacy')}>Privacy</a>
       </footer>
     </div>

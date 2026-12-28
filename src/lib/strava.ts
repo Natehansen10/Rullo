@@ -20,6 +20,7 @@
  */
 
 import { account } from './account'
+import { replaceAddress } from './nav'
 
 /** The smallest scope that allows an upload. Nothing is read. */
 const SCOPE = 'activity:write'
@@ -360,7 +361,7 @@ class Strava {
 
     const pending = takePending()
     // The code must never stay in the address bar or the history.
-    window.history.replaceState(null, '', window.location.pathname + window.location.hash)
+    replaceAddress(window.location.pathname + window.location.hash)
 
     const rideId = typeof pending?.rideId === 'number' && Number.isInteger(pending.rideId) ? pending.rideId : null
     const fresh = typeof pending?.at === 'number' && Date.now() - pending.at < SIGNIN_MAX_MS

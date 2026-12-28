@@ -98,26 +98,38 @@ function readLinks(): Record<string, string> {
   }
 }
 
+/** Whose an account is on this browser: the current rider's, another rider's (their id), or a rider's who is not here yet. */
+export type AccountOwner = { is: 'me' } | { is: 'other'; id: string } | { is: 'new' }
+
 /**
- * Tie the account to the rider who signed in. Returns the name of another
- * rider on this browser who already has it, in which case it must not be
- * used here: their rides would mix.
+ * Tie the account to the rider who signed in, when it can be theirs. One
+ * account is one rider, or their rides would mix: an account another rider
+ * here already has is that rider's, and a second account on this rider is
+ * somebody else on the same computer.
  */
-export function claimAccount(userId: string): string | null {
+export function claimAccount(userId: string): AccountOwner {
   const riders = listRiders()
   const me = riders?.current
-  if (!riders || !me) return null
+  if (!riders || !me) return { is: 'me' }
   const links = readLinks()
   const owner = links[userId]
-  const other = owner && owner !== me ? riders.riders.find((r) => r.id === owner) : undefined
-  if (other) return other.name
+  if (owner !== me) {
+    if (owner && riders.riders.some((r) => r.id === owner)) return { is: 'other', id: owner }
+    if (Object.values(links).includes(me)) return { is: 'new' }
+  }
   links[userId] = me
   try {
     localStorage.setItem(LINKS_KEY, JSON.stringify(links))
   } catch {
     // storage unavailable
   }
-  return null
+  return { is: 'me' }
+}
+
+/** Whether the current rider's rides here belong to an account already. If not, the next sign-in takes them in. */
+export function riderHasAccount(): boolean {
+  const me = currentRider()?.id
+  return !!me && Object.values(readLinks()).includes(me)
 }
 
 /** Let an account go from this browser's riders (it was deleted). */

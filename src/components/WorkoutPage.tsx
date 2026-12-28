@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useDaylight } from '../hooks/useDaylight'
+import { href, useBackName, workoutHref } from '../hooks/useRoute'
 import { useTogether } from '../hooks/useTogether'
 import { cardCover, coversFor, heroCover } from '../lib/covers'
+import { goBack, previous, pushTo } from '../lib/nav'
 import { METERS_PER_MILE } from '../lib/physics'
 import { together } from '../lib/together'
 import { planOf } from '../lib/togetherRide'
@@ -33,9 +35,8 @@ const PICTURE = moveStyle('', 'ww-open-panel')
 interface WorkoutPageProps {
   s: RideSnapshot
   notice?: ReactNode
-  /** The workout whose page is open (FREE_RIDE for none), or null for the library. Kept by the app, so saving in the builder lands on it. */
+  /** The workout whose page is open (FREE_RIDE for none), or null for the library. From the address, so Back works and a page can be linked. */
   detail: string | null
-  onDetail: (id: string | null) => void
   /** Pick a road (null is a flat road). Nothing reaches the Ride tab. */
   onStageCourse: (id: string | null) => void
   onStartMi: (mi: number) => void
@@ -55,7 +56,7 @@ interface WorkoutPageProps {
  * Start until New ride.
  */
 export function WorkoutPage(props: WorkoutPageProps) {
-  const { s, detail, onDetail } = props
+  const { s, detail } = props
   const light = useDaylight()
   const covers = useMemo(() => coversFor(s.workouts), [s.workouts])
   /** The card that is open, or was a moment ago: the picture grows out of it and back into it. */
@@ -70,16 +71,21 @@ export function WorkoutPage(props: WorkoutPageProps) {
     // The name goes on this card first, so the move starts from it.
     flushSync(() => setOpened(id))
     void moveLayout(() => {
-      onDetail(id)
+      pushTo(workoutHref(id))
       window.scrollTo(0, 0)
     }, 'open')
   }
   const back = () => {
-    void moveLayout(() => {
-      flushSync(() => onDetail(null))
-      // Back to the card that was opened, not to the top of the wall.
-      document.querySelector(`[data-card="${CSS.escape(opened ?? '')}"]`)?.scrollIntoView({ block: 'center' })
-    }, 'open')
+    // From the wall: the picture goes back into its card. The wall is where it was left (App's scroll).
+    if (previous() !== href('workout')) return goBack(href('workout'))
+    void moveLayout(
+      () =>
+        new Promise<void>((done) => {
+          window.addEventListener('hashchange', () => setTimeout(done), { once: true })
+          goBack(href('workout'))
+        }),
+      'open',
+    )
   }
   /** The cards that stay move to their new places; the rest fade. */
   const reflow = (update: () => void) => void moveLayout(update, 'reflow')
@@ -188,9 +194,10 @@ function Locked({ s, notice }: { s: RideSnapshot; notice?: ReactNode }) {
 }
 
 /** One workout, or a free ride: its picture fills the window, with the plan along the foot and the road to ride it on. */
-function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartMi, onRide, me, onEdit, onCopy, onRemove }: WorkoutPageProps & { w: WorkoutOption | null; cover: string; onBack: () => void }) {
+function Detail({ s, notice, w, cover, onBack, onStageCourse, onStartMi, onRide, me, onEdit, onCopy, onRemove }: WorkoutPageProps & { w: WorkoutOption | null; cover: string; onBack: () => void }) {
   const ftp = s.profile.ftpW
   const light = useDaylight()
+  const backName = useBackName(href('workout'))
   const [confirmDelete, setConfirmDelete] = useState(false)
   useEffect(() => {
     if (!confirmDelete) return
@@ -222,7 +229,7 @@ function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartM
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
             <button type="button" className="pg-back" onClick={onBack}>
-              ← Workouts
+              ← {backName}
             </button>
             <h1>{w ? shortName(w.name) : 'Free ride'}</h1>
             <p className="pg-facts">
@@ -300,7 +307,7 @@ function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartM
                 variant={confirmDelete ? 'danger' : 'secondary'}
                 onClick={() => {
                   if (!confirmDelete) return setConfirmDelete(true)
-                  onDetail(null)
+                  goBack(href('workout'))
                   onRemove(w.id)
                 }}
               >

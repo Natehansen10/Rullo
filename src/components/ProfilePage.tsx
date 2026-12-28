@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { POSITIONS, type Position } from '../config'
-import { PROFILE_SECTIONS, profileHref, type ProfileSection } from '../hooks/useRoute'
+import { EDIT_PROFILE, PROFILE_SECTIONS, profileHref, type ProfileSection } from '../hooks/useRoute'
 import { useRiderLook } from '../hooks/useRiderLook'
 import { useDaylight } from '../hooks/useDaylight'
 import { BACKUP_NUDGE_RIDES, lastBackupAt, ridesSinceBackup } from '../lib/backup'
@@ -433,6 +433,9 @@ export function ProfilePage({
       <section className="pg-hero pg-hero-band">
         <img className="pg-hero-pic" {...heroCover('d2', light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
+        <a href={profileHref('overview')} className="pg-back">
+          ← Profile
+        </a>
         <div className="pg-hero-in">
           <a href={profileHref('overview')} aria-label="Back to your profile" className="pg-avatar">
             <RiderFace outfit={mine.look} photo={mine.photo} size={96} />
@@ -449,6 +452,9 @@ export function ProfilePage({
               <b>{rides ? rides.length : EMPTY}</b> {rides?.length === 1 ? 'ride' : 'rides'}
             </span>
           </p>
+          <a href={EDIT_PROFILE} className="pg-ghost">
+            Edit profile
+          </a>
         </div>
       </section>
 
@@ -660,7 +666,7 @@ export function ProfilePage({
                   <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
                     <div className="flex flex-col gap-1">
                       <h3 className="font-semibold text-fg">Who's riding</h3>
-                      <span className="text-fg-muted">Your name is the field. Add rider makes a new rider and switches to them.</span>
+                      <span className="text-fg-muted">Your name is the field. Add rider makes a new rider and switches to them. Each rider signs in to their own account.</span>
                     </div>
                     <Button onClick={onAddRider} disabled={!canSwitchRider || riders.riders.length >= MAX_RIDERS}>
                       Add rider
@@ -755,7 +761,7 @@ export function ProfilePage({
                 help={
                   signedIn
                     ? 'Your rides sync to your account. A backup file is still yours to keep, in one file you can open anywhere.'
-                    : 'Everything here lives in this browser only, and clearing site data wipes it. Sign in under Account, or keep a backup file somewhere safe.'
+                    : 'Everything here lives in this browser only, and clearing site data wipes it. Keep a backup file somewhere safe.'
                 }
               />
               <section aria-label="Back up and restore" className="rounded-lg border border-line bg-surface">

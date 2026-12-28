@@ -20,7 +20,7 @@ A free, browser-based indoor cycling app for the Wahoo Kickr Core 2. Built to re
 - **Code reuse:** borrow only from MIT or Apache-2.0 repos (GPX Rider, Croissant Ride, serpentine). Read AGPL code (Auuki, OpenRadlr) and unlicensed code (ride-hud) for ideas only.
 - **Units:** Miles
 - **Not building:** 3D worlds, multiplayer
-- **Server:** four stateless Vercel functions for Strava upload (Nov 21, 2026; see Strava upload below), and since Dec 6, 2026 optional accounts on Supabase (see Accounts below). The app must work fully signed out and with neither set up
+- **Server:** four stateless Vercel functions for Strava upload (Nov 21, 2026; see Strava upload below), and since Dec 6, 2026 optional accounts on Supabase (see Accounts below). Since Dec 28, 2026 riding needs a login (`docs/navigation.md`). The app must work with neither set up
 - **Approach:** Built for personal use first. On Dec 6, 2026 Nate decided to open it to other people with their own accounts, ahead of the winter of use the scope first asked for.
 
 ## Phases
@@ -277,6 +277,6 @@ Not in scope now. This is the ceiling for how big it could get.
 
 - Ship each phase before starting the next
 - Every stretch feature has to earn its place after real use
-- Going public became a real decision on Dec 6, 2026: accounts are allowed. The app must still work fully signed out, and nothing on the Ride tab may wait on a server. The Strava functions keep only a signed-in rider's Strava connection (Dec 23, 2026)
+- Going public became a real decision on Dec 6, 2026: accounts are allowed. Since Dec 28, 2026 riding needs a login, and nothing on the Ride tab may wait on a server. The Strava functions keep only a signed-in rider's Strava connection (Dec 23, 2026)
 - Never copy AGPL or unlicensed code into the repo
 - No AI features built on Strava data

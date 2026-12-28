@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { INTERVAL_HEADS_UP_S, POWER_ZONE_COLOR } from '../config'
 import { ride } from '../hooks/useRide'
-import { href } from '../hooks/useRoute'
 import { useRiderLook } from '../hooks/useRiderLook'
 import { useTogether } from '../hooks/useTogether'
 import { besideMe, dressOf } from '../lib/riderLook'
@@ -42,6 +41,8 @@ interface RideWorldProps {
   /** Distance, time and the course are not live: gray. */
   dimRide: boolean
   /** The page tabs. */
+  /** Where the wordmark goes. */
+  home: string
   nav: ReactNode
   /** The status pill and the ride's buttons. */
   actions: ReactNode
@@ -297,7 +298,7 @@ export function RideWorld(p: RideWorldProps) {
 
       <header className="ww-world-top z-2">
         <div className="ww-world-brand">
-          <a href={href('home')} className="no-underline">
+          <a href={p.home} className="no-underline">
             <span className="ww-wordmark" role="img" aria-label="Rullo" />
           </a>
           <div className="ww-world-aside ww-world-nav">{p.nav}</div>

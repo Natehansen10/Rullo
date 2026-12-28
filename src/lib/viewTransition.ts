@@ -10,17 +10,23 @@ import { flushSync } from 'react-dom'
  *
  * Without the API, or with prefers-reduced-motion, the change just happens.
  * `update` must change state synchronously; it is flushed to the page inside
- * the transition. Returns when the move has finished.
+ * the transition. Or it returns a promise that settles once the page has
+ * changed, as going back in the browser's history does. Returns when the move has finished.
  */
-export function moveLayout(update: () => void, kind: MoveKind): Promise<void> {
+export function moveLayout(update: () => void | Promise<void>, kind: MoveKind): Promise<void> {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (typeof document.startViewTransition !== 'function' || reduced) {
-    update()
-    return Promise.resolve()
+    return Promise.resolve(update())
   }
   const root = document.documentElement
   root.dataset.vt = kind
-  const t = document.startViewTransition(() => flushSync(update))
+  const t = document.startViewTransition(async () => {
+    let wait: void | Promise<void> = undefined
+    flushSync(() => {
+      wait = update()
+    })
+    await wait
+  })
   // A move that is cut short by the next one rejects these; that is not an error.
   t.ready.catch(() => {})
   t.updateCallbackDone.catch(() => {})

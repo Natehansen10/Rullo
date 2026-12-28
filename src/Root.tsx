@@ -1,6 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { isDemo } from './lib/demo'
 import { href, isRoute } from './hooks/useRoute'
+import { replaceAddress } from './lib/nav'
+import { HAS_ACCOUNTS, storedUser } from './lib/session'
 
 /** Words a link to the landing page may carry. Any other (a sign-in link, Strava's return, ?fake=1) is for the app. */
 const CAMPAIGN = /^(utm_\w+|ref|gclid|fbclid)$/
@@ -14,12 +16,15 @@ function beenHere(): boolean {
   }
 }
 
-/** The landing page is at `#/welcome` for everyone, and at the bare address for someone new. */
+/**
+ * The landing page is at `#/welcome` for everyone, and at the bare address for someone new. A browser that
+ * keeps a sign-in goes straight into the app. One that has been used but is signed out gets the app's login page.
+ */
 function startsOnLanding(): boolean {
   if (isDemo()) return false
   if (isRoute('welcome')) return true
   const bare = location.hash === '' || location.hash === '#' || location.hash === href('home')
-  return bare && [...new URLSearchParams(location.search).keys()].every((k) => CAMPAIGN.test(k)) && !beenHere()
+  return bare && [...new URLSearchParams(location.search).keys()].every((k) => CAMPAIGN.test(k)) && !(HAS_ACCOUNTS && storedUser()) && !beenHere()
 }
 
 const loadApp = () => import('./AppEntry')
@@ -27,7 +32,7 @@ const loadLanding = () => import('./landing/LandingPage')
 
 const landingFirst = startsOnLanding()
 // The bare address becomes `#/welcome`, so Back from the sign-up page returns here and `#/` always means the app.
-if (landingFirst && !isRoute('welcome')) history.replaceState(null, '', `${location.pathname}${location.search}${href('welcome')}`)
+if (landingFirst && !isRoute('welcome')) replaceAddress(`${location.pathname}${location.search}${href('welcome')}`)
 // Asked for now, not at the first render.
 void (landingFirst ? loadLanding() : loadApp()).catch(() => {})
 

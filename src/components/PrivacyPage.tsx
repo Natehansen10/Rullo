@@ -27,13 +27,13 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
       <Button onClick={onBack}>Back</Button>
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-semibold text-fg">Privacy</h1>
-        <p className="text-fg-muted">What Rullo keeps when you make an account, and what it never does. An account is optional: without one, your rides stay in your browser, and only what you choose to share leaves it.</p>
+        <p className="text-fg-muted">What Rullo keeps when you make an account, and what it never does. Riding needs a free account. Only what you choose to share goes to anyone else.</p>
       </div>
       <div className="w-full rounded-lg border border-line bg-surface">
-        <Part title="Without an account">
+        <Part title="Before you sign in">
           <ul className="flex list-disc flex-col gap-1 pl-5">
-            <Item>Your rides, courses, workouts, profile and settings are saved in this browser only. Rullo's servers never see them.</Item>
-            <Item>If you connect Strava, its sign-in stays in this browser. Your rides go to Strava when they end, unless you turn that off on the Profile tab.</Item>
+            <Item>Rides, courses, workouts and settings made here before you had an account are saved in this browser only. They go into your account the first time you sign in.</Item>
+            <Item>The demo ride is not kept: it is thrown away each time.</Item>
           </ul>
         </Part>
         <Part title="With an account">
