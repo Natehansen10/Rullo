@@ -260,7 +260,7 @@ If the trainer drops, the app retries every 2 seconds, up to 30 times. After a p
 | `src/lib/fakeTrainer.ts` | `?fake=1` trainer |
 | `src/lib/fakeHeartRate.ts` | `?fake=1` heart rate sensor |
 | `src/lib/strava.ts` | Strava in the browser: sign-in, the tokens kept here, upload and waiting for Strava to process |
-| `api/strava/*.js`, `server/*.js` | The only server code: five small Vercel functions that hold the Strava client secret (see Deploy) |
+| `api/strava/*.js`, `server/*.js` | The only server code: six small Vercel functions that hold the Strava client secret (see Deploy) |
 | `src/lib/physics.ts` | Speed from power and grade, with a light indoor inertia and a 4 s coast-down |
 | `src/lib/profile.ts` | Rider profile (weights, position, FTP), saved in the browser |
 | `src/lib/gpx.ts` | Reads GPX track points |
@@ -283,7 +283,7 @@ Speed comes from power on a flat road, not from the trainer, so it reads the sam
 
 Hosted on Vercel at https://rullo.vercel.app. The GitHub repo is connected, so every push to `main` deploys automatically. The app used to live at `weem-watts.vercel.app`. Rides are saved per address, so rides made there do not show up here: on the old address, open **Profile** and press **Back up**, then press **Restore** on the new one. Vercel detects Vite: build `npm run build`, output `dist`.
 
-The app runs entirely in the browser, with one exception: Strava upload. Strava's sign-in needs a client secret that must not reach a browser, so five small functions in `/api/strava` do that part. They keep one thing: a signed-in rider's Strava connection, in the account database. No logs of tokens or rides. Everything else works without them.
+The app runs entirely in the browser, with one exception: Strava upload. Strava's sign-in needs a client secret that must not reach a browser, so six small functions in `/api/strava` do that part. They keep one thing: a signed-in rider's Strava connection, in the account database. No logs of tokens or rides. Everything else works without them.
 
 **To turn Strava upload on:**
 

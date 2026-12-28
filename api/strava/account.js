@@ -11,6 +11,7 @@
  * that could not be saved goes back to it, so it is not lost.
  */
 import { accountOf, dropConnection, readConnection, saveConnection } from '../../server/connections.js'
+import { ensureSubscription } from '../../server/webhook.js'
 import { fail, guard, isToken, json, readJson, revokeRequest, smallJson, tokenError, tokenReply, tokenRequest } from '../../server/strava.js'
 
 export async function GET(request) {
@@ -42,7 +43,11 @@ export async function POST(request) {
   if (!tokens) return fail(502, 'strava_down')
   // A refresh reply has no athlete: the browser knows the name from its own sign-in. It is only ever shown back to them.
   const name = tokens.athlete ?? (typeof body.athlete === 'string' ? body.athlete.trim().slice(0, 80) : '')
-  if (await saveConnection(who.userId, { ...tokens, athlete: name })) return json(200, { connected: true, athlete: name })
+  const athleteId = tokens.athlete_id ?? (Number.isSafeInteger(body.athlete_id) && body.athlete_id > 0 ? body.athlete_id : null)
+  if (await saveConnection(who.userId, { ...tokens, athlete: name, athlete_id: athleteId })) {
+    await ensureSubscription(app)
+    return json(200, { connected: true, athlete: name })
+  }
   // Not saved. A sign-in can be done again; a moved connection must go back, or its new tokens would be lost.
   return grant.code ? fail(502, 'account_down') : json(200, { connected: false, ...tokens })
 }
