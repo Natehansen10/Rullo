@@ -12,7 +12,7 @@ Dec 28, 2026. Nate asked for onboarding that takes a rider through one decision 
 
 | Step | Address | For |
 |---|---|---|
-| Name | `#/start/name` | A new rider with no name yet |
+| Who's riding? | `#/start/name` | A new rider: name, jersey and picture. With a name from signing up it says "Ciao, Sam." and asks only for the other two |
 | Weight | `#/start/weight` | A new rider |
 | FTP | `#/start/ftp` | A new rider: a level, or their own number |
 | Trainer | `#/start/trainer` | A new rider. Can be skipped |
@@ -23,6 +23,7 @@ Dec 28, 2026. Nate asked for onboarding that takes a rider through one decision 
 
 ## Choices made
 
+- **Jersey and picture:** the profile page's own pickers (`RiderPickers.tsx`) and the rider on the road (`RiderOnRoad.tsx`), who changes with each pick. A pick is kept at once, so leaving the setup does not lose it. The bike stays on the profile page.
 - **FTP guesses:** 1.6, 2.3 and 3.1 watts per kg for the three levels, to the nearest 5 W. FTP history calls it "Starting guess".
 - **First picks:** Test Hills and the 15 minute Zone 2 Spin, marked "Good first ride".
 - **Trainer:** Find my trainer opens the browser's own list at once, because this page already says how to wake the trainer. Next works as soon as it is connected, whatever the watts.
@@ -39,7 +40,6 @@ Dec 28, 2026. Nate asked for onboarding that takes a rider through one decision 
 ## Not started
 
 - A list of people you rode with before, to ask without a link. It needs accounts and a way to reach them.
-- The jersey and the picture on the name step. They come with the profile page.
 
 ## To undo
 
