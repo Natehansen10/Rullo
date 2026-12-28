@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { coversFor, coverUrl } from '../lib/covers'
+import { coversFor, coverUrl, heroCover } from '../lib/covers'
 import { dayOrNight } from '../lib/daylight'
 import { downloadFit, fitFileName } from '../lib/fit'
 import { BEST_LABEL, BEST_WINDOWS_S, deleteRide, loadHistory, peekHistory, prGainsOf, type BestWindow, type RideSummary } from '../lib/history'
@@ -161,7 +161,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   const minutes = `${Math.max(1, Math.round(t.timerMs / 60000))} min`
   const output = Math.round(t.workJ / 1000).toLocaleString()
   const light = dayOrNight(new Date(detail.ride.startedAt))
-  const cover = coverUrl((!finished && workout && coversFor(s.workouts).get(workout.id)) || FINISH_COVER, light, true)
+  const cover = (!finished && workout && coversFor(s.workouts).get(workout.id)) || FINISH_COVER
   /** The longest stretch with a new best: the one worth the most. */
   const gain = gains.length > 0 ? gains[gains.length - 1] : null
   const stats = [
@@ -180,7 +180,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     const d = new Date(t.startT)
     saveRidePicture(
       {
-        cover,
+        cover: coverUrl(cover, light, true),
         date: d.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }),
         title: finished ? 'Arrivo.' : name,
         facts: finished ? [name, minutes, course] : [minutes, course],
@@ -202,7 +202,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   return (
     <div className="pg-page">
       <section aria-label="Ride summary" className="pg-hero pg-hero-full pg-summary">
-        <img className="pg-hero-pic" src={cover} alt="" />
+        <img className="pg-hero-pic" {...heroCover(cover, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
         {/* On the picture, so a failed upload is seen without scrolling. */}
         {notice && <div className="pg-notice">{notice}</div>}

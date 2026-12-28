@@ -9,7 +9,7 @@ import { useDaylight } from '../hooks/useDaylight'
 import { useHeld } from '../hooks/useHeld'
 import { ride } from '../hooks/useRide'
 import { useCountdown, useTogether } from '../hooks/useTogether'
-import { coversFor, coverUrl } from '../lib/covers'
+import { coversFor, heroCover } from '../lib/covers'
 import type { RideSnapshot } from '../lib/ride'
 import { together, type Friend, type Plan, type TogetherState } from '../lib/together'
 import { inviteLink } from '../lib/togetherRide'
@@ -230,7 +230,7 @@ export function JoinPage({ s, code, me, onGo }: { s: RideSnapshot; code: string;
   return (
     <div className="pg-page">
       <section className="pg-hero pg-hero-full pg-detail" aria-label="Ride with a friend">
-        <img className="pg-hero-pic" src={coverUrl(cover, light, true)} alt="" />
+        <img className="pg-hero-pic" {...heroCover(cover, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
