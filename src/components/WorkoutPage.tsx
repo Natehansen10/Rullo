@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useDaylight } from '../hooks/useDaylight'
+import { useTogether } from '../hooks/useTogether'
 import { coversFor, coverUrl } from '../lib/covers'
 import { METERS_PER_MILE } from '../lib/physics'
+import { together } from '../lib/together'
+import { planOf } from '../lib/togetherRide'
 import type { RideSnapshot, StagedCourse, WorkoutOption } from '../lib/ride'
 import { MOVE_CARD, MOVE_OPEN, moveLayout, moveName, moveStyle } from '../lib/viewTransition'
 import { targetPct, ZONES, zoneAt } from '../lib/workout'
@@ -11,6 +14,7 @@ import { Button } from './Button'
 import { CardProfile } from './CardProfile'
 import { CourseOverview } from './CourseOverview'
 import { Skyline } from './Skyline'
+import { InvitePanel, type MyName } from './Together'
 import { levelOf, minutes, shortName, WorkoutCard } from './WorkoutCard'
 
 /** The page of a ride with no workout. Not a workout's id: those come from files and the builder. */
@@ -37,6 +41,8 @@ interface WorkoutPageProps {
   onStartMi: (mi: number) => void
   /** Ride this: the picked road and this workout (null for none) go on the Ride tab. The one way a setup gets there. */
   onRide: (workoutId: string | null) => void
+  /** The rider's name, for an invite. */
+  me: MyName
   onNew: () => void
   onEdit: (id: string) => void
   onCopy: (id: string) => void
@@ -182,7 +188,7 @@ function Locked({ s, notice }: { s: RideSnapshot; notice?: ReactNode }) {
 }
 
 /** One workout, or a free ride: its picture fills the window, with the plan along the foot and the road to ride it on. */
-function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartMi, onRide, onEdit, onCopy, onRemove }: WorkoutPageProps & { w: WorkoutOption | null; cover: string; onBack: () => void }) {
+function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartMi, onRide, me, onEdit, onCopy, onRemove }: WorkoutPageProps & { w: WorkoutOption | null; cover: string; onBack: () => void }) {
   const ftp = s.profile.ftpW
   const light = useDaylight()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -202,6 +208,10 @@ function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartM
     return { zoneS, kj: Math.round(kj), most: Math.max(1, ...zoneS) }
   }, [w, ftp])
   const road = s.staged.course
+  const t = useTogether()
+  /** This page's invite is out: come back to it as it was left. */
+  const invited = t.host && !t.started && t.status !== 'off' && t.plan?.workoutId === (w?.id ?? null)
+  const [inviting, setInviting] = useState(invited)
 
   return (
     <div className="pg-page">
@@ -231,8 +241,13 @@ function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartM
             </p>
             <div className="pg-actions">
               <button type="button" className="pg-cta" onClick={() => onRide(w?.id ?? null)}>
-                Ride this
+                {invited ? 'To the start line' : 'Ride this'}
               </button>
+              {together.available() && !inviting && !w?.rampTest && (
+                <button type="button" className="pg-ghost" onClick={() => setInviting(true)}>
+                  Ride with a friend
+                </button>
+              )}
               {w?.source === 'custom' && (
                 <button type="button" className="pg-ghost" onClick={() => onEdit(w.id)}>
                   Edit
@@ -245,7 +260,7 @@ function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartM
               )}
             </div>
           </div>
-          <Roads s={s} onStageCourse={onStageCourse} onStartMi={onStartMi} />
+          {inviting ? <InvitePanel s={s} plan={planOf(w?.id ?? null)} me={me} onClose={() => setInviting(false)} /> : <Roads s={s} onStageCourse={onStageCourse} onStartMi={onStartMi} />}
         </div>
         {w && <Skyline key={w.id} intervals={w.intervals} ftpW={ftp} totalS={Math.max(1, w.durationS)} labels />}
       </section>

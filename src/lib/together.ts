@@ -53,7 +53,8 @@ export interface Friend extends Mine {
 }
 
 export interface TogetherState {
-  status: 'off' | 'joining' | 'open' | 'full' | 'failed'
+  /** peek: reading the invite, not in the ride yet. */
+  status: 'off' | 'joining' | 'peek' | 'open' | 'full' | 'failed'
   code: string | null
   host: boolean
   plan: Plan | null
@@ -62,9 +63,13 @@ export interface TogetherState {
   lost: boolean
   /** When the ride starts, ms on this computer's clock, once the host has said go. */
   goAt: number | null
+  /** The countdown is over: the ride is on, whoever is pedaling. */
+  started: boolean
 }
 
-const OFF: TogetherState = { status: 'off', code: null, host: false, plan: null, friend: null, lost: false, goAt: null }
+const OFF: TogetherState = { status: 'off', code: null, host: false, plan: null, friend: null, lost: false, goAt: null, started: false }
+/** The room of this tab, so a reload comes back to it. Gone with the tab. */
+const KEEP = 'ww.together'
 
 const num = (v: unknown, lo: number, hi: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0)
 const id = (v: unknown): string | null => (typeof v === 'string' && /^[\w-]{1,80}$/.test(v) ? v : null)
@@ -122,17 +127,53 @@ class Together {
   available = accountsSetUp
 
   /** Open a room. The code goes in the link to send. */
-  host = (name: string, plan: Plan): Promise<void> => this.open(newCode(), name, plan)
-  /** Come in by a friend's link. */
-  join = (code: string, name: string): Promise<void> => this.open(code, name, null)
+  host = (name: string, plan: Plan): Promise<void> => this.open(newCode(), cleanName(name), plan)
+  /** Open a friend's link: hear who is there and what they ride, and say nothing yet. */
+  peek = (code: string): Promise<void> => this.open(code, null, null)
+  /** Join the ride the link was for. */
+  enter = (name: string): void => {
+    if (this.state.status !== 'peek') return
+    this.name = cleanName(name) || 'Friend'
+    this.set({ status: 'open' })
+    this.keep()
+    this.send()
+  }
+  /** The host picked another road or workout before the start. */
+  setPlan = (plan: Plan): void => {
+    if (!this.state.host || this.state.goAt !== null || this.state.started) return
+    this.set({ plan })
+    this.keep()
+    this.send()
+  }
+  /** After a reload: back into the room this tab was in. */
+  restore = (): void => {
+    try {
+      const k = JSON.parse(sessionStorage.getItem(KEEP) ?? 'null') as Record<string, unknown> | null
+      const me = id(k?.me)
+      if (!k || !me || typeof k.code !== 'string') return
+      void this.open(k.code, cleanName(k.name) || 'Friend', k.host === true ? readPlan(k.plan) : null, me, k.started === true)
+    } catch {
+      // Nothing to come back to.
+    }
+  }
+  private keep(): void {
+    const { code, host, plan, started } = this.state
+    try {
+      sessionStorage.setItem(KEEP, JSON.stringify({ code, host, plan, started, me: this.me, name: this.name }))
+    } catch {
+      // No storage: a reload leaves the ride.
+    }
+  }
 
-  private async open(code: string, name: string, plan: Plan | null): Promise<void> {
+  /** `name` null: only listen. */
+  private async open(code: string, name: string | null, plan: Plan | null, me: string = crypto.randomUUID(), started = false): Promise<void> {
     this.leave()
     if (!isCode(code) || !this.available()) return this.set({ status: 'failed' })
     const job = ++this.job
-    this.me = crypto.randomUUID()
-    this.name = cleanName(name)
-    this.set({ ...OFF, status: 'joining', code, host: plan !== null, plan })
+    this.me = me
+    this.name = name ?? ''
+    this.set({ ...OFF, status: 'joining', code, host: plan !== null, plan, started })
+    if (name !== null) this.keep()
     try {
       const supabase = await account.client()
       if (job !== this.job) return
@@ -144,7 +185,7 @@ class Together {
         .subscribe((s) => {
           if (job !== this.job) return
           if (s === 'SUBSCRIBED') {
-            if (this.state.status !== 'full') this.set({ status: 'open' })
+            if (this.state.status === 'joining') this.set({ status: name === null ? 'peek' : 'open' })
             this.send()
           } else if ((s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') && this.state.status === 'joining') this.set({ status: 'failed' })
         })
@@ -164,10 +205,17 @@ class Together {
 
   /** The host starts both riders. */
   go = (): void => {
-    const { host, friend, lost, goAt } = this.state
-    if (!host || !friend || lost || goAt !== null) return
+    const { host, friend, lost, goAt, started } = this.state
+    if (!host || !friend || lost || goAt !== null || started) return
     this.set({ goAt: Date.now() + TOGETHER_COUNTDOWN_MS })
     this.send()
+  }
+
+  /** The countdown is over. */
+  begun = (): void => {
+    if (this.state.started) return
+    this.set({ started: true })
+    this.keep()
   }
 
   leave = (): void => {
@@ -180,6 +228,11 @@ class Together {
       void channel.unsubscribe()
     }
     this.mine = null
+    try {
+      sessionStorage.removeItem(KEEP)
+    } catch {
+      // No storage: nothing was kept.
+    }
     if (this.state.status !== 'off') this.set(OFF)
   }
 
@@ -196,7 +249,7 @@ class Together {
   }
 
   private send(): void {
-    const { host, plan, friend, goAt, status } = this.state
+    const { host, plan, friend, lost, goAt, started, status } = this.state
     if (!this.channel || status !== 'open') return
     void this.channel.send({
       type: 'broadcast',
@@ -208,7 +261,7 @@ class Together {
         ...(this.mine ?? { phase: 'lobby' }),
         // The plan, who has the second place, and the start come from the host only.
         // The start is sent as time left, so two clocks that disagree do not matter.
-        ...(host ? { plan, with: friend?.id ?? null, goInMs: goAt === null ? null : goAt - Date.now() } : {}),
+        ...(host ? { plan, with: lost ? null : (friend?.id ?? null), goInMs: goAt !== null ? goAt - Date.now() : started ? 0 : null } : {}),
       },
     })
   }
@@ -218,7 +271,7 @@ class Together {
     const m = payload as Record<string, unknown>
     const from = id(m.from)
     if (m.v !== 1 || !from || from === this.me || this.state.status === 'full') return
-    const { host, friend, lost, goAt } = this.state
+    const { host, friend, lost, goAt, started } = this.state
     // Two riders: a third is told so by not being named. A friend who reloaded comes back under a new id once the old one is silent or said bye.
     if (friend && friend.id !== from && !lost) return
     if (m.bye === true) {
@@ -228,18 +281,18 @@ class Together {
     const said = readPlan(m.plan)
     if (host ? said !== null : said === null) return
     if (!host && typeof m.with === 'string' && m.with !== this.me) {
-      // Someone else has the place. Give it up only before the ride: mid ride it is this rider's own old name.
-      if (!friend) {
-        this.set({ status: 'full' })
-        clearInterval(this.timer)
-      }
+      // Someone else has the place.
+      clearInterval(this.timer)
+      this.set({ status: 'full', friend: null })
       return
     }
     const now = Date.now()
     const p: Partial<TogetherState> = { friend: readFriend(m, from, now), lost: false }
     if (!host) {
-      p.plan = said
-      if (goAt === null && typeof m.goInMs === 'number') p.goAt = now + num(m.goInMs, 0, TOGETHER_COUNTDOWN_MS)
+      // The same plan again is the same object, so nothing is set up twice.
+      p.plan = JSON.stringify(said) === JSON.stringify(this.state.plan) ? this.state.plan : said
+      // A guest still on the invite's page is not started: the host says it again every second.
+      if (this.state.status === 'open' && goAt === null && !started && typeof m.goInMs === 'number') p.goAt = now + num(m.goInMs, 0, TOGETHER_COUNTDOWN_MS)
     }
     const fresh = friend?.id !== from
     this.set(p)

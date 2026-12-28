@@ -243,7 +243,7 @@ export interface Finish {
 }
 
 /** The finish line: an arch over the road, a checkered line, barriers, banners, a tape and a crowd. */
-export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat): Finish {
+export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat, word = 'FINISH'): Finish {
   const g = new THREE.Group(),
     G = new THREE.Group(),
     q = path.at(s),
@@ -315,7 +315,7 @@ export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat):
     x.textAlign = 'center'
     x.textBaseline = 'middle'
     x.font = `900 236px ${FONT}`
-    x.fillText('FINISH', w / 2, h / 2 + 14)
+    x.fillText(word, w / 2, h / 2 + 14)
   })
   for (const [z, turn] of [[0.29, 0], [-0.29, Math.PI]]) {
     const b = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.7), mat({ map: face }, 'thing', 0.28))

@@ -27,7 +27,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
       <Button onClick={onBack}>Back</Button>
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-semibold text-fg">Privacy</h1>
-        <p className="text-fg-muted">What Rullo keeps when you make an account, and what it never does. An account is optional: without one, nothing leaves your browser.</p>
+        <p className="text-fg-muted">What Rullo keeps when you make an account, and what it never does. An account is optional: without one, your rides stay in your browser, and only what you choose to share leaves it.</p>
       </div>
       <div className="w-full rounded-lg border border-line bg-surface">
         <Part title="Without an account">
@@ -44,6 +44,16 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
             <Item>If you connect Strava, the permission it gives Rullo to upload, and your name there. It is kept on the server and never sent to a browser.</Item>
           </ul>
         </Part>
+        <Part title="Riding with a friend">
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            <Item>
+              While you ride together, your friend's browser gets the name you typed, the road and workout, and about once a second your place on the road,
+              speed, power, cadence and FTP. Never your heart rate, weight or email.
+            </Item>
+            <Item>It passes through Supabase and is not stored there by Rullo. It stops when either of you leaves or ends the ride.</Item>
+            <Item>Anyone who has the link can open that ride, so send it only to the person you ride with. Every invite has a new link.</Item>
+          </ul>
+        </Part>
         <Part title="Where it is kept">
           <p className="text-fg-muted">
             In Rullo's database and file storage at Supabase, a hosting service, in the United States. It is sent over an encrypted connection. Each
@@ -54,7 +64,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>Sell or share your data, or show ads.</Item>
             <Item>Read anything from your Strava account, or use Strava data for AI.</Item>
-            <Item>Show your rides to other people. There are no public profiles.</Item>
+            <Item>Show your rides to other people. There are no public profiles. Only a friend you ride with sees your numbers, while you ride.</Item>
           </ul>
         </Part>
         <Part title="Deleting your data">
@@ -87,7 +97,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           </p>
         </Part>
       </div>
-      <p className="font-mono text-mono text-fg-subtle">Last changed December 23, 2026</p>
+      <p className="font-mono text-mono text-fg-subtle">Last changed December 28, 2026</p>
     </div>
   )
 }
