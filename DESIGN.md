@@ -194,7 +194,7 @@ The Ride screen moves in three cases only: a state changes, a discrete event hap
 - **Ease is `--ww-ease`**, `cubic-bezier(0.2, 0, 0, 1)`. Continuous movement is linear. Breathing is ease-in-out. No bounce, no overshoot, and nothing from Banned.
 - **Live numbers never animate.** Power, cadence, heart rate, speed, distance and time update in place. No digit rolling, no tweening between values. The one thing about a number that may ease is its color, on a state change: the stale gray-out, and the Power number's zone color.
 - **Never show motion the data does not back.** A position eases only up to a reading that has arrived. Stale or paused, a glide finishes at the last real position and stops. Nothing is extrapolated.
-- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (two exceptions: the riding world's canvas, see The riding world, and the landing page's scrolled ride, whose loop runs only while the picture is catching up with the scroll, see The landing page).
+- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (three exceptions: the riding world's canvas, see The riding world; the model on the ride setup, see Setting up a ride; and the landing page's scrolled ride, whose loop runs only while the picture is catching up with the scroll, see The landing page).
 - **A theme switch does not animate.** Light to Dark is not a state change. For two frames no color eases (`data-theme-switch`), so the page changes in one step and not piece by piece. A glide under way carries on. There is no page-wide transition, in either direction.
 - **`prefers-reduced-motion`: everything snaps and nothing loops.** The `@media` block in `tokens.css` sets every duration to 0 and turns off the press scale, breathing, every enter and fade, the glide and the sliding chip.
 
@@ -355,6 +355,20 @@ Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `
 - **The password meter** is four hairlines that fill in `accent-on-dark` as the password gets long enough.
 - **Focus** is a white border and a soft outline, not a shadow.
 - Phone: the form comes up under the title, and the primary is full width.
+
+## Setting up a ride (Dec 28, 2026)
+
+`#/start` (`StartPage`, `start.css`, `src/world/table.ts`). Nate picked "The ride builds itself". Always dark, no tabs, the whole window.
+
+- **One decision at a time.** A step has one question in the display italic, one group of choices and one white pill. Each step is an address, so the browser's Back goes back one step. The choices so far sit in the top bar and open their step.
+- **The signature: the model.** The real road stands on a table in the land around it. The workout stands on the road as a wall in its zone colors, as tall as the effort, and lights the land. The foot shows the same ride flat: hills over blocks. Pointing at the foot moves the dot on the model. The camera then falls to the start line.
+- The model turns slowly, because it is a thing to look around. Drag turns it. It is still with reduced motion.
+- Every number and sentence beside the model is worked out from the road, the workout and this rider (`src/lib/ridePreview.ts`). The land away from the road is made up, as in the riding world.
+- The setup steps for a new rider sit on the start picture. At the trainer the picture is dark, and the rider's own watts light it.
+- The sky behind the model has its own tokens (`--ww-table-*`). Use them nowhere else.
+- Where 3D cannot be drawn, the start picture takes the model's place and everything else works.
+
+**The start line for one.** From here a rider on their own also waits under the arch: "Andiamo.", then Connect or Start, then 3, 2, 1. Any other way to the Ride tab is unchanged.
 
 ## The landing page (Dec 28, 2026)
 

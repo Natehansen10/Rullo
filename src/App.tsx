@@ -18,6 +18,7 @@ import { isOnStrava, StravaUpload } from './components/StravaUpload'
 import { Stepper } from './components/Stepper'
 import { TabNav } from './components/TabNav'
 import { LoginPage } from './components/LoginPage'
+import { StartPage } from './components/StartPage'
 import { beforeStart, JoinPage, TogetherRow, type MyName } from './components/Together'
 import { WorkoutBuilder } from './components/WorkoutBuilder'
 import { WorkoutPage } from './components/WorkoutPage'
@@ -38,7 +39,7 @@ import {
 } from './config'
 import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
-import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId } from './hooks/useRoute'
+import { go, goProfile, goStart, goSummary, href, isRoute, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId } from './hooks/useRoute'
 import { downloadBackup, restoreBackup } from './lib/backup'
 import { isDemo } from './lib/demo'
 import { account } from './lib/account'
@@ -50,7 +51,7 @@ import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
 import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider } from './lib/rider'
 import { useTogether } from './hooks/useTogether'
-import { together } from './lib/together'
+import { together, TOGETHER_COUNTDOWN_MS } from './lib/together'
 import { planOf } from './lib/togetherRide'
 import { useStrava } from './hooks/useStrava'
 import { ridesForStrava, stravaFile, type RideSnapshot } from './lib/ride'
@@ -379,12 +380,12 @@ export default function App() {
     return ok
   }
 
-  /** Signed in on the login page: into the app, at Home. A name typed at sign-up replaces "Rider 1". */
+  /** Signed in on the login page: into the app, at Home. A new account goes to set up its first ride, and its name replaces "Rider 1". */
   const leaveLogin = useCallback(
     (name: string | null) => {
       const me = riders?.riders.find((r) => r.id === riders.current)
       if (name && me && DEFAULT_RIDER_NAME.test(me.name) && renameRider(me.id, name)) setRiders(listRiders())
-      go('home')
+      go(name === null ? 'home' : 'start')
     },
     [riders],
   )
@@ -790,6 +791,49 @@ export default function App() {
     go('ride')
   }
 
+  /** Out of the ride setup: a rider on their own waits under the arch too, until Start. */
+  const [atLine, setAtLine] = useState(false)
+  const [soloGoAt, setSoloGoAt] = useState<number | null>(null)
+  const leaveLine = () => {
+    setAtLine(false)
+    setSoloGoAt(null)
+  }
+  const waiting = (s.phase === 'idle' || s.phase === 'ready') && !s.resuming && !s.recovery
+  useEffect(() => {
+    if (!waiting) leaveLine()
+  }, [waiting])
+  useEffect(() => {
+    if (soloGoAt === null) return
+    const t = setTimeout(() => {
+      setSoloGoAt(null)
+      // Does nothing when the trainer dropped out during the count: the line then says Reconnect.
+      if (isRoute('ride')) ride.startRide()
+    }, soloGoAt - Date.now())
+    return () => clearTimeout(t)
+  }, [soloGoAt])
+  const solo =
+    atLine && waiting
+      ? {
+          goAt: soloGoAt,
+          start: () => {
+            startedAtRef.current = Date.now() + TOGETHER_COUNTDOWN_MS
+            setSoloGoAt((at) => at ?? Date.now() + TOGETHER_COUNTDOWN_MS)
+          },
+          leave: leaveLine,
+        }
+      : null
+
+  /** The staged picks go to the Ride tab: the only way a setup gets there. An invite follows what the host rides. */
+  const confirm = (workoutId?: string | null) => {
+    ride.confirmSetup(workoutId)
+    if (t.host && beforeStart(t)) {
+      // A road or workout the friend does not have ends the invite.
+      const plan = planOf(workoutId ?? ride.getSnapshot().staged.workout?.id ?? null)
+      if (plan) together.setPlan(plan)
+      else together.leave()
+    }
+  }
+
   const onNewRide = () => {
     // New ride lands where Confirm end was: a double click there must not clear the ride just ended.
     if (Date.now() - endedAtRef.current < START_GUARD_MS) return
@@ -837,7 +881,7 @@ export default function App() {
   const zoneNow = dimLive || s.powerW === null ? null : zoneAt((s.powerW / s.profile.ftpW) * 100, s.profile.ftpW)
   const zone = useHeld(zoneNow, ZONE_HOLD_S * 1000)
 
-  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route} />
+  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' ? 'workout' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1060,6 +1104,7 @@ export default function App() {
         cadenceCue={cadenceCue(s, live)}
         load={worldLoad(s)}
         onView={onView}
+        solo={solo}
         takeDrop={() => {
           const drop = dropRef.current
           dropRef.current = false
@@ -1084,6 +1129,25 @@ export default function App() {
   // The login page is a page of its own: no tabs, no ride buttons. Riding never needs it.
   if (route === 'login' || route === 'signup' || route === 'reset') return <LoginPage mode={route} onDone={leaveLogin} />
 
+  // Setting up a ride takes the whole window too: one decision at a time.
+  if (route === 'start') {
+    return (
+      <StartPage
+        s={s}
+        me={me}
+        onName={onRenameRider}
+        onRide={(effortPct) => {
+          confirm()
+          ride.setIntensity(effortPct)
+          setAtLine(true)
+          goRiding()
+        }}
+        onLeave={() => go('home')}
+        onBusy={() => go('ride')}
+      />
+    )
+  }
+
   return (
     <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>
       {/* The picture runs up behind the bar. */}
@@ -1104,12 +1168,17 @@ export default function App() {
         <main>
           <HomePage
             s={s}
-            riderName={riderName}
+            riderName={me.asked ? riderName : null}
             onSetup={() => {
               setWorkoutDetail(null)
               go('workout')
             }}
-            onRide={goRiding}
+            onChange={() => goStart('road')}
+            onRide={() => {
+              // Nothing picked yet: pick it now, one decision at a time.
+              if (s.canChooseCourse && waiting && !s.course && !s.workout) go('start')
+              else goRiding()
+            }}
             onOpen={(id) => {
               setWorkoutDetail(id)
               go('workout')
@@ -1209,14 +1278,7 @@ export default function App() {
             onStageCourse={(id) => void ride.stageCourse(id)}
             onStartMi={ride.setStartMi}
             onRide={(workoutId) => {
-              // The only way a setup reaches the Ride tab.
-              ride.confirmSetup(workoutId)
-              if (t.host && beforeStart(t)) {
-                // The invite follows what the host rides. A road or workout the friend does not have ends it.
-                const plan = planOf(workoutId)
-                if (plan) together.setPlan(plan)
-                else together.leave()
-              }
+              confirm(workoutId)
               goRiding()
             }}
             me={me}
