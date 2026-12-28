@@ -371,7 +371,7 @@ Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `
 - **The signature: the model.** The real road stands on a table in the land around it. The workout stands on the road as a wall in its zone colors, as tall as the effort, and lights the land. The foot shows the same ride flat: hills over blocks. Pointing at the foot moves the dot on the model. The camera then falls to the start line.
 - The model turns slowly, because it is a thing to look around. Drag turns it. It is still with reduced motion.
 - Every number and sentence beside the model is worked out from the road, the workout and this rider (`src/lib/ridePreview.ts`). The land away from the road is made up, as in the riding world.
-- The setup steps for a new rider sit on the start picture. At the trainer the picture is dark, and the rider's own watts light it.
+- The first setup step has the rider themselves on the road, as on their profile, in the jersey they pick. The other setup steps sit on the start picture. At the trainer the picture is dark, and the rider's own watts light it.
 - The sky behind the model has its own tokens (`--ww-table-*`). Use them nowhere else.
 - Where 3D cannot be drawn, the start picture takes the model's place and everything else works.
 

@@ -12,17 +12,20 @@ import { INTENSITY_MAX_PCT, INTENSITY_MIN_PCT } from '../config'
 import { useDaylight } from '../hooks/useDaylight'
 import { ride } from '../hooks/useRide'
 import { goStart, useStartStep, type StartStep } from '../hooks/useRoute'
+import { useRiderLook } from '../hooks/useRiderLook'
 import { useTogether } from '../hooks/useTogether'
 import type { Course } from '../lib/course'
 import { heroCover } from '../lib/covers'
 import { loadHistory, peekHistory, type RideSummary } from '../lib/history'
 import { LB_TO_KG, METERS_PER_MILE } from '../lib/physics'
 import { hasSavedProfile, PROFILE_LIMITS, riderParams } from '../lib/profile'
+import { saveLook, savedLook, type Outfit } from '../lib/riderLook'
 import { finding, previewRide, type Preview } from '../lib/ridePreview'
 import type { RideSnapshot, WorkoutOption } from '../lib/ride'
 import { ghostsOn, prefersLessMotion, setGhostsOn } from '../lib/rideView'
 import { remoteAvailable } from '../lib/remote'
 import { playCue, setSoundsOn, soundsOn } from '../lib/sound'
+import { sync } from '../lib/sync'
 import { together } from '../lib/together'
 import { inviteLink, planOf } from '../lib/togetherRide'
 import { targetPct, zoneAt, type Interval } from '../lib/workout'
@@ -30,6 +33,8 @@ import { LENGTHS, lengthOf, type LengthId } from '../lib/workoutLength'
 import type { Table } from '../world/table'
 import { CardProfile } from './CardProfile'
 import { PhonePanel } from './PhoneRemote'
+import { RiderOnRoad } from './RiderOnRoad'
+import { JerseyPicker, PicturePicker } from './RiderPickers'
 import { beforeStart, useCopy, type MyName } from './Together'
 import { levelOf, minutes, shortName } from './WorkoutCard'
 
@@ -69,6 +74,7 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
   const step = useStartStep()
   const t = useTogether()
   const light = useDaylight()
+  const { look } = useRiderLook()
   const appRef = useRef<HTMLElement>(null)
 
   // --- where to begin ---
@@ -86,9 +92,9 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
   useEffect(() => {
     if (step !== null || busy) return
     if (!hasSavedProfile()) {
-      // A name given at sign-up is not asked for again.
+      // A name given at sign-up is not asked for again: the first step is then only the jersey and the picture.
       Object.assign(kept, { fresh: true, named: me.asked, name: '', far: 0, lb: null, level: null, ftpText: '', effortPct: 100, last: null })
-      return goStart(me.asked ? 'weight' : 'name', true)
+      return goStart('name', true)
     }
     if (!listed) return
     let off = false
@@ -119,11 +125,10 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
   }, [step, busy, listed])
   // A setup step opened by its address, or after a reload: this is a new rider's setup.
   if (step && SETUP.includes(step)) kept.fresh = true
-  if (step === 'name') kept.named = false
   const { fresh } = kept
 
   const steps: StartStep[] = ['road', 'workout', ...(together.available() ? (['riders'] as const) : []), 'settings']
-  const order: StartStep[] = fresh ? [...SETUP.filter((x) => x !== 'name' || !kept.named), ...steps] : kept.last ? ['again', ...steps] : steps
+  const order: StartStep[] = fresh ? [...SETUP, ...steps] : kept.last ? ['again', ...steps] : steps
   const at = step ? order.indexOf(step) : -1
   if (step) kept.far = fresh ? Math.max(kept.far, steps.indexOf(step)) : steps.length
 
@@ -219,7 +224,7 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
   )
 
   const view: Record<StartStep, () => ReactNode> = {
-    name: () => <NameStep start={me.asked ? me.name : ''} taken={taken} onType={() => setTaken(false)} go={go} />,
+    name: () => <NameStep start={me.asked ? me.name : ''} known={kept.named ? me.name : null} taken={taken} onType={() => setTaken(false)} go={go} />,
     weight: () => <WeightStep start={s.profile.riderLb} go={go} />,
     ftp: () => <FtpStep start={s.profile.riderLb} go={go} />,
     trainer: () => <TrainerStep s={s} go={go} onSkip={next} back={back} dashes={<Dashes of={order.length} at={at} />} />,
@@ -257,13 +262,14 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
       const name = kept.name.trim()
       if (!name) return
       if (name !== me.name && !onName(name)) return setTaken(true)
+      sync.request()
     }
     next()
   }
 
   return (
     <main ref={appRef} className="st-app" data-light={light} data-model={(!onSetup && !flat) || undefined} data-falling={falling || undefined}>
-      {(onSetup || flat) && <Backdrop s={s} light={light} waking={step === 'trainer'} />}
+      {(onSetup || flat) && (step === 'name' ? <RiderOnRoad outfit={look} light={light} /> : <Backdrop s={s} light={light} waking={step === 'trainer'} />)}
       {table && !flat && (
         <Model
           ride={table}
@@ -349,13 +355,24 @@ type Go = (word?: string, off?: boolean) => ReactNode
 
 // --- a new rider ---
 
-function NameStep({ start, taken, onType, go }: { start: string; taken: boolean; onType: () => void; go: Go }) {
+/** Kept as it is picked, so nothing here waits for Next. Reads what is saved now: a photo arrives a moment after it is picked. */
+function wear(change: Partial<Outfit>, photo?: string): boolean {
+  const was = savedLook()
+  if (saveLook({ ...was.look, ...change }, photo ?? was.photo)) return true
+  saveLook(was.look, was.photo)
+  return false
+}
+
+function NameStep({ start, known, taken, onType, go }: { start: string; /** Their name from signing up: not asked again. */ known: string | null; taken: boolean; onType: () => void; go: Go }) {
   const [name, setName] = useState(kept.name || start)
-  kept.name = name
+  kept.name = known ?? name
+  const { look, photo } = useRiderLook()
+  const [full, setFull] = useState(false)
+  const pick = (o: Outfit) => setFull(!wear({ kit: o.kit, pic: o.pic }))
   return (
     <>
-      <h1>Who's riding?</h1>
-      <div className="st-field">
+      <h1 className="st-who">{known === null ? "Who's riding?" : `Ciao, ${known}.`}</h1>
+      {known === null && <div className="st-field">
         <label htmlFor="st-name">Name</label>
         <input
           id="st-name"
@@ -370,8 +387,13 @@ function NameStep({ start, taken, onType, go }: { start: string; taken: boolean;
           }}
         />
         {taken && <p role="alert">Another rider here has that name.</p>}
+      </div>}
+      <div className="st-look">
+        <JerseyPicker value={look} onChange={pick} />
+        <PicturePicker value={look} onChange={pick} photo={photo} onPhoto={(url) => setFull(!wear({ pic: 'photo' }, url))} />
+        {full && <p role="alert">This browser has no room to keep that.</p>}
       </div>
-      {go('Next', !name.trim())}
+      {go('Next', !kept.name.trim())}
     </>
   )
 }
