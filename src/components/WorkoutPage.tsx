@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useDaylight } from '../hooks/useDaylight'
 import { useTogether } from '../hooks/useTogether'
-import { coversFor, coverUrl } from '../lib/covers'
+import { cardCover, coversFor, heroCover } from '../lib/covers'
 import { METERS_PER_MILE } from '../lib/physics'
 import { together } from '../lib/together'
 import { planOf } from '../lib/togetherRide'
@@ -100,7 +100,7 @@ export function WorkoutPage(props: WorkoutPageProps) {
   return (
     <div className="pg-page">
       <section className="pg-hero pg-hero-band">
-        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, light, true)} alt="" />
+        <img className="pg-hero-pic" {...heroCover(LIBRARY_COVER, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <h1>Workouts</h1>
@@ -129,7 +129,7 @@ export function WorkoutPage(props: WorkoutPageProps) {
           {!filtering && (
             <button type="button" className={`pg-card ${MOVE_CARD}`} style={moveStyle('ww-card-free')} data-card={FREE_RIDE} onClick={() => open(FREE_RIDE)}>
               <span className={`pg-card-pic ${opened === FREE_RIDE ? MOVE_OPEN : ''}`} style={PICTURE}>
-                <img src={coverUrl(FREE_COVER, light)} alt="" draggable={false} />
+                <img {...cardCover(FREE_COVER, light)} alt="" draggable={false} />
               </span>
               <span className="pg-card-name">Free ride</span>
               <span className="pg-card-meta">no targets</span>
@@ -168,7 +168,7 @@ function Locked({ s, notice }: { s: RideSnapshot; notice?: ReactNode }) {
   return (
     <div className="pg-page">
       <section className="pg-hero pg-hero-full">
-        <img className="pg-hero-pic" src={coverUrl(LIBRARY_COVER, light, true)} alt="" />
+        <img className="pg-hero-pic" {...heroCover(LIBRARY_COVER, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
         {notice && <div className="pg-notice">{notice}</div>}
         <div className="pg-hero-in">
@@ -216,7 +216,7 @@ function Detail({ s, notice, w, cover, onBack, onDetail, onStageCourse, onStartM
   return (
     <div className="pg-page">
       <section className={`pg-hero pg-hero-full pg-detail ${MOVE_OPEN}`} style={PICTURE} aria-label={w?.name ?? 'Free ride'}>
-        <img className="pg-hero-pic" src={coverUrl(cover, light, true)} alt="" />
+        <img className="pg-hero-pic" {...heroCover(cover, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
         {notice && <div className="pg-notice">{notice}</div>}
         <div className="pg-hero-in">

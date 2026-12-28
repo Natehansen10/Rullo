@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { WorkoutCard } from '../components/WorkoutCard'
 import { go, href } from '../hooks/useRoute'
-import { coverUrl } from '../lib/covers'
+import { heroCover } from '../lib/covers'
 import { steadySpeedMps } from '../lib/physics'
 import type { WorkoutOption } from '../lib/ride'
 import { ZONES, zoneOfWatts, zoneRanges } from '../lib/workout'
@@ -148,7 +148,6 @@ const MIN_W = 60
 const MAX_W = 460
 /** A night picture per zone, lit in about that zone's color. */
 const ZONE_COVERS = ['a8', 'b2', 'd2', 'c4', 'a4', 'c2', 'd1']
-const ZONE_4K = import.meta.glob<string>('./zones/*.webp', { query: '?url', import: 'default', eager: true })
 /** The slider's track, in the zones' colors at their own watts. */
 const TRACK = `linear-gradient(to right, ${zoneRanges(FTP_W)
   .map((z) => `var(--ww-z${z.zone}) 0 ${z.toW === null ? 100 : (((z.toW + 0.5 - MIN_W) / (MAX_W - MIN_W)) * 100).toFixed(1)}%`)
@@ -162,7 +161,7 @@ function Zones() {
   return (
     <section className="ld-zones" id="ld-zones" aria-label="Every watt has a color">
       {ZONE_COVERS.map((id, i) => (
-        <img key={id} src={coverUrl(id, 'night', true)} srcSet={`${coverUrl(id, 'night', true)} 1920w, ${ZONE_4K[`./zones/${id}.webp`]} 3840w`} sizes="100vw" alt="" loading="lazy" data-on={i === z - 1 || undefined} />
+        <img key={id} loading="lazy" {...heroCover(id, 'night')} alt="" data-on={i === z - 1 || undefined} />
       ))}
       <div className="ld-in">
         <h2>Every watt has a color.</h2>

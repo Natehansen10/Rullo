@@ -24,9 +24,8 @@ To shoot it again, when the world's look changes:
 
 1. `npx vite --port 5199`, and make a folder `f` where you run the shooter.
 2. `node scripts/landing/shoot.cjs drop`, then `steep`, `climb`, `night`, `finish`. A few minutes each. Do not edit `src` while it runs: the dev server reloads the page and the run stops. Playwright must be installed.
-3. `node scripts/covers/cam.cjs z 3840 2400 0/1 night a8,b2,d2,c4,a4,c2,d1` shoots the power slider's pictures into a folder `z`.
-4. `python3 scripts/landing/pack.py f z`
-5. `node scripts/landing/samples.cjs` makes the workout cards and the sample ride summary again.
+3. `python3 scripts/landing/pack.py f`
+4. `node scripts/landing/samples.cjs` makes the workout cards and the sample ride summary again.
 
 `public/brand/share.jpg` is the picture a shared link shows.
 
