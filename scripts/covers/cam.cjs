@@ -38,6 +38,8 @@ const mine = jobs.slice(i0 * each, (i0 + 1) * each)
       const s = r.fromRide(o.m), P = { ...r.at(s) }, nx = -P.dz, nz = P.dx
       const a = (o.yaw || 0) * rad, dx = P.dx * Math.cos(a) + nx * Math.sin(a), dz = P.dz * Math.cos(a) + nz * Math.sin(a)
       wo.sunAz = Math.atan2(dz, dx) + (o.sun ?? 14) * rad
+      // A ride draws at most 2560 x 1440. A larger picture is drawn at its own size.
+      if (w * h > 2560 * 1600) wo.setDetail({ pixels: 1e9, screen: 1e9, samples: 4, plants: 1, shadow: 4096 })
       wo.resize(w, h, 1)
       await wo.fill(s, () => true)
       // The rider, up the road, and at night the light they leave: tall where they push, low where they rest.

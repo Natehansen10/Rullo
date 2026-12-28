@@ -6,7 +6,7 @@ import { steadySpeedMps } from '../lib/physics'
 import type { WorkoutOption } from '../lib/ride'
 import { ZONES, zoneOfWatts, zoneRanges } from '../lib/workout'
 import cards from './cards.json'
-import { COURSE_MI, FRAMES, FTP_W, MPS_TO_MPH, PROFILE, RIDER, startScrub, WIDE, type ScrubParts } from './scrub'
+import { COURSE_MI, FRAMES, FTP_W, MPS_TO_MPH, PROFILE, RIDER, startScrub, WIDE, WIDE_4K, type ScrubParts } from './scrub'
 import summary from './summary.webp'
 import './landing.css'
 
@@ -148,6 +148,7 @@ const MIN_W = 60
 const MAX_W = 460
 /** A night picture per zone, lit in about that zone's color. */
 const ZONE_COVERS = ['a8', 'b2', 'd2', 'c4', 'a4', 'c2', 'd1']
+const ZONE_4K = import.meta.glob<string>('./zones/*.webp', { query: '?url', import: 'default', eager: true })
 /** The slider's track, in the zones' colors at their own watts. */
 const TRACK = `linear-gradient(to right, ${zoneRanges(FTP_W)
   .map((z) => `var(--ww-z${z.zone}) 0 ${z.toW === null ? 100 : (((z.toW + 0.5 - MIN_W) / (MAX_W - MIN_W)) * 100).toFixed(1)}%`)
@@ -161,7 +162,7 @@ function Zones() {
   return (
     <section className="ld-zones" id="ld-zones" aria-label="Every watt has a color">
       {ZONE_COVERS.map((id, i) => (
-        <img key={id} src={coverUrl(id, 'night', true)} alt="" loading="lazy" data-on={i === z - 1 || undefined} />
+        <img key={id} src={coverUrl(id, 'night', true)} srcSet={`${coverUrl(id, 'night', true)} 1920w, ${ZONE_4K[`./zones/${id}.webp`]} 3840w`} sizes="100vw" alt="" loading="lazy" data-on={i === z - 1 || undefined} />
       ))}
       <div className="ld-in">
         <h2>Every watt has a color.</h2>
@@ -209,7 +210,7 @@ function Summary() {
   }, [])
   return (
     <div className="ld-win" ref={winRef}>
-      <img src={summary} width={2160} height={3236} loading="lazy" alt="A sample ride summary in Rullo: total output, power, cadence, heart rate and elevation charts, and time in each zone" />
+      <img src={summary} width={3600} height={5393} loading="lazy" alt="A sample ride summary in Rullo: total output, power, cadence, heart rate and elevation charts, and time in each zone" />
     </div>
   )
 }
@@ -358,7 +359,7 @@ export default function LandingPage() {
           </section>
 
           <section className="ld-end">
-            <img src={WIDE[FRAMES - 4]} alt="" loading="lazy" />
+            <img src={WIDE[FRAMES - 4]} srcSet={`${WIDE[FRAMES - 4]} 1920w, ${WIDE_4K[FRAMES - 4]} 3840w`} sizes="100vw" alt="" loading="lazy" />
             <div className="ld-in">
               <h2>Get on.</h2>
               <div className="ld-acts">
