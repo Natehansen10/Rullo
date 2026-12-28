@@ -4,8 +4,11 @@
  * to another browser. Everything works signed out, and with accounts not set
  * up at all: the app stays local-first, and the account only syncs.
  *
- * - Sign-in is by email only: a link, or the 6-digit code in the same email.
- *   No password is ever stored. Google can be added later (see docs/accounts.md).
+ * - Sign-in is by email and password (Dec 28, 2026), on the login page
+ *   (`#/login`, `#/signup`, `#/reset`). A new account confirms its email with
+ *   a link or the 6-digit code in it, and a forgotten password is reset the
+ *   same way. Supabase keeps the password; Rullo never sees it again. The
+ *   emailed sign-in link and code still work. Google can be added later.
  * - The session is kept under `ww.account`, a per-rider key in `RIDER_KEYS`,
  *   so on a shared browser each rider has their own sign-in, and switching
  *   riders puts it away with the rest of their settings.
@@ -42,7 +45,14 @@ export interface AccountState {
   busy: boolean
   /** A plain sentence about the last thing that happened or went wrong. */
   message: string | null
+  /** What the code in the email is for: a new account, a sign-in link, or a password reset. */
+  codeFor: 'signup' | 'signin' | 'reset'
+  /** Signed in from a reset link or code: a new password is asked for before anything else. */
+  recovery: boolean
 }
+
+/** Supabase's own minimum is lower; Rullo asks for this many characters. */
+export const MIN_PASSWORD = 8
 
 export function accountsSetUp(): boolean {
   return URL_.startsWith('https://') && KEY.length > 0
@@ -58,7 +68,19 @@ const MESSAGES = {
   rateLimited: 'Too many emails asked for. Wait a minute, then send again.',
   down: "Rullo's account service is not responding. Your rides are safe in this browser. Try again later.",
   deleteFailed: 'Could not delete the account. Nothing in this browser was changed. Try again.',
+  wrongPassword: 'That email and password do not match. No password yet? Use Forgot password.',
+  shortPassword: `Use ${MIN_PASSWORD} characters or more.`,
+  taken: 'That email already has an account. Sign in, or use Forgot password.',
+  signUpFailed: 'Could not make the account. Try again in a minute.',
+  confirmFirst: 'Confirm your email first: type the code we just sent, or open its link.',
+  samePassword: 'That is your current password. Pick a new one.',
+  passwordFailed: 'Could not save the password. Try again.',
 } as const
+
+function codeOf(err: unknown): string {
+  const c = (err as { code?: unknown } | null)?.code
+  return typeof c === 'string' ? c : ''
+}
 
 function friendly(err: unknown, fallback: string): string {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return MESSAGES.offline
@@ -76,7 +98,7 @@ function userOf(session: Session | null): AccountUser | null {
 type Listener = () => void
 
 class Account {
-  private state: AccountState = { setup: accountsSetUp() ? 'loading' : 'off', user: null, sentTo: null, busy: false, message: null }
+  private state: AccountState = { setup: accountsSetUp() ? 'loading' : 'off', user: null, sentTo: null, busy: false, message: null, codeFor: 'signin', recovery: false }
   private listeners = new Set<Listener>()
   private clientP: Promise<SupabaseClient> | null = null
   /** Called with the user each time someone signs in on this page, or the page opens signed in. */
@@ -169,11 +191,11 @@ class Account {
           const { error } = await supabase.auth.setSession({ access_token: back.access, refresh_token: back.refresh })
           if (error) throw error
         } else if (back.kind === 'link') {
-          const { error } = await supabase.auth.verifyOtp({ token_hash: back.tokenHash, type: 'email' })
+          const { error } = await supabase.auth.verifyOtp({ token_hash: back.tokenHash, type: back.reset ? 'recovery' : 'email' })
           if (error) throw error
         } else throw new Error(back.message)
         fresh = true
-        this.set({ busy: false, sentTo: null, message: null })
+        this.set({ busy: false, sentTo: null, message: null, recovery: back.reset })
       } catch (err) {
         console.error('Sign-in link failed:', err)
         this.set({ busy: false, message: friendly(err, MESSAGES.linkFailed) })
@@ -186,6 +208,7 @@ class Account {
     supabase.auth.onAuthStateChange((event, session) => {
       const next = userOf(session)
       const was = this.state.user
+      if (event === 'PASSWORD_RECOVERY') this.set({ recovery: true })
       if (next?.id === was?.id) return
       this.set({ user: next })
       // Signed in in another tab of this rider, or by a code typed here.
@@ -199,29 +222,186 @@ class Account {
    * own link (`?account=signin&token_hash=...`, see docs/accounts.md) and
    * Supabase's default email (`?account=signin#access_token=...`).
    */
-  private takeReturn(): { kind: 'link'; tokenHash: string } | { kind: 'hash'; access: string; refresh: string } | { kind: 'error'; message: string } | null {
+  private takeReturn():
+    | { kind: 'link'; tokenHash: string; reset: boolean }
+    | { kind: 'hash'; access: string; refresh: string; reset: boolean }
+    | { kind: 'error'; message: string; reset: boolean }
+    | null {
     const q = new URLSearchParams(window.location.search)
     const h = window.location.hash
-    const ours = q.get(RETURN_PARAM) === 'signin'
-    // Supabase's default email (link or "confirm your signup") comes back to
-    // the same `?account=signin` address with the session in the hash, so the
+    const back = q.get(RETURN_PARAM)
+    const ours = back === 'signin' || back === 'reset'
+    const after = back === 'reset' ? '#/reset' : '#/'
+    // Supabase's default emails (link, "confirm your signup", reset) come back
+    // to the same `?account=...` address with the session in the hash, so the
     // hash is read first.
     if (h.startsWith('#access_token=') || h.startsWith('#error')) {
       const p = new URLSearchParams(h.slice(1))
-      window.history.replaceState(null, '', `${window.location.pathname}${ours ? '' : window.location.search}#/profile/account`)
+      const reset = back === 'reset' || p.get('type') === 'recovery'
       const access = p.get('access_token')
       const refresh = p.get('refresh_token')
-      if (access && refresh) return { kind: 'hash', access, refresh }
-      return { kind: 'error', message: p.get('error_description') ?? p.get('error') ?? 'no token' }
+      // A link that failed lands on the login page, where its message shows.
+      const to = reset ? '#/reset' : access && refresh ? after : '#/login'
+      window.history.replaceState(null, '', `${window.location.pathname}${ours ? '' : window.location.search}${to}`)
+      if (access && refresh) return { kind: 'hash', access, refresh, reset }
+      return { kind: 'error', message: p.get('error_description') ?? p.get('error') ?? 'no token', reset }
     }
     if (ours) {
+      const reset = back === 'reset'
       const tokenHash = q.get('token_hash')
       const failed = q.get('error_description') ?? q.get('error')
-      window.history.replaceState(null, '', `${window.location.pathname}#/profile/account`)
-      if (tokenHash && /^[A-Za-z0-9_-]{8,200}$/.test(tokenHash)) return { kind: 'link', tokenHash }
-      return { kind: 'error', message: failed ?? 'no token' }
+      const good = !!tokenHash && /^[A-Za-z0-9_-]{8,200}$/.test(tokenHash)
+      window.history.replaceState(null, '', `${window.location.pathname}${good ? after : reset ? '#/reset' : '#/login'}`)
+      if (tokenHash && /^[A-Za-z0-9_-]{8,200}$/.test(tokenHash)) return { kind: 'link', tokenHash, reset }
+      return { kind: 'error', message: failed ?? 'no token', reset }
     }
     return null
+  }
+
+  private cleanEmail(emailIn: string): string | null {
+    const email = emailIn.trim().toLowerCase()
+    if (email.length > MAX_EMAIL_CHARS || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.set({ message: MESSAGES.badEmail })
+      return null
+    }
+    return email
+  }
+
+  /** Sign in with email and password. Returns whether it worked. */
+  signIn = async (emailIn: string, password: string): Promise<boolean> => {
+    const email = this.cleanEmail(emailIn)
+    if (!email) return false
+    if (!password) {
+      this.set({ message: MESSAGES.wrongPassword })
+      return false
+    }
+    this.set({ busy: true, message: null })
+    try {
+      const supabase = await this.client()
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) throw error
+      this.set({ busy: false, sentTo: null })
+      return true
+    } catch (err) {
+      console.error('Sign-in failed:', codeOf(err) || err)
+      if (codeOf(err) === 'email_not_confirmed') {
+        // The account was made but its email never confirmed: send the code again.
+        const supabase = await this.client()
+        await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: this.returnTo('signin') } }).catch(() => undefined)
+        this.set({ busy: false, sentTo: email, codeFor: 'signup', message: MESSAGES.confirmFirst })
+        return false
+      }
+      const status = (err as { status?: number } | null)?.status
+      this.set({ busy: false, message: codeOf(err) === 'invalid_credentials' || status === 400 ? MESSAGES.wrongPassword : friendly(err, MESSAGES.wrongPassword) })
+      return false
+    }
+  }
+
+  /**
+   * Make an account. Supabase emails a link and a code to confirm the
+   * address; until then nobody is signed in. Returns 'in' when the project
+   * does not ask for a confirmation, 'code' when the email went out.
+   */
+  signUp = async (emailIn: string, password: string): Promise<'in' | 'code' | null> => {
+    const email = this.cleanEmail(emailIn)
+    if (!email) return null
+    if (password.length < MIN_PASSWORD) {
+      this.set({ message: MESSAGES.shortPassword })
+      return null
+    }
+    this.set({ busy: true, message: null })
+    try {
+      const supabase = await this.client()
+      const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: this.returnTo('signin') } })
+      if (error) throw error
+      if (data.session) {
+        this.set({ busy: false })
+        return 'in'
+      }
+      // Supabase answers an address that already has an account with a stand-in user and sends nothing.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        this.set({ busy: false, message: MESSAGES.taken })
+        return null
+      }
+      this.set({ busy: false, sentTo: email, codeFor: 'signup' })
+      return 'code'
+    } catch (err) {
+      console.error('Sign-up failed:', codeOf(err) || err)
+      const code = codeOf(err)
+      const message =
+        code === 'user_already_exists' || code === 'email_exists' ? MESSAGES.taken
+        : code === 'weak_password' ? MESSAGES.shortPassword
+        : code === 'over_email_send_rate_limit' ? MESSAGES.rateLimited
+        : friendly(err, MESSAGES.signUpFailed)
+      this.set({ busy: false, message })
+      return null
+    }
+  }
+
+  /** Email a link and code that sign in and ask for a new password. Says the same whether or not the email has an account. */
+  sendReset = async (emailIn: string): Promise<boolean> => {
+    const email = this.cleanEmail(emailIn)
+    if (!email) return false
+    this.set({ busy: true, message: null })
+    try {
+      const supabase = await this.client()
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: this.returnTo('reset') })
+      if (error) throw error
+      this.set({ busy: false, sentTo: email, codeFor: 'reset', message: null })
+      return true
+    } catch (err) {
+      console.error('Reset email failed:', codeOf(err) || err)
+      this.set({ busy: false, message: codeOf(err) === 'over_email_send_rate_limit' ? MESSAGES.rateLimited : friendly(err, MESSAGES.sendFailed) })
+      return false
+    }
+  }
+
+  /** Send the waiting email again. */
+  resend = async (): Promise<void> => {
+    const email = this.state.sentTo
+    if (!email) return
+    if (this.state.codeFor === 'reset') {
+      await this.sendReset(email)
+      return
+    }
+    if (this.state.codeFor === 'signin') {
+      await this.sendLink(email)
+      return
+    }
+    this.set({ busy: true, message: null })
+    try {
+      const supabase = await this.client()
+      const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: this.returnTo('signin') } })
+      if (error) throw error
+      this.set({ busy: false, message: 'Sent again.' })
+    } catch (err) {
+      this.set({ busy: false, message: codeOf(err) === 'over_email_send_rate_limit' ? MESSAGES.rateLimited : friendly(err, MESSAGES.sendFailed) })
+    }
+  }
+
+  /** Save a new password for the signed-in account (after a reset, or to add one). */
+  setPassword = async (password: string): Promise<boolean> => {
+    if (password.length < MIN_PASSWORD) {
+      this.set({ message: MESSAGES.shortPassword })
+      return false
+    }
+    this.set({ busy: true, message: null })
+    try {
+      const supabase = await this.client()
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) throw error
+      this.set({ busy: false, recovery: false, message: 'Password saved.' })
+      return true
+    } catch (err) {
+      console.error('Password change failed:', codeOf(err) || err)
+      const code = codeOf(err)
+      this.set({ busy: false, message: code === 'same_password' ? MESSAGES.samePassword : code === 'weak_password' ? MESSAGES.shortPassword : friendly(err, MESSAGES.passwordFailed) })
+      return false
+    }
+  }
+
+  private returnTo(kind: 'signin' | 'reset'): string {
+    return `${window.location.origin}/?${RETURN_PARAM}=${kind}`
   }
 
   /** Email a sign-in link and code. A new email makes a new account. */
@@ -236,10 +416,10 @@ class Account {
       const supabase = await this.client()
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/?${RETURN_PARAM}=signin` },
+        options: { shouldCreateUser: true, emailRedirectTo: this.returnTo('signin') },
       })
       if (error) throw error
-      this.set({ busy: false, sentTo: email })
+      this.set({ busy: false, sentTo: email, codeFor: 'signin' })
     } catch (err) {
       console.error('Sign-in email failed:', err)
       this.set({ busy: false, message: friendly(err, MESSAGES.sendFailed) })
@@ -258,10 +438,11 @@ class Account {
     this.set({ busy: true, message: null })
     try {
       const supabase = await this.client()
-      const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' })
+      const reset = this.state.codeFor === 'reset'
+      const { error } = await supabase.auth.verifyOtp({ email, token, type: reset ? 'recovery' : 'email' })
       if (error) throw error
       // onAuthStateChange reports the user and starts the first sync.
-      this.set({ busy: false, sentTo: null })
+      this.set({ busy: false, sentTo: null, message: null, recovery: reset })
     } catch (err) {
       console.error('Sign-in code failed:', err)
       this.set({ busy: false, message: friendly(err, MESSAGES.codeFailed) })
@@ -285,7 +466,7 @@ class Account {
     } catch {
       // storage unavailable
     }
-    this.set({ busy: false, user: null, message: 'Signed out. Your rides are still saved in this browser.' })
+    this.set({ busy: false, user: null, recovery: false, message: 'Signed out. Your rides are still saved in this browser.' })
   }
 
   /**

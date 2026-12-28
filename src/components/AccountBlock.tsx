@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { href } from '../hooks/useRoute'
+import { go, href } from '../hooks/useRoute'
 import { useAccount, useSync } from '../hooks/useAccount'
-import { account } from '../lib/account'
+import { account, MIN_PASSWORD } from '../lib/account'
 import { dateOf } from '../lib/rideFormat'
 import { sync } from '../lib/sync'
 import { Button } from './Button'
@@ -33,15 +33,14 @@ const privacy = (
 )
 
 /**
- * The Profile tab's Account section: sign in by email (a link, or the code in
- * the same email), what is in the account and when it last synced, sign out,
- * delete the account. Signed out, the app works exactly as before.
+ * The Profile tab's Account section: the way to the login page, what is in
+ * the account and when it last synced, set a password, sign out, delete the
+ * account. Signed out, the app works exactly as before.
  */
 export function AccountBlock({ onDelete }: AccountBlockProps) {
   const a = useAccount()
   const sy = useSync()
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
   const [confirming, setConfirming] = useState(false)
   useEffect(() => {
     if (!confirming) return
@@ -51,14 +50,9 @@ export function AccountBlock({ onDelete }: AccountBlockProps) {
   /** Fixed for this visit, so the dates do not shift while the page is open. */
   const [now] = useState(() => Date.now())
 
-  const onSend = (e: FormEvent) => {
+  const onPassword = (e: FormEvent) => {
     e.preventDefault()
-    setCode('')
-    void account.sendLink(email)
-  }
-  const onCode = (e: FormEvent) => {
-    e.preventDefault()
-    void account.verifyCode(code)
+    void account.setPassword(password).then((ok) => ok && setPassword(''))
   }
 
   const when = (t: number) => `${dateOf(t, now).day}, ${new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
@@ -96,6 +90,26 @@ export function AccountBlock({ onDelete }: AccountBlockProps) {
               {sy.message}
             </p>
           )}
+          <form onSubmit={onPassword} className="flex flex-wrap items-end justify-between gap-4 border-t border-line px-6 py-4">
+            <div className="flex max-w-md flex-col gap-1">
+              <span className="font-semibold text-fg">Password</span>
+              <span className="text-fg-muted">Set or change the password you sign in with. Signed in with an email link before? Set one here.</span>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <TextField
+                label="New password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={setPassword}
+                maxLength={72}
+                inputClassName="w-[24ch]"
+              />
+              <Button type="submit" disabled={a.busy || password.length < MIN_PASSWORD}>
+                Save password
+              </Button>
+            </div>
+          </form>
           <Row
             title="Delete account"
             help={
@@ -122,54 +136,20 @@ export function AccountBlock({ onDelete }: AccountBlockProps) {
             )}
           </Row>
         </>
-      ) : a.sentTo ? (
-        <form onSubmit={onCode} className="flex flex-wrap items-end justify-between gap-4 px-6 py-4">
-          <div className="flex max-w-md flex-col gap-1">
-            <span className="font-semibold text-fg">Check your email</span>
-            <span className="text-fg-muted">
-              A sign-in link and a 6-digit code went to {a.sentTo}. Open the link, or type the code here. Not there? Look in spam.
-            </span>
-          </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <TextField
-              label="Code"
-              value={code}
-              onChange={setCode}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={10}
-              inputClassName="w-[10ch] font-mono"
-            />
-            <Button type="submit" variant="primary" disabled={a.busy || code.trim().length === 0}>
-              {a.busy ? 'Signing in' : 'Sign in'}
-            </Button>
-            <Button onClick={account.cancelSend} disabled={a.busy}>
-              Use another email
-            </Button>
-          </div>
-        </form>
       ) : (
-        <form onSubmit={onSend} className="flex flex-wrap items-end justify-between gap-4 px-6 py-4">
-          <div className="flex max-w-md flex-col gap-1">
-            <span className="font-semibold text-fg">Sign in or make an account</span>
-            <span className="text-fg-muted">No password: Rullo emails you a link and a code. A new email makes a new account. {privacy}</span>
-          </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <TextField
-              label="Email"
-              type="email"
-              autoComplete="email"
-              inputMode="email"
-              value={email}
-              onChange={setEmail}
-              maxLength={254}
-              inputClassName="w-[28ch]"
-            />
-            <Button type="submit" variant="primary" disabled={a.busy || email.trim().length === 0}>
-              {a.busy ? 'Sending' : 'Email me a link'}
-            </Button>
-          </div>
-        </form>
+        <Row
+          title="Sign in or make an account"
+          help={
+            <>
+              Email and password, on Rullo's login page. A new account is free. {privacy}
+            </>
+          }
+        >
+          <Button variant="primary" onClick={() => go('login')}>
+            Sign in
+          </Button>
+          <Button onClick={() => go('signup')}>Create account</Button>
+        </Row>
       )}
       {a.message && (
         <p role="status" className="border-t border-line px-6 py-3 text-fg">

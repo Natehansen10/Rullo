@@ -4,7 +4,9 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
 ## What a rider sees
 
-- **Profile, Account** (`#/profile/account`). Signed out: an email field and **Email me a link**. The email has a link and a 6-digit code: the link signs in the browser it is opened in, the code signs in any browser (a phone's mail app, a work inbox that opens links on its own). A new email makes a new account. No password.
+- **The login page** (Dec 28, 2026; Nate asked for "a login page that shows username and password, or a create new account option, or reset password option", and picked the bold look): `#/login` (email and password), `#/signup` (name, email, password of 8 characters or more), `#/reset` (email). A new account and a reset both email a link and a 6-digit code: the link works in the browser it is opened in, the code in any browser. After a reset the page asks for a new password before anything else. Signed in, it goes to Home. The email is the username. "Ride without an account" is always at the top: riding never needs an account. A name typed at sign-up replaces "Rider 1". Styles: `src/styles/login.css`; rules: "The login page" in DESIGN.md.
+- **Profile, Account** (`#/profile/account`). Signed out: **Sign in** and **Create account**, which open the login page. Signed in, it also has **Password**, to set or change it: the two accounts made before Dec 28, 2026 signed in by email link and have none (or use Forgot password).
+- The emailed sign-in link and code (`sendLink`) still work in code; the page no longer offers them.
 - Signed in: "Signed in as" the email, **Sync now**, **Sign out**, when it last synced and how many rides are in the account, and **Delete account** (asks twice).
 - **Privacy** (`#/privacy`): what an account keeps, where, who can see it, and how to delete it.
 - The rail on the Profile tab shows Account: Signed in / Not signed in. Signed in, the "rides are not in a backup" nudges on Home and Profile go away: every ride is in the account.
@@ -12,7 +14,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
 ## How it works
 
-- **Supabase** for sign-in (email OTP), Postgres and Storage. Hosting stays on Vercel. The library loads only when accounts are set up, in its own chunk, after the page has drawn.
+- **Supabase** for sign-in (email and password, with email OTP to confirm an address or reset a password), Postgres and Storage. Hosting stays on Vercel. The library loads only when accounts are set up, in its own chunk, after the page has drawn.
 - **Local-first.** IndexedDB stays the source of truth. The sync (`src/lib/sync.ts`) runs at sign-in, when the app opens signed in, a few seconds after a ride ends or a ride or file is saved or deleted, and on Sync now. Never while a ride is being recorded.
 - **Rides:** one gzipped JSON file per ride in the private `rides` bucket at `<user id>/<start ms>.json.gz` (the backup file's own ride shape, `packRide` / `readRide` in `backup.ts`), plus one small row in `rides`. A one-hour ride is roughly 60 KB. A ride's key across browsers is its start time, as for a restore. Rides never change once ended, so each side takes what it lacks.
 - **Files:** courses, imported workouts and built workouts are rows in `items` with the record as `body`. A built workout edited on two browsers: the later edit wins.
@@ -30,7 +32,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
 ## Decisions (made Dec 6, 2026; change any of them)
 
-- **Email link and code first, Google later.** Email works for everyone with no extra setup. Google is a Supabase provider plus one button (`signInWithOAuth`); add it when sign-ups show people want it.
+- **Email and password since Dec 28, 2026** (was: email link and code only). **Google later.** Google is a Supabase provider plus one button (`signInWithOAuth`); add it when sign-ups show people want it.
 - **The rider picker stays.** It is the signed-out way to share a trainer. Each rider signs in on their own (the session, `ww.account`, is one of the rider's keys in `RIDER_KEYS`). One account is one rider: if another rider on the browser already uses that account, sign-in is refused and they are told to switch riders.
 - **Sign out keeps local data.** The browser keeps its rides; sign back in and nothing is lost.
 - **Delete account** removes the ride files through the Storage API, then calls `delete_account()`, which deletes the auth user; every table row goes with it (on delete cascade). The browser's own data stays. No secret key is involved.
@@ -54,7 +56,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
    <p>Or type this code in Rullo: <strong>{{ .Token }}</strong></p>
    <p>The link and code work once and expire in an hour. If you did not ask to sign in, ignore this email.</p>
    ```
-   The app asks for `RedirectTo` to be `https://<site>/?account=signin`, so the link lands with `token_hash`, which works in any browser. Supabase's default template also works (the app reads the `#access_token` it returns), but has no code.
+   **Confirm signup** takes the same body. **Reset password** (Dec 28, 2026) takes the same link and code, with its own words; all three are in `supabase/email-templates.md`. Reset links come back to `/?account=reset`, so the redirect allow-list must cover the whole site (`https://rullo.vercel.app/**`). The app asks for `RedirectTo` to be `https://<site>/?account=signin`, so the link lands with `token_hash`, which works in any browser. Supabase's default template also works (the app reads the `#access_token` it returns), but has no code.
 5. **Mail sender.** (Rullo's project, Dec 23, 2026: free projects made after June 3, 2026 cannot edit the email templates until custom SMTP is set, so the first sign-ins use Supabase's default email: a link and no code. The app reads that link too, and the "confirm your signup" email a new address may get, since both return as `?account=signin#access_token=...`. Open the link in the browser you ride in. Until SMTP is set, only the address of the Supabase login that owns the project receives sign-in emails.)
 
    **Sender.** Supabase's built-in mailer sends only to the email addresses of the organization's team members (anyone else gets `email_address_not_authorized`) and only a few an hour. So until this step is done, only Nate can sign in. Before anyone else tries, add custom SMTP (Resend, Postmark or similar) under Auth, SMTP settings.
@@ -65,7 +67,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
 ## Trying it without a project
 
-`npm run dev:mock` runs the app against `scripts/supabase-mock.js`, an in-memory stand-in kept in `localStorage['__mock_server']`. Any email works and the code is 123456. On Dec 6, 2026 a two-browser test passed against it: restore 2 rides and set FTP on browser A, sign in (both rides and the FTP went up), delete a ride (the account's copy went), sign in on browser B (1 ride and the FTP came down), change FTP on B and Sync now on A (A took it), import a workout on A and remove it on B (A's copy went), delete the account on B (account empty, B's rides still in the browser).
+`npm run dev:mock` runs the app against `scripts/supabase-mock.js`, an in-memory stand-in kept in `localStorage['__mock_server']`. Any email works and the code is 123456. Since Dec 28, 2026 it also keeps passwords: a new account is unconfirmed until its code is typed, and Forgot password's code (also 123456) opens the new password screen. On Dec 6, 2026 a two-browser test passed against it: restore 2 rides and set FTP on browser A, sign in (both rides and the FTP went up), delete a ride (the account's copy went), sign in on browser B (1 ride and the FTP came down), change FTP on B and Sync now on A (A took it), import a workout on A and remove it on B (A's copy went), delete the account on B (account empty, B's rides still in the browser).
 
 ## Not built yet
 

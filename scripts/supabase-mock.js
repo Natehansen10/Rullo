@@ -48,7 +48,34 @@ export function createClient(url, key, opts) {
   return {
     auth: {
       signInWithOtp: async ({ email }) => { window.__lastEmail = email; return { error: null } },
-      verifyOtp: async (p) => { if (p.token && p.token !== '123456') return { error: { status: 403 } }; setS(p.email ?? 'link@example.com', 'SIGNED_IN'); return { error: null } },
+      // Passwords (Dec 28, 2026): users live in the mock server. A new account is unconfirmed until its code (123456) is typed.
+      signInWithPassword: async ({ email, password }) => {
+        const u = (load().users || {})[email]
+        if (!u || u.password !== password) return { data: {}, error: { status: 400, code: 'invalid_credentials' } }
+        if (!u.confirmed) return { data: {}, error: { status: 400, code: 'email_not_confirmed' } }
+        setS(email, 'SIGNED_IN'); return { data: {}, error: null }
+      },
+      signUp: async ({ email, password }) => {
+        const s = load(); s.users = s.users || {}
+        if (s.users[email]) return { data: { user: { id: 'x', identities: [] }, session: null }, error: null }
+        s.users[email] = { password, confirmed: false }; save(s); window.__lastEmail = email
+        return { data: { user: { id: uid(email), identities: [{}] }, session: null }, error: null }
+      },
+      resend: async ({ email }) => { window.__lastEmail = email; return { error: null } },
+      resetPasswordForEmail: async (email) => { window.__lastEmail = email; window.__lastReset = email; return { error: null } },
+      updateUser: async ({ password }) => {
+        const me = JSON.parse(localStorage.getItem(sk) || 'null'); if (!me) return { error: { status: 401 } }
+        const s = load(); s.users = s.users || {}; const u = s.users[me.user.email] || { confirmed: true }
+        if (u.password === password) return { error: { status: 422, code: 'same_password' } }
+        s.users[me.user.email] = { ...u, password, confirmed: true }; save(s); return { data: {}, error: null }
+      },
+      verifyOtp: async (p) => {
+        if (p.token && p.token !== '123456') return { error: { status: 403 } }
+        const email = p.email ?? 'link@example.com'
+        const s = load(); if (s.users && s.users[email]) { s.users[email].confirmed = true; save(s) }
+        setS(email, 'SIGNED_IN'); if (p.type === 'recovery') listeners.forEach((f) => f('PASSWORD_RECOVERY', JSON.parse(localStorage.getItem(sk))))
+        return { error: null }
+      },
       setSession: async () => { setS('hash@example.com', 'SIGNED_IN'); return { error: null } },
       getSession: async () => ({ data: { session: JSON.parse(localStorage.getItem(sk) || 'null') } }),
       onAuthStateChange: (f) => { listeners.push(f); return { data: { subscription: { unsubscribe() {} } } } },
