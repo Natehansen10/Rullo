@@ -1,4 +1,4 @@
-import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
 import { HomePage } from './components/HomePage'
@@ -17,6 +17,7 @@ import { StravaBlock } from './components/StravaBlock'
 import { isOnStrava, StravaUpload } from './components/StravaUpload'
 import { Stepper } from './components/Stepper'
 import { TabNav } from './components/TabNav'
+import { LoginPage } from './components/LoginPage'
 import { beforeStart, JoinPage, TogetherRow, type MyName } from './components/Together'
 import { WorkoutBuilder } from './components/WorkoutBuilder'
 import { WorkoutPage } from './components/WorkoutPage'
@@ -67,6 +68,8 @@ const STRAVA_RETRY_MS = 5 * 60 * 1000
  * end, so a double click cannot run into the next button.
  */
 const START_GUARD_MS = 1000
+/** A new rider's name ("Rider 1"), which a name typed at sign-up replaces. */
+const DEFAULT_RIDER_NAME = /^Rider \d+$/
 
 function formatTime(ms: number): string {
   const total = Math.floor(ms / 1000)
@@ -371,6 +374,16 @@ export default function App() {
     setRiderNote(ok ? null : 'That name is empty or another rider has it.')
     return ok
   }
+
+  /** Signed in on the login page: into the app, at Home. A name typed at sign-up replaces "Rider 1". */
+  const leaveLogin = useCallback(
+    (name: string | null) => {
+      const me = riders?.riders.find((r) => r.id === riders.current)
+      if (name && me && DEFAULT_RIDER_NAME.test(me.name) && renameRider(me.id, name)) setRiders(listRiders())
+      go('home')
+    },
+    [riders],
+  )
 
   /** What a friend sees. A name given for a ride together becomes the rider's name, in place of "Rider 1". */
   const me: MyName = {
@@ -820,7 +833,7 @@ export default function App() {
   const zoneNow = dimLive || s.powerW === null ? null : zoneAt((s.powerW / s.profile.ftpW) * 100, s.profile.ftpW)
   const zone = useHeld(zoneNow, ZONE_HOLD_S * 1000)
 
-  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route} />
+  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' ? 'profile' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1055,6 +1068,9 @@ export default function App() {
       />
     )
   }
+
+  // The login page is a page of its own: no tabs, no ride buttons. Riding never needs it.
+  if (route === 'login' || route === 'signup' || route === 'reset') return <LoginPage mode={route} onDone={leaveLogin} />
 
   return (
     <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>

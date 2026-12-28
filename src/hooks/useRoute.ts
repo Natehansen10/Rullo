@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -20,6 +20,10 @@ const HASH: Record<Route, string> = {
   privacy: '#/privacy',
   // A friend's invite: `#/with/<code>`. Opened from a link, not a tab.
   with: '#/with',
+  // The login page (Dec 28, 2026): one page, three ways in. Not tabs. The landing page links here.
+  login: '#/login',
+  signup: '#/signup',
+  reset: '#/reset',
 }
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
@@ -37,6 +41,9 @@ function current(): Route {
   if (SUMMARY.test(h)) return 'summary'
   if (h === HASH.privacy) return 'privacy'
   if (INVITE.test(h)) return 'with'
+  if (h === HASH.login) return 'login'
+  if (h === HASH.signup) return 'signup'
+  if (h === HASH.reset) return 'reset'
   return h === HASH.ride ? 'ride' : h === HASH.workout ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 

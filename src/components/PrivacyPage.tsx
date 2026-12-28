@@ -38,7 +38,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
         </Part>
         <Part title="With an account">
           <ul className="flex list-disc flex-col gap-1 pl-5">
-            <Item>Your email address, to sign you in. No password is stored.</Item>
+            <Item>Your email address and password, to sign you in. The password is kept only as a one-way hash by Rullo's account service (Supabase): nobody can read it back, Rullo included.</Item>
             <Item>Your finished rides: power, cadence, speed, distance, heart rate and course position for each second, and the ride's name and start time.</Item>
             <Item>The courses and workouts you imported or built, your profile (weight, bike weight, riding position, FTP and its history) and your app settings.</Item>
             <Item>If you connect Strava, the permission it gives Rullo to upload, and your name there. It is kept on the server and never sent to a browser.</Item>

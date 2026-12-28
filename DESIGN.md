@@ -342,6 +342,20 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **Reduced motion** starts on Numbers. In the world, the camera then stays behind the rider and there are no rings, rain, confetti or fireworks.
 - **Fallback.** Where 3D cannot be drawn, or stops, the Ride tab shows Numbers and a notice says why.
 
+## The login page (Dec 28, 2026)
+
+Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `src/components/LoginPage.tsx`, `src/styles/login.css`.
+
+- **A page of its own:** no tabs and no ride buttons. The wordmark (to `#/welcome`) and **Ride without an account**, a dark pill, are the only things at the top.
+- **The picture is the screen,** as on the other pages: one road from the covers, by day or by night by the rider's clock, under a veil that is darkest at the left and the foot. It pushes in slowly (40 s, back and forth). Still with reduced motion.
+- **The title is the page's name** in the wordmark's hand, up to 168px: Ride on. / Start riding. / Forgot it? / One last step. / Look for it. / New password.
+- **No box around the form.** Fields are 60px pills on the veil, labels above them. A white pill slides between **Sign in** and **Create account**.
+- **One primary: the white pill** under the fields. Everything else is an underlined link beside it (Forgot password?, Back to sign in, Send again).
+- **The code** is six boxes drawn over one real input, so typing, pasting and the phone's code suggestion all work.
+- **The password meter** is four hairlines that fill in `accent-on-dark` as the password gets long enough.
+- **Focus** is a white border and a soft outline, not a shadow.
+- Phone: the form comes up under the title, and the primary is full width.
+
 ## The phone remote (Dec 28, 2026)
 
 Nate picked "The whole phone is the control". `remote.html`, `RemotePage`, `src/styles/remote.css`. Always dark.

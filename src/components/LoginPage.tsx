@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useAccount } from '../hooks/useAccount'
+import { useDaylight } from '../hooks/useDaylight'
+import { href, type Route } from '../hooks/useRoute'
+import { account, MIN_PASSWORD } from '../lib/account'
+import { coverUrl } from '../lib/covers'
+
+/** The picture behind the page: the same road by day and by night, by the rider's clock. */
+const COVER = 'a2'
+const CODE_LENGTH = 6
+
+export type LoginMode = Extract<Route, 'login' | 'signup' | 'reset'>
+
+interface LoginPageProps {
+  mode: LoginMode
+  /** Signed in: into the app, with the name typed at sign-up, if any. */
+  onDone: (name: string | null) => void
+}
+
+type Screen = 'login' | 'signup' | 'reset' | 'code' | 'newPassword' | 'off'
+
+function Password({ label, value, onChange, autoComplete, meter }: { label: string; value: string; onChange: (v: string) => void; autoComplete: string; meter?: boolean }) {
+  const [shown, setShown] = useState(false)
+  const strength = Math.min(4, Math.floor(value.length / (MIN_PASSWORD / 3)) + (/[^a-z]/i.test(value) && value.length >= MIN_PASSWORD ? 1 : 0))
+  return (
+    <label className="lg-field">
+      <span>{label}</span>
+      <span className="lg-wrap">
+        <input type={shown ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} required minLength={meter ? MIN_PASSWORD : undefined} />
+        <button type="button" className="lg-show" onClick={() => setShown((v) => !v)} aria-pressed={shown}>
+          {shown ? 'Hide' : 'Show'}
+        </button>
+      </span>
+      {meter && (
+        <>
+          <span className="lg-meter" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+              <i key={i} data-on={i < strength ? '' : undefined} />
+            ))}
+          </span>
+          <small>{MIN_PASSWORD} characters or more</small>
+        </>
+      )}
+    </label>
+  )
+}
+
+/** Six boxes over one real input, so typing, pasting and the phone's code suggestion all work. */
+function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="lg-code">
+      <span className="sr-only">Code from the email</span>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        autoFocus
+        maxLength={CODE_LENGTH}
+      />
+      <span aria-hidden="true">
+        {Array.from({ length: CODE_LENGTH }, (_, i) => (
+          <b key={i} data-cur={i === Math.min(value.length, CODE_LENGTH - 1) ? '' : undefined}>
+            {value[i] ?? ''}
+          </b>
+        ))}
+      </span>
+    </label>
+  )
+}
+
+/**
+ * The login page (Dec 28, 2026, Nate picked "Bold: the form on the picture"):
+ * sign in with email and password, create an account, reset a password, and
+ * the 6-digit code that confirms an email or a reset. One page; the address
+ * says which (`#/login`, `#/signup`, `#/reset`). Riding never needs it.
+ */
+export function LoginPage({ mode, onDone }: LoginPageProps) {
+  const a = useAccount()
+  const light = useDaylight()
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const signedUp = useRef<string | null>(null)
+
+  const screen: Screen =
+    a.setup === 'off' ? 'off'
+    : a.user && a.recovery ? 'newPassword'
+    : !a.user && a.sentTo ? 'code'
+    : mode
+
+  // Signed in (and not setting a new password): into the app.
+  useEffect(() => {
+    if (a.user && !a.recovery) onDone(signedUp.current)
+  }, [a.user, a.recovery, onDone])
+
+  // A new screen starts without the last one's message, and the email carries over.
+  useEffect(() => {
+    account.clearMessage()
+    setPassword('')
+  }, [mode])
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (a.busy) return
+    if (screen === 'login') void account.signIn(email, password)
+    else if (screen === 'signup') {
+      signedUp.current = name.trim() || null
+      void account.signUp(email, password)
+    } else if (screen === 'reset') void account.sendReset(email)
+    else if (screen === 'code') void account.verifyCode(code)
+    else if (screen === 'newPassword') void account.setPassword(password)
+  }
+
+  const title =
+    screen === 'login' ? 'Ride on.'
+    : screen === 'signup' ? 'Start riding.'
+    : screen === 'reset' ? 'Forgot it?'
+    : screen === 'code' ? (a.codeFor === 'reset' ? 'Look for it.' : 'One last step.')
+    : screen === 'newPassword' ? 'New password.'
+    : 'Ride on.'
+
+  const busy = a.busy || a.setup === 'loading'
+
+  return (
+    <div className="lg-page" data-light={light}>
+      <div className="lg-pic" aria-hidden="true">
+        <img src={coverUrl(COVER, light, true)} alt="" />
+      </div>
+      <div className="lg-veil" aria-hidden="true" />
+      <header className="lg-top">
+        <a href="#/welcome" className="no-underline">
+          <span className="ww-wordmark" role="img" aria-label="Rullo" />
+        </a>
+        <a href={href('home')} className="lg-ghost">
+          Ride without an account
+        </a>
+      </header>
+
+      <main className="lg-main">
+        <h1>{title}</h1>
+
+        {(screen === 'login' || screen === 'signup') && (
+          <nav className="lg-toggle" aria-label="Sign in or create an account" data-at={screen}>
+            <i aria-hidden="true" />
+            <a href={href('login')} aria-current={screen === 'login' ? 'page' : undefined}>
+              Sign in
+            </a>
+            <a href={href('signup')} aria-current={screen === 'signup' ? 'page' : undefined}>
+              Create account
+            </a>
+          </nav>
+        )}
+
+        {screen === 'off' ? (
+          <p className="lg-lede">Accounts are not set up on this copy of Rullo. Everything works without one: your rides are saved in this browser.</p>
+        ) : (
+          <form className="lg-form" onSubmit={submit} noValidate>
+            {screen === 'code' && (
+              <>
+                <p className="lg-lede">
+                  {a.codeFor === 'reset' ? (
+                    <>
+                      If <b>{a.sentTo}</b> has an account, a link and a 6-digit code are on the way.
+                    </>
+                  ) : (
+                    <>
+                      We sent a link and a 6-digit code to <b>{a.sentTo}</b>.
+                    </>
+                  )}{' '}
+                  Open the link, or type the code here.
+                </p>
+                <CodeBoxes value={code} onChange={setCode} />
+              </>
+            )}
+
+            {(screen === 'login' || screen === 'signup' || screen === 'reset') && (
+              <div className="lg-pair">
+                {screen === 'signup' && (
+                  <label className="lg-field">
+                    <span>Your name</span>
+                    <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" maxLength={40} />
+                  </label>
+                )}
+                <label className="lg-field">
+                  <span>Email</span>
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" required autoFocus={screen !== 'signup'} />
+                </label>
+                {screen === 'login' && <Password label="Password" value={password} onChange={setPassword} autoComplete="current-password" />}
+              </div>
+            )}
+            {screen === 'signup' && <Password label="Password" value={password} onChange={setPassword} autoComplete="new-password" meter />}
+            {screen === 'newPassword' && (
+              <>
+                <p className="lg-lede">
+                  For <b>{a.user?.email}</b>. You will use it to sign in from now on.
+                </p>
+                <Password label="New password" value={password} onChange={setPassword} autoComplete="new-password" meter />
+              </>
+            )}
+
+            <p className="lg-message" role="status" aria-live="polite">
+              {a.message ?? ''}
+            </p>
+
+            <div className="lg-go">
+              <button type="submit" className="lg-cta" disabled={busy}>
+                {screen === 'login' ? 'Sign in'
+                  : screen === 'signup' ? 'Create account'
+                  : screen === 'reset' ? 'Email me a reset link'
+                  : screen === 'code' ? 'Confirm'
+                  : 'Save and ride'}
+              </button>
+              {screen === 'login' && <a href={href('reset')}>Forgot password?</a>}
+              {screen === 'signup' && <span className="lg-quiet">Free. No card.</span>}
+              {screen === 'reset' && <a href={href('login')}>Back to sign in</a>}
+              {screen === 'code' && (
+                <>
+                  <button type="button" className="lg-link" onClick={() => void account.resend()} disabled={busy}>
+                    Send again
+                  </button>
+                  <button type="button" className="lg-link" onClick={account.cancelSend} disabled={busy}>
+                    Use another email
+                  </button>
+                </>
+              )}
+            </div>
+          </form>
+        )}
+      </main>
+    </div>
+  )
+}
