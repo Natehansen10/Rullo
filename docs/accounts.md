@@ -61,7 +61,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
    **Sender.** Supabase's built-in mailer sends only to the email addresses of the organization's team members (anyone else gets `email_address_not_authorized`) and only a few an hour. So until this step is done, only Nate can sign in. Before anyone else tries, add custom SMTP (Resend, Postmark or similar) under Auth, SMTP settings.
 6. **Vercel.** Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (Project settings, API keys, the `sb_publishable_...` key) to Production and Preview, then redeploy. Both are public by design.
-7. **Privacy contact.** Set `PRIVACY_CONTACT` in `src/config.ts` to an email or page for data requests.
+7. **Privacy contact.** `PRIVACY_CONTACT` in `src/config.ts`: rullo.trainer@gmail.com since Dec 28, 2026 (Nate). Change it when Rullo has its own domain.
 8. **Strava riders.** A new Strava app allows only its owner. Since Strava's June 2026 developer program update, the owner can raise it to 10 riders at strava.com/settings/api with no review; past 10 needs Strava's review. Other riders can sign in and sync without Strava either way. [Strava's update](https://communityhub.strava.com/insider-journal-9/an-update-to-our-developer-program-13428)
 9. **Strava on the account.** Run the second migration and add `SUPABASE_SECRET_KEY` in Vercel: `docs/strava-account.md`, Setup.
 

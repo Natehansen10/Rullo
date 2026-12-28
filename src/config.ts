@@ -180,4 +180,5 @@ export const POWER_TRACE_SCALE_STEP_W = 50
  * says to ask whoever runs this copy of Rullo. Set before opening sign-up to
  * other people (docs/accounts.md).
  */
-export const PRIVACY_CONTACT = ''
+// Nate, Dec 28, 2026: Rullo's own Gmail, until there is an address at a Rullo domain.
+export const PRIVACY_CONTACT = 'rullo.trainer@gmail.com'
