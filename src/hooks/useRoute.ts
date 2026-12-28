@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { leaveTo, previous, pushTo, replaceTo } from '../lib/nav'
 
 /**
  * Screens, switched by the URL hash so no router or server config is needed.
@@ -30,6 +31,8 @@ const HASH: Record<Route, string> = {
   start: '#/start',
 }
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
+/** One workout's page: `#/workout/<id>`. `#/workout/build` is the builder. */
+const WORKOUT = /^#\/workout\/(?!build$)(.+)$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
 const SUMMARY = /^#\/rides\/(\d+)$/
 /**
@@ -39,6 +42,8 @@ const SUMMARY = /^#\/rides\/(\d+)$/
 export const PROFILE_SECTIONS = ['overview', 'numbers', 'account', 'riders', 'files', 'data'] as const
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number]
 const PROFILE = /^#\/profile(?:\/([a-z]+))?$/
+/** The rider's page with its editor open, so Back closes the editor. */
+export const EDIT_PROFILE = '#/profile/edit'
 
 /**
  * The steps of setting up a ride. The first four are a new rider's, once. `#/start` alone
@@ -52,13 +57,14 @@ function current(): Route {
   const h = window.location.hash
   if (SUMMARY.test(h)) return 'summary'
   if (h === HASH.privacy) return 'privacy'
-  if (INVITE.test(h)) return 'with'
+  // Also a link that was cut short: the page says so.
+  if (h.startsWith(`${HASH.with}/`)) return 'with'
   if (h === HASH.login) return 'login'
   if (h === HASH.signup) return 'signup'
   if (h === HASH.reset) return 'reset'
   if (h === HASH.welcome) return 'welcome'
   if (START.test(h)) return 'start'
-  return h === HASH.ride ? 'ride' : h === HASH.workout ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
+  return h === HASH.ride ? 'ride' : h === HASH.workout || WORKOUT.test(h) ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
 function subscribe(fn: () => void) {
@@ -79,7 +85,7 @@ export function href(r: Route): string {
 }
 
 export function go(r: Route): void {
-  window.location.hash = HASH[r].slice(1)
+  pushTo(HASH[r])
 }
 
 /** The ride a summary link points at, or null on any other screen. */
@@ -97,7 +103,7 @@ export function summaryHref(rideId: number): string {
 }
 
 export function goSummary(rideId: number): void {
-  window.location.hash = summaryHref(rideId).slice(1)
+  pushTo(summaryHref(rideId))
 }
 
 /** The code in a friend's link, or null on any other screen. */
@@ -120,7 +126,7 @@ export function profileHref(section: ProfileSection): string {
 }
 
 export function goProfile(section: ProfileSection): void {
-  window.location.hash = profileHref(section).slice(1)
+  pushTo(profileHref(section))
 }
 
 function startStep(): StartStep | null {
@@ -136,6 +142,54 @@ export function useStartStep(): StartStep | null {
 /** `replace`: the step the setup itself chose, so Back does not land on the choosing. */
 export function goStart(step: StartStep, replace = false): void {
   const to = `${HASH.start}/${step}`
-  if (replace) window.location.replace(to)
-  else window.location.hash = to.slice(1)
+  if (replace) replaceTo(to)
+  else pushTo(to)
+}
+
+const inSetup = (hash: string) => hash.startsWith(HASH.start)
+/** Out of the ride setup. Back then goes to the screen before it, not through its steps. */
+export const leaveSetup = (to: string): void => leaveTo(to, inSetup)
+/** The screen the setup was opened from. */
+export { beforeTrip } from '../lib/nav'
+export { inSetup }
+
+/** The workout whose page is open, or null for the library and every other screen. */
+function workoutId(): string | null {
+  const m = WORKOUT.exec(window.location.hash)
+  if (!m) return null
+  try {
+    return decodeURIComponent(m[1])
+  } catch {
+    return null
+  }
+}
+
+export function useWorkoutId(): string | null {
+  return useSyncExternalStore(subscribe, workoutId)
+}
+
+export function workoutHref(id: string | null): string {
+  return id === null ? HASH.workout : `${HASH.workout}/${encodeURIComponent(id)}`
+}
+
+export function useEditingProfile(): boolean {
+  return useSyncExternalStore(subscribe, () => window.location.hash === EDIT_PROFILE)
+}
+
+/** What a screen is called on a Back button. */
+function nameOf(hash: string): string {
+  if (hash === HASH.home) return 'Home'
+  if (hash === HASH.ride) return 'Ride'
+  if (hash === HASH.workout) return 'Workouts'
+  if (hash === HASH.builder) return 'Builder'
+  if (WORKOUT.test(hash)) return 'Workout'
+  if (SUMMARY.test(hash)) return 'Ride summary'
+  if (hash === HASH.profile || hash === EDIT_PROFILE) return 'Profile'
+  if (PROFILE.test(hash)) return 'Settings'
+  return 'Back'
+}
+
+/** The name of the screen Back goes to. `fallback`: where it goes when this tab has no screen before this one. */
+export function useBackName(fallback: string): string {
+  return nameOf(useSyncExternalStore(subscribe, previous) ?? fallback)
 }

@@ -1,8 +1,9 @@
 /**
- * The rider's Rullo account: optional sign-in by email, so their rides,
- * files and settings are kept on Rullo's servers (Supabase) and follow them
- * to another browser. Everything works signed out, and with accounts not set
- * up at all: the app stays local-first, and the account only syncs.
+ * The rider's Rullo account: sign-in by email, so their rides, files and
+ * settings are kept on Rullo's servers (Supabase) and follow them to another
+ * browser. Since Dec 28, 2026 the app opens only for a signed-in rider (the
+ * gate is in App.tsx). A browser that keeps a sign-in opens at once, offline
+ * too. With accounts not set up in a build, everything works without one.
  *
  * - Sign-in is by email and password (Dec 28, 2026), on the login page
  *   (`#/login`, `#/signup`, `#/reset`). A new account confirms its email with
@@ -20,21 +21,15 @@
  */
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { isDemo } from './demo'
+import { replaceAddress } from './nav'
+import { ACCOUNT_KEY, ACCOUNT_URL, HAS_ACCOUNTS, SESSION_KEY, storedUser, type AccountUser } from './session'
 
-const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? ''
-const KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim() ?? ''
-/** Where the session is kept. Per rider: listed in `RIDER_KEYS` (rider.ts). */
-export const SESSION_KEY = 'ww.account'
+export type { AccountUser }
 /** The bucket that holds one gzipped file per ride. */
 export const RIDES_BUCKET = 'rides'
 /** The sign-in email's link comes back with this in the address (see docs/accounts.md for the email template). */
 const RETURN_PARAM = 'account'
 const MAX_EMAIL_CHARS = 254
-
-export interface AccountUser {
-  id: string
-  email: string
-}
 
 export interface AccountState {
   /** off: VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY are not set in this build. */
@@ -57,7 +52,7 @@ export const MIN_PASSWORD = 8
 
 export function accountsSetUp(): boolean {
   // A demo ride has no account: nothing in it is anyone's.
-  return !isDemo() && URL_.startsWith('https://') && KEY.length > 0
+  return !isDemo() && HAS_ACCOUNTS
 }
 
 const MESSAGES = {
@@ -97,10 +92,31 @@ function userOf(session: Session | null): AccountUser | null {
   return u && typeof u.id === 'string' ? { id: u.id, email: typeof u.email === 'string' ? u.email : '' } : null
 }
 
+/** A new password is still to be set. Kept for the tab: the page may reload as the account's own rider on the way. */
+const RESET_KEY = 'ww.resetting'
+const resetting = (): boolean => {
+  try {
+    return sessionStorage.getItem(RESET_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function keepResetting(on: boolean): void {
+  try {
+    if (on) sessionStorage.setItem(RESET_KEY, '1')
+    else sessionStorage.removeItem(RESET_KEY)
+  } catch {
+    // A reload would then skip the new password. Settings, Account has it too.
+  }
+}
+
 type Listener = () => void
 
 class Account {
-  private state: AccountState = { setup: accountsSetUp() ? 'loading' : 'off', user: null, sentTo: null, busy: false, message: null, codeFor: 'signin', recovery: false }
+  /** Before the first draw: the return may carry a token in the address, and no screen may keep that. */
+  private readonly back = accountsSetUp() ? this.takeReturn() : null
+  /** A browser that keeps a sign-in opens signed in. On the way back from an email, that email decides. */
+  private state: AccountState = { setup: accountsSetUp() ? 'loading' : 'off', user: accountsSetUp() && !this.back ? storedUser() : null, sentTo: null, busy: !!this.back, message: null, codeFor: 'signin', recovery: accountsSetUp() && !this.back && resetting() && storedUser() !== null }
   private listeners = new Set<Listener>()
   private clientP: Promise<SupabaseClient> | null = null
   /** Called with the user each time someone signs in on this page, or the page opens signed in. */
@@ -117,6 +133,7 @@ class Account {
   getSnapshot = () => this.state
 
   private set(p: Partial<AccountState>) {
+    if (p.recovery !== undefined) keepResetting(p.recovery)
     this.state = { ...this.state, ...p }
     for (const fn of this.listeners) fn()
   }
@@ -130,7 +147,7 @@ class Account {
   client(): Promise<SupabaseClient> {
     if (!this.clientP) {
       this.clientP = import('@supabase/supabase-js').then(({ createClient }) =>
-        createClient(URL_, KEY, {
+        createClient(ACCOUNT_URL, ACCOUNT_KEY, {
           auth: {
             storageKey: SESSION_KEY,
             persistSession: true,
@@ -150,7 +167,9 @@ class Account {
    * open session and for each sign-in after it (`fresh`: just now).
    */
   start = async (onSignedIn: (user: AccountUser, fresh: boolean) => void): Promise<void> => {
+    const again = this.onSignedIn !== null
     this.onSignedIn = onSignedIn
+    if (again) return
     try {
       await this.open()
     } finally {
@@ -176,13 +195,16 @@ class Account {
 
   private open = async (): Promise<void> => {
     if (!accountsSetUp()) return
-    const back = this.takeReturn()
+    const { back } = this
     let supabase: SupabaseClient
     try {
       supabase = await this.client()
     } catch (err) {
+      // Offline, or a new version is out. A rider this browser knows rides on; anyone else can try again.
       console.error('The account library did not load:', err)
-      this.set({ setup: 'off' })
+      this.clientP = null
+      const user = storedUser()
+      this.set({ setup: 'on', busy: false, user, message: user ? null : friendly(err, MESSAGES.down) })
       return
     }
     let fresh = false
@@ -204,12 +226,16 @@ class Account {
       }
     }
     const { data } = await supabase.auth.getSession()
-    const user = userOf(data.session)
+    // Offline, an old session cannot be renewed yet and comes back empty, but the browser still keeps it:
+    // the rider stays signed in. One the server has turned down is gone from the browser too.
+    const user = userOf(data.session) ?? storedUser()
     this.set({ setup: 'on', user })
     if (user) this.onSignedIn?.(user, fresh)
     supabase.auth.onAuthStateChange((event, session) => {
       const next = userOf(session)
       const was = this.state.user
+      // No session yet is not signed out: it may only be offline.
+      if (!next && event !== 'SIGNED_OUT') return
       if (event === 'PASSWORD_RECOVERY') this.set({ recovery: true })
       if (next?.id === was?.id) return
       this.set({ user: next })
@@ -244,7 +270,7 @@ class Account {
       const refresh = p.get('refresh_token')
       // A link that failed lands on the login page, where its message shows.
       const to = reset ? '#/reset' : access && refresh ? after : '#/login'
-      window.history.replaceState(null, '', `${window.location.pathname}${ours ? '' : window.location.search}${to}`)
+      replaceAddress(`${window.location.pathname}${ours ? '' : window.location.search}${to}`)
       if (access && refresh) return { kind: 'hash', access, refresh, reset }
       return { kind: 'error', message: p.get('error_description') ?? p.get('error') ?? 'no token', reset }
     }
@@ -253,7 +279,7 @@ class Account {
       const tokenHash = q.get('token_hash')
       const failed = q.get('error_description') ?? q.get('error')
       const good = !!tokenHash && /^[A-Za-z0-9_-]{8,200}$/.test(tokenHash)
-      window.history.replaceState(null, '', `${window.location.pathname}${good ? after : reset ? '#/reset' : '#/login'}`)
+      replaceAddress(`${window.location.pathname}${good ? after : reset ? '#/reset' : '#/login'}`)
       if (tokenHash && /^[A-Za-z0-9_-]{8,200}$/.test(tokenHash)) return { kind: 'link', tokenHash, reset }
       return { kind: 'error', message: failed ?? 'no token', reset }
     }
@@ -294,7 +320,7 @@ class Account {
         return false
       }
       const status = (err as { status?: number } | null)?.status
-      this.set({ busy: false, message: codeOf(err) === 'invalid_credentials' || status === 400 ? MESSAGES.wrongPassword : friendly(err, MESSAGES.wrongPassword) })
+      this.set({ busy: false, message: codeOf(err) === 'invalid_credentials' || status === 400 ? MESSAGES.wrongPassword : friendly(err, MESSAGES.down) })
       return false
     }
   }

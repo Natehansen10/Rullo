@@ -119,7 +119,7 @@
 .pg-best a:hover { color: var(--ww-fg); text-decoration: underline; text-underline-offset: 4px; }
 .pg-me-rides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 #settings { scroll-margin-top: 32px; }
-.pg-me-set { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+.pg-me-set { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .pg-me-set a { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 20px; border-radius: 20px; background: var(--ww-surface); transition: background-color 200ms, scale 200ms var(--ww-ease); }
 .pg-me-set a:hover { background: var(--ww-raised); }
 .pg-me-set a:active { scale: 0.98; }

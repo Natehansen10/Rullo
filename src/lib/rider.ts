@@ -15,6 +15,8 @@
  * page reloads, so no other code has to know about riders.
  */
 
+import { SESSION_KEY } from './session'
+
 const KEY = 'ww.riders'
 const LOCK = 'ww.riders'
 /** Each rider's saved ride summaries (history.ts) live under this plus the rider's id. */
@@ -262,6 +264,23 @@ export function switchRider(id: string): boolean {
     return true
   } catch (err) {
     console.error('Could not switch riders:', err)
+    return false
+  }
+}
+
+/**
+ * Make `id` the rider and bring the sign-in just made with it: the account
+ * is that rider's, not the current one's. The caller reloads the page.
+ */
+export function switchRiderSignedIn(id: string): boolean {
+  try {
+    const session = localStorage.getItem(SESSION_KEY)
+    if (session === null) return false
+    localStorage.removeItem(SESSION_KEY)
+    const ok = switchRider(id)
+    localStorage.setItem(SESSION_KEY, session)
+    return ok
+  } catch {
     return false
   }
 }

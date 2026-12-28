@@ -5,6 +5,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { ZONE_HOLD_S } from '../config'
+import { go } from '../hooks/useRoute'
 import { useDaylight } from '../hooks/useDaylight'
 import { useHeld } from '../hooks/useHeld'
 import { ride } from '../hooks/useRide'
@@ -155,7 +156,24 @@ function NameField({ value, onChange }: { value: string; onChange: (v: string) =
 }
 
 /** Where a friend's link lands. */
-export function JoinPage({ s, code, me, onGo }: { s: RideSnapshot; code: string; me: MyName; onGo: () => void }) {
+export function JoinPage({
+  s,
+  code,
+  me,
+  onGo,
+  signedOut,
+  onWayIn,
+}: {
+  s: RideSnapshot
+  /** Null when the link was cut short. */
+  code: string | null
+  me: MyName
+  onGo: () => void
+  /** Joining needs an account. Who is asking, and for which ride, shows without one. */
+  signedOut: boolean
+  /** Leaving to sign in: come back here after. */
+  onWayIn: () => void
+}) {
   const t = useTogether()
   const light = useDaylight()
   const [name, setName] = useState(me.asked ? me.name : '')
@@ -163,6 +181,7 @@ export function JoinPage({ s, code, me, onGo }: { s: RideSnapshot; code: string;
   const [said, copy] = useCopy(window.location.href)
 
   useEffect(() => {
+    if (code === null) return
     const now = together.getSnapshot()
     // Back on the link after joining, or the rider's own link: they are in already.
     if (now.code === code && (now.status === 'open' || now.status === 'joining')) return onGo()
@@ -179,7 +198,7 @@ export function JoinPage({ s, code, me, onGo }: { s: RideSnapshot; code: string;
   const cover = (w && coversFor(s.workouts).get(w.id)) || FREE_COVER
   const riding = f && !t.lost && (f.phase === 'riding' || f.phase === 'paused')
   const eyebrow =
-    t.status === 'full' || t.status === 'failed'
+    code === null || t.status === 'full' || t.status === 'failed'
       ? 'An invite to ride'
       : t.status === 'joining' || t.status === 'off'
       ? 'Finding the ride'
@@ -190,7 +209,8 @@ export function JoinPage({ s, code, me, onGo }: { s: RideSnapshot; code: string;
           : `${f.name} is at the start line`
 
   let act: ReactNode
-  if (t.status === 'failed' || t.status === 'full') {
+  if (code === null) act = <p>This link is not complete. Ask your friend to copy it again and send it whole.</p>
+  else if (t.status === 'failed' || t.status === 'full') {
     act = (
       <>
         <p>{t.status === 'full' ? 'Two riders are in this ride already.' : 'Could not reach the ride. Check your internet and try again.'}</p>
@@ -206,6 +226,24 @@ export function JoinPage({ s, code, me, onGo }: { s: RideSnapshot; code: string;
         <button type="button" className="pg-cta" onClick={copy}>
           {said || 'Copy the link'}
         </button>
+      </>
+    )
+  } else if (signedOut) {
+    const to = (r: 'signup' | 'login') => () => {
+      onWayIn()
+      go(r)
+    }
+    act = (
+      <>
+        <p>You need a free account to join. This invite opens again once you are in.</p>
+        <div className="pg-actions">
+          <button type="button" className="pg-cta" onClick={to('signup')}>
+            Create free account
+          </button>
+          <button type="button" className="pg-ghost" onClick={to('login')}>
+            Sign in
+          </button>
+        </div>
       </>
     )
   } else if (s.phase === 'riding') act = <p>End the ride you are on, then join this one.</p>

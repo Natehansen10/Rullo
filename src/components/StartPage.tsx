@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { INTENSITY_MAX_PCT, INTENSITY_MIN_PCT } from '../config'
 import { useDaylight } from '../hooks/useDaylight'
 import { ride } from '../hooks/useRide'
+import { replaceTo } from '../lib/nav'
 import { goStart, useStartStep, type StartStep } from '../hooks/useRoute'
 import { useRiderLook } from '../hooks/useRiderLook'
 import { useTogether } from '../hooks/useTogether'
@@ -119,7 +120,7 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
   // The last ride again: its road and workout go back on, whatever was picked since.
   useEffect(() => {
     if (step !== 'again' || busy || !listed) return
-    if (!kept.last) return window.location.replace('#/start')
+    if (!kept.last) return replaceTo('#/start')
     if (stagedRef.current.course !== kept.last.courseId) void ride.stageCourse(kept.last.courseId ?? null)
     if (stagedRef.current.workout !== kept.last.workoutId) ride.stageWorkout(kept.last.workoutId ?? null)
   }, [step, busy, listed])
@@ -199,7 +200,8 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
     if (to) goStart(to)
     else finish()
   }
-  const back = at > 0 ? () => goStart(order[at - 1]) : null
+  // The step before is most often the screen before too: this and the browser's Back are then the same.
+  const back = at > 0 ? () => goStart(order[at - 1], true) : null
 
   useEffect(() => {
     appRef.current?.querySelector('.st-list [aria-checked=true]')?.scrollIntoView({ block: 'nearest' })

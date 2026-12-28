@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { ride, useRide } from '../hooks/useRide'
 import { useRoute } from '../hooks/useRoute'
 import { leaveDemo } from '../lib/demo'
+import { replaceTo } from '../lib/nav'
 
 const COURSE = 'test-hills'
 /** Just before the first real climb, so there is a hill within a minute. */
@@ -23,6 +24,8 @@ export function DemoBar() {
 
   useEffect(() => {
     if (OUTSIDE.includes(route)) leaveDemo(window.location.hash)
+    // The demo is the ride and its summary. The app itself needs an account.
+    else if (route !== 'ride' && route !== 'summary') replaceTo('#/ride')
   }, [route])
 
   /** Set up once. A ride ended and started again is the visitor's own doing. */

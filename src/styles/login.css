@@ -106,6 +106,7 @@
 .lg-go a,
 .lg-link { font-size: 15px; font-weight: 600; color: var(--ww-fg); text-decoration: underline; text-underline-offset: 3px; background: none; cursor: pointer; }
 .lg-link:disabled { opacity: 0.6; cursor: default; }
+.lg-others { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 28px 0 0; font-size: 15px; color: var(--ww-fg-muted); }
 .lg-quiet { font-size: 15px; color: var(--ww-fg-muted); }
 .lg-cta {
   min-width: 200px; height: 60px; padding: 0 40px; border-radius: 30px; font-size: 20px; font-weight: 700; white-space: nowrap;

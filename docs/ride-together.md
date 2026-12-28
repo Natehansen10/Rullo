@@ -16,7 +16,7 @@ The Numbers screen has one row for all of this, and the top bar's Start starts b
 
 ## How it works
 
-- **The link is the key.** The host opens a room with a random 130-bit code (`src/lib/together.ts`) and sends the link. No account and no email setup is needed on either side. The room is a Supabase Realtime broadcast channel, which is open to the publishable key by default. Nothing in it is stored.
+- **The link is the key.** The host opens a room with a random 130-bit code (`src/lib/together.ts`) and sends the link. Since Dec 28, 2026 both riders need a free account; the invite says so, and opens again after signing up (`docs/navigation.md`). The room itself knows nothing of accounts. The room is a Supabase Realtime broadcast channel, which is open to the publishable key by default. Nothing in it is stored.
 - **Once a second each browser says** its rider's name, place, speed, power, cadence and FTP, and which jersey, bike and picture they picked. A photo is its own message (under 24 KB), sent only when the friend's browser asks. The host also says the plan: a built-in course and workout. Never heart rate, weight or email.
 - **Both move at the average of their two speeds** (`src/lib/sideBySide.ts`), with a nudge of at most 30% that closes a small gap. So speed and distance, on screen and in the saved ride, are the pair's. Power, heart rate, calories and workout targets stay each rider's own.
 - **If one stops,** the other rides on at their own speed. More than 60 m behind, the rider who comes back is put beside the friend. The skipped road is not counted as distance or climbing.

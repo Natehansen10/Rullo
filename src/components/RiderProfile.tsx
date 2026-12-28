@@ -5,7 +5,7 @@
  * rider, who changes clothes as they choose. Built from saved rides only.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { PROFILE_SECTIONS, profileHref, summaryHref, type ProfileSection } from '../hooks/useRoute'
+import { EDIT_PROFILE, href, PROFILE_SECTIONS, profileHref, summaryHref, useEditingProfile, type ProfileSection } from '../hooks/useRoute'
 import { useAccount, useSync } from '../hooks/useAccount'
 import { useDaylight } from '../hooks/useDaylight'
 import { useRiderLook } from '../hooks/useRiderLook'
@@ -13,6 +13,7 @@ import { useToday } from '../hooks/useToday'
 import { BACKUP_NUDGE_RIDES, ridesSinceBackup } from '../lib/backup'
 import { coversFor } from '../lib/covers'
 import { BEST_WINDOWS_S, bestHolders, loadHistory, peekHistory, totalsOf, type BestWindow, type RideSummary } from '../lib/history'
+import { goBack, pushTo } from '../lib/nav'
 import { milestones, weeksInARow, type Milestone, type MilestoneKind } from '../lib/milestones'
 import { hasSavedProfile, type Profile } from '../lib/profile'
 import type { WorkoutOption } from '../lib/ride'
@@ -79,20 +80,30 @@ export function RiderProfile(p: RiderProfileProps) {
   }, [p.ridePhase, synced])
 
   const saved = useRiderLook()
-  /** What the editor holds. Null: closed. */
+  /** What the editor holds. Null: closed. It has an address (`#/profile/edit`), so settings can open it and Back closes it. */
   const [draft, setDraft] = useState<Draft | null>(null)
   const name = p.rider?.name ?? 'Rider'
+  const editing = useEditingProfile()
+  const known = !!p.rider
+  const wasEditing = useRef(false)
+  useLayoutEffect(() => {
+    if (editing && known) {
+      wasEditing.current = true
+      setDraft({ ...saved, name })
+      window.scrollTo({ top: 0 })
+    } else if (!editing && wasEditing.current) {
+      wasEditing.current = false
+      setDraft(null)
+      // The button is back once this has drawn.
+      setTimeout(() => editRef.current?.focus({ preventScroll: true }))
+    }
+    // Once as it opens and once as it closes: what is saved meanwhile must not undo what is typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, known])
   const shown = draft ?? { ...saved, name }
   const editRef = useRef<HTMLButtonElement>(null)
-  const edit = () => {
-    setDraft({ ...saved, name })
-    window.scrollTo({ top: 0 })
-  }
-  const close = () => {
-    setDraft(null)
-    // The button is back once this has drawn.
-    setTimeout(() => editRef.current?.focus({ preventScroll: true }))
-  }
+  const edit = () => pushTo(EDIT_PROFILE)
+  const close = () => goBack(href('profile'))
 
   const totals = useMemo(() => (rides ? totalsOf(rides) : null), [rides])
   const weeks = useMemo(() => (rides ? weeksInARow(rides, today) : null), [rides, today])
@@ -197,12 +208,15 @@ export function RiderProfile(p: RiderProfileProps) {
             <h2>Settings</h2>
           </div>
           <div className="pg-me-set">
+            <a href={EDIT_PROFILE}>
+              <b>Edit profile</b>
+              <Chevron />
+              <span>Name, picture, jersey, bike</span>
+            </a>
             {PROFILE_SECTIONS.filter((x) => x !== 'overview').map((x) => (
               <a key={x} href={profileHref(x)}>
                 <b>{SECTION_LABEL[x]}</b>
-                <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M9 5l7 7-7 7" />
-                </svg>
+                <Chevron />
                 <span>{facts[x]}</span>
               </a>
             ))}
@@ -212,6 +226,12 @@ export function RiderProfile(p: RiderProfileProps) {
     </div>
   )
 }
+
+const Chevron = () => (
+  <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M9 5l7 7-7 7" />
+  </svg>
+)
 
 function Editor({ draft, onDraft, nameLocked, onSave, onCancel }: { draft: Draft; /** Changes on top of the latest draft: a photo arrives a moment after it is picked. */ onDraft: (change: (d: Draft) => Draft) => void; nameLocked: boolean; /** Returns what went wrong, or null. */ onSave: () => string | null; onCancel: () => void }) {
   const { look } = draft

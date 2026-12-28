@@ -15,6 +15,7 @@ Nate asked for a profile page where riders see and change their profile, with a 
 
 ### Calls
 
+- **Edit profile has an address** (`#/profile/edit`), is the first card under Settings, and is a button on every settings section, which also links back to Profile (Dec 28, 2026).
 - **Nobody sees a profile but its rider**, and a friend in a shared ride, who gets the name, picture, jersey and bike. There are no public pages. The line and the place are never sent to a friend.
 - **A photo is cut to a 192 px square in the browser** and kept under 24 KB. Its location and other hidden details are dropped. A photo that is no longer the picture is deleted.
 - **The hero is pictures, not live 3D:** one road, and the rider cut out as a patch laid over it, so a change of jersey loads 30 to 70 KB and the page needs no graphics card.

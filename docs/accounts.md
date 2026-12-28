@@ -4,6 +4,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 
 ## What a rider sees
 
+- **Rullo needs an account** (Nate, Dec 28, 2026: "there shouldn't be a way into the app unless the user logs in"). A browser already signed in opens by itself. The rules are in `docs/navigation.md`. Where the notes below speak of riding signed out, that is how it was before.
 - **The login page** (Dec 28, 2026; Nate asked for "a login page that shows username and password, or a create new account option, or reset password option", and picked the bold look): `#/login` (email and password), `#/signup` (name, email, password of 8 characters or more), `#/reset` (email). A new account and a reset both email a link and a code: the link works in the browser it is opened in, the code in any browser. After a reset the page asks for a new password before anything else. Signed in, it goes to Home. The email is the username. "Ride without an account" is always at the top: riding never needs an account. A name typed at sign-up replaces "Rider 1". The code is as long as Supabase's Email OTP length (Authentication, Sign In / Providers, Email; 6 is the setting, though the app takes 6 to 10 digits and adds boxes for a longer one). Pasting keeps only the digits, so spaces or dashes in a copied code do no harm. Styles: `src/styles/login.css`; rules: "The login page" in DESIGN.md.
 - **Profile, Account** (`#/profile/account`). Signed out: **Sign in** and **Create account**, which open the login page. Signed in, it also has **Password**, to set or change it: the two accounts made before Dec 28, 2026 signed in by email link and have none (or use Forgot password).
 - The emailed sign-in link and code (`sendLink`) still work in code; the page no longer offers them.
@@ -33,7 +34,7 @@ Built Dec 6, 2026, at Nate's request: "let's get Rullo to a place where many peo
 ## Decisions (made Dec 6, 2026; change any of them)
 
 - **Email and password since Dec 28, 2026** (was: email link and code only). **Google later.** Google is a Supabase provider plus one button (`signInWithOAuth`); add it when sign-ups show people want it.
-- **The rider picker stays.** It is the signed-out way to share a trainer. Each rider signs in on their own (the session, `ww.account`, is one of the rider's keys in `RIDER_KEYS`). One account is one rider: if another rider on the browser already uses that account, sign-in is refused and they are told to switch riders.
+- **The rider picker stays.** It is the signed-out way to share a trainer. Each rider signs in on their own (the session, `ww.account`, is one of the rider's keys in `RIDER_KEYS`). One account is one rider: signing in to an account another rider on the browser uses switches to that rider, and a second person's new account gets a rider of its own (Dec 28, 2026).
 - **Sign out keeps local data.** The browser keeps its rides; sign back in and nothing is lost.
 - **Delete account** removes the ride files through the Storage API, then calls `delete_account()`, which deletes the auth user; every table row goes with it (on delete cascade). The browser's own data stays. No secret key is involved.
 - **Backups stay.** Back up and restore still work, signed in or not.

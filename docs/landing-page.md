@@ -7,6 +7,7 @@ Dec 28, 2026. Nate asked for a promotional page with images of the app, what it 
 - `#/welcome` shows it to anyone. The login page's wordmark links there.
 - The bare address (`/` or `#/`) shows it to a browser that has never used Rullo: no `ww.` key in its storage. The address becomes `#/welcome`, so Back from the sign-up page returns to it and `#/` always means the app.
 - Every other address opens the app as before: a friend's invite, `#/ride`, a sign-in link, Strava's return, `?fake=1`. Only campaign words (`utm_...`, `ref`, `gclid`, `fbclid`) may be on a landing link.
+- Since the login rule of Dec 28, 2026 (`docs/navigation.md`): a browser that is signed in opens the app, one that used Rullo but is signed out opens the login page, and nothing on the landing page leads into the app without an account. The demo is the ride and its summary only.
 - `src/Root.tsx` decides. The page and the app are separate downloads. Once the app is on it stays on, so a ride under way is never lost to the landing page.
 
 ## The ride

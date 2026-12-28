@@ -353,7 +353,7 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 
 Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `src/components/LoginPage.tsx`, `src/styles/login.css`.
 
-- **A page of its own:** no tabs and no ride buttons. The wordmark (to `#/welcome`) and **Ride without an account**, a dark pill, are the only things at the top.
+- **A page of its own:** no tabs and no ride buttons. The wordmark and **About Rullo**, a dark pill, both to `#/welcome`, are the only things at the top. There is no way past it without an account (Nate, Dec 28, 2026).
 - **The picture is the screen,** as on the other pages: one road from the covers, by day or by night by the rider's clock, under a veil that is darkest at the left and the foot. It pushes in slowly (40 s, back and forth). Still with reduced motion.
 - **The title is the page's name** in the wordmark's hand, up to 168px: Ride on. / Start riding. / Forgot it? / One last step. / Look for it. / New password.
 - **No box around the form.** Fields are 60px pills on the veil, labels above them. A white pill slides between **Sign in** and **Create account**.
@@ -384,7 +384,7 @@ Nate picked "The page is a ride". `#/welcome`, and the bare address for a new vi
 - **The signature: scrolling rides the road.** The first nine screens are one ride, from golden hour to a finish line at night, played from real frames of the riding world. One caption at a time, top left; live watts in the zone's color, mph, grade, rpm and miles at the foot; the hill profile fills in Olive along the bottom edge. **Skip the ride** is always offered at the start.
 - **Below it, one idea per section,** each with a title in the wordmark's hand: a power slider that lights the night in the zone's color, real workout cards, a sample ride that says it is a sample, Rullo beside Zwift, three steps, questions, one last picture.
 - **No boxes.** Sections are told apart by space. Hairlines only in the comparison and the questions.
-- **One primary: the white pill,** Create free account. The demo ride and riding without an account are dark pills beside it.
+- **One primary: the white pill,** Create free account. The demo ride is a dark pill beside it.
 - **Claims are facts.** No invented rider counts, reviews or quotes. The comparison says where Zwift wins, and says when its facts were checked.
 - Phone: frames cropped tall, one stat fewer on the ride, the comparison's rows stack.
 - Less motion: one still per caption, nothing pans and nothing fades.

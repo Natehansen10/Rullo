@@ -35,7 +35,8 @@ const privacy = (
 /**
  * The Profile tab's Account section: the way to the login page, what is in
  * the account and when it last synced, set a password, sign out, delete the
- * account. Signed out, the app works exactly as before.
+ * account. Signed out only shows in the middle of a ride: the app
+ * needs a sign-in, and a ride is never taken away.
  */
 export function AccountBlock({ onDelete }: AccountBlockProps) {
   const a = useAccount()
