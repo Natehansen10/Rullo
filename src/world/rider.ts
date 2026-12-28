@@ -41,7 +41,7 @@ const RED: V3 = [0.62, 0.1, 0.045]
 /** What a rider wears until told otherwise: the past rides always do. */
 const PLAIN: Dyes = { jersey: OLIVE, trim: CREAM, stripe: RED, helmet: CREAM, bike: CREAM }
 
-/** How coarse the shapes being made are. */
+/** How coarse the shapes being made are: 1 on the road, more for riders further off, less for a still picture (scripts/riders). */
 let grain = 1
 /** Turns blobs into one smooth skin (surface nets on a small grid). Runs once, on load. */
 function skin(blobs: Blob[], size: number, paints: (V3 | Paint)[] = []): THREE.BufferGeometry {
@@ -88,7 +88,8 @@ function skin(blobs: Blob[], size: number, paints: (V3 | Paint)[] = []): THREE.B
       for (let i = 0; i < nx; i += Q) {
         const h = (Q - 1) / 2,
           mid = dist(o[0] + (i + h) * cell, o[1] + (j + h) * cell, o[2] + (k + h) * cell),
-          near = Math.abs(mid) < reach + cell
+          // On a fine grid the blocks are small next to how softly the parts join, and the guess leaves holes.
+          near = grain < 1 || Math.abs(mid) < reach + cell
         // The parts that can matter in this block, in their order: the rest are too far off to touch it.
         const some = near ? blobs.filter((b) => one(b, o[0] + (i + h) * cell, o[1] + (j + h) * cell, o[2] + (k + h) * cell) < mid + 2 * reach + 0.16) : blobs
         if (near) local.set(block(i, j, k), some)
@@ -195,7 +196,7 @@ function tube(a: V3, b: V3, ra: number, rb: number, c: V3): THREE.BufferGeometry
   const A = new THREE.Vector3(...a),
     d = new THREE.Vector3(...b).sub(A),
     l = d.length(),
-    g = new THREE.CylinderGeometry(rb, ra, l, 10, 1)
+    g = new THREE.CylinderGeometry(rb, ra, l, grain < 1 ? 32 : 10, 1)
   g.translate(0, l / 2, 0)
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.normalize()))
   g.translate(...a)
@@ -253,9 +254,10 @@ function frameGeometry(paint: V3): THREE.BufferGeometry {
 }
 
 function wheelGeometry(): THREE.BufferGeometry {
+  const round: [number, number] = grain > 1 ? [5, 32] : grain < 1 ? [24, 180] : [10, 56]
   const parts = [
-    painted(new THREE.TorusGeometry(WHEEL_R - 0.013, 0.0145, grain > 1 ? 5 : 10, grain > 1 ? 32 : 56).rotateY(Math.PI / 2), [0.012, 0.012, 0.013]),
-    painted(new THREE.TorusGeometry(WHEEL_R - 0.045, 0.024, grain > 1 ? 5 : 8, grain > 1 ? 32 : 56).scale(1, 1, 0.42).rotateY(Math.PI / 2), INK),
+    painted(new THREE.TorusGeometry(WHEEL_R - 0.013, 0.0145, ...round).rotateY(Math.PI / 2), [0.012, 0.012, 0.013]),
+    painted(new THREE.TorusGeometry(WHEEL_R - 0.045, 0.024, ...round).scale(1, 1, 0.42).rotateY(Math.PI / 2), INK),
     painted(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 10).rotateZ(Math.PI / 2), STEEL),
   ]
   for (let i = 0; i < 20; i++) {
@@ -352,15 +354,14 @@ interface Parts {
   shoe: THREE.BufferGeometry
   crank: THREE.BufferGeometry
 }
-const parts: Partial<Record<'fine' | 'light', Parts>> = {}
-/** `light`: about a third of the triangles, for riders seen through and further off. */
-function shapes(light: boolean): Parts {
-  const key = light ? 'light' : 'fine'
-  const made = parts[key]
+const parts = new Map<number, Parts>()
+/** `fineness`: see `grain`. At 1.8 a rider has about a third of the triangles. */
+function shapes(fineness: number): Parts {
+  const made = parts.get(fineness)
   if (made) return made
-  grain = light ? 1.8 : 1
+  grain = fineness
   const paints: Parts['paints'] = { torso: [], helmet: [] }
-  return (parts[key] = {
+  const now: Parts = {
     paints,
     wheel: wheelGeometry(),
     torso: bodyGeometry(paints.torso),
@@ -372,7 +373,9 @@ function shapes(light: boolean): Parts {
       tube([0, 0, 0], [0.012, -CRANK, 0], 0.014, 0.011, INK),
       painted(new THREE.BoxGeometry(0.07, 0.016, 0.06).translate(0.04, -CRANK, 0), INK),
     ].map((g) => g.toNonIndexed())),
-  })
+  }
+  parts.set(fineness, now)
+  return now
 }
 
 interface Clothes {
@@ -382,15 +385,16 @@ interface Clothes {
 /** Everything worn so far: a rider and a friend are two, and trying on eight jerseys is cheap. */
 const wardrobe = new Map<string, Clothes>()
 const color = new THREE.Color()
-function clothes(light: boolean, dress: Dress | null): Clothes {
-  const key = `${light} ${dress ? Object.values(dress).join() : ''}`
+function clothes(fineness: number, dress: Dress | null): Clothes {
+  const key = `${fineness} ${dress ? Object.values(dress).join() : ''}`
   const worn = wardrobe.get(key)
   if (worn) return worn
   const dye = (css: string): V3 => color.set(css).toArray() as unknown as V3
   const d: Dyes = dress
     ? { jersey: dye(dress.jersey), trim: dye(dress.trim), stripe: dye(dress.stripe), helmet: dye(dress.helmet), bike: dye(dress.bike) }
     : PLAIN
-  const { torso, helmet, paints } = shapes(light)
+  const { torso, helmet, paints } = shapes(fineness)
+  grain = fineness
   const made = { bike: frameGeometry(d.bike), body: mergeGeometries([dyed(torso, paints.torso, d), dyed(helmet, paints.helmet, d)]) }
   wardrobe.set(key, made)
   return made
@@ -408,11 +412,11 @@ export class Rider {
   constructor(
     m: THREE.Material,
     shadow = true,
-    private readonly light = false,
+    private readonly fineness = 1,
     dress: Dress | null = null,
   ) {
-    const G = shapes(light)
-    const worn = clothes(light, dress)
+    const G = shapes(fineness)
+    const worn = clothes(fineness, dress)
     const add = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => {
       const o = new THREE.Mesh(g, m)
       o.castShadow = o.receiveShadow = shadow
@@ -439,7 +443,7 @@ export class Rider {
 
   /** Put on other colors. */
   dress(d: Dress): void {
-    const worn = clothes(this.light, d)
+    const worn = clothes(this.fineness, d)
     this.bike.geometry = worn.bike
     this.body.geometry = worn.body
   }

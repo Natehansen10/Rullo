@@ -1,15 +1,16 @@
 // Shoots the rider on the Profile page, in every jersey and on every bike, by day and by night (public/riders).
 //   npx vite --port 5199, then: node scripts/riders/shoot.cjs outdir [i/k] and python3 scripts/riders/pack.py outdir
 // The rider wears what the app gives them (src/lib/riderLook.ts), so new colors only need tokens and a new run.
+// One picture of the empty road, and the rider cut out of the rest by pack.py: only what a jersey changes is loaded again.
 // cam and at: meters forward of the rider, to their left and up.
 const { open } = require('../covers/lib.cjs')
 const fs = require('fs')
 const [out, part = '0/1', names] = process.argv.slice(2)
 const [i0, k] = part.split('/').map(Number)
 const VIEWS = {
-  wide: { w: 1920, h: 1200, cam: [3.3, 1.55, 1.0], at: [0, 0.8, 0.84], fov: 44 },
-  tall: { w: 780, h: 1400, cam: [3.4, 1.6, 1.0], at: [0, 0.05, 0.55], fov: 58 },
-  face: { w: 480, h: 480, cam: [2.3, 0.6, 1.44], at: [0.33, 0, 1.375], fov: 20 },
+  wide: { w: 3840, h: 2400, cam: [3.3, 1.55, 1.0], at: [0, 0.8, 0.84], fov: 44 },
+  tall: { w: 1300, h: 2333, cam: [3.4, 1.6, 1.0], at: [0, 0.05, 0.55], fov: 58 },
+  face: { w: 960, h: 960, cam: [2.3, 0.6, 1.44], at: [0.33, 0, 1.375], fov: 20 },
 }
 ;(async () => {
   const { b, p } = await open({ w: 640, h: 400 })
@@ -17,6 +18,7 @@ const VIEWS = {
   await p.goto('http://localhost:5199/index.html#/privacy')
   await p.waitForTimeout(400)
   const { kits, bikes } = await p.evaluate(async () => {
+    const { Rider } = await import('/src/world/rider.ts')
     const { World } = await import('/src/world/world.ts')
     const { makeRoad } = await import('/src/world/path.ts')
     const { buildCourse } = await import('/src/lib/course.ts')
@@ -30,6 +32,13 @@ const VIEWS = {
       if (light !== o.light) {
         wo?.dispose()
         wo = new World(light ? document.createElement('canvas') : c, r, (light = o.light))
+        wo.setDetail({ pixels: 1e9, screen: 1e9, samples: 4, plants: 1, shadow: 4096 })
+        // The same rider, from much finer shapes: a still is looked at closely.
+        const old = wo.rider
+        wo.scene.remove(old.group)
+        wo.rider = new Rider(old.body.material, true, 0.4)
+        wo.rider.group.add(old.group.children[old.group.children.length - 1])
+        wo.scene.add(wo.rider.group)
       }
       const U = wo.U, me = r.fromRide(13300), P = { ...r.at(me) }, nx = -P.dz, nz = P.dx
       const px = ([f, sd]) => [P.x + P.dx * f + nx * sd, P.z + P.dz * f + nz * sd]
@@ -40,10 +49,14 @@ const VIEWS = {
       const zone = wo.zone.clone().set(css.getPropertyValue('--ww-z4').trim())
       wo.trail.n = 0
       for (let m = Math.max(0, me - 320); m <= me; m += 3) wo.mark(m, 242, zone)
+      wo.mark(me, 242, zone)
       for (let i = 0; i < 3; i++) wo.frame(me, 0, 0.03, 40, 0)
       wo.zone.copy(zone); U.uZone.value.copy(zone); U.uS.value = me
       wo.rider.group.visible = true
-      wo.dress(dressOf(o), null)
+      if (o.kit) wo.dress(dressOf(o), null)
+      // The empty road keeps the rider's shadow, which no jersey changes.
+      const seen = (wo.seen ??= wo.rider.body.material), unseen = (wo.unseen_ ??= Object.assign(seen.clone(), { colorWrite: false, depthWrite: false }))
+      wo.rider.group.traverse((m) => { if (m.material === seen || m.material === unseen) m.material = o.kit ? seen : unseen })
       wo.rider.pose(0.6, me, 1); wo.seat(me)
       const g = wo.rider.group.position, cam = wo.camera, gx = g.x - P.x, gz = g.z - P.z
       U.uRider.value.set(g.x, g.y + 0.7, g.z)
@@ -63,11 +76,13 @@ const VIEWS = {
     return { kits: KITS, bikes: BIKES }
   })
   const jobs = []
-  for (const light of ['day', 'night'])
+  for (const light of ['day', 'night']) {
+    for (const v of ['wide', 'tall']) jobs.push({ n: `${light}-road${v === 'tall' ? '-tall' : ''}`, light, ...VIEWS[v] })
     for (const kit of kits) {
       if (light === 'day') jobs.push({ n: `face-${kit}`, kit, bike: 'crema', light, ...VIEWS.face })
       for (const bike of bikes) for (const v of ['wide', 'tall']) jobs.push({ n: `${light}-${kit}-${bike}${v === 'tall' ? '-tall' : ''}`, kit, bike, light, ...VIEWS[v] })
     }
+  }
   const some = names ? jobs.filter((j) => names.split(',').includes(j.n)) : jobs
   const each = Math.ceil(some.length / k)
   for (const o of some.slice(i0 * each, (i0 + 1) * each)) {

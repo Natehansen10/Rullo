@@ -81,7 +81,7 @@ class Ghost {
       vertexShader: vertex,
       fragmentShader: 'varying vec3 vRel; uniform float uShow; void main(){ if(uShow<.05||length(vRel)<2.) discard; gl_FragColor=vec4(0.); }',
     })
-    this.rider = new Rider(glass, false, true)
+    this.rider = new Rider(glass, false, 1.8)
     const meshes: THREE.Mesh[] = []
     this.rider.group.traverse((o) => o instanceof THREE.Mesh && meshes.push(o))
     for (const m of meshes) {
