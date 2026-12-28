@@ -7,7 +7,9 @@ import { coverUrl } from '../lib/covers'
 
 /** The picture behind the page: the same road by day and by night, by the rider's clock. */
 const COVER = 'a2'
+/** Boxes shown before typing. Supabase's Email OTP length can be 6 to 10; longer codes add boxes as they come in. */
 const CODE_LENGTH = 6
+const CODE_MAX = 10
 
 export type LoginMode = Extract<Route, 'login' | 'signup' | 'reset'>
 
@@ -45,22 +47,30 @@ function Password({ label, value, onChange, autoComplete, meter }: { label: stri
   )
 }
 
-/** Six boxes over one real input, so typing, pasting and the phone's code suggestion all work. */
+/**
+ * Boxes over one real input, so typing, pasting and the phone's code
+ * suggestion all work. A pasted code keeps only its digits, so "123 456",
+ * "1234-5678" or a line copied with the words around it still fit.
+ */
 function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const boxes = Math.min(CODE_MAX, Math.max(CODE_LENGTH, value.length))
   return (
-    <label className="lg-code">
+    <label className="lg-code" data-long={boxes > CODE_LENGTH ? '' : undefined}>
       <span className="sr-only">Code from the email</span>
       <input
         value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, CODE_MAX))}
+        onPaste={(e) => {
+          e.preventDefault()
+          onChange(e.clipboardData.getData('text').replace(/\D/g, '').slice(0, CODE_MAX))
+        }}
         inputMode="numeric"
         autoComplete="one-time-code"
         autoFocus
-        maxLength={CODE_LENGTH}
       />
       <span aria-hidden="true">
-        {Array.from({ length: CODE_LENGTH }, (_, i) => (
-          <b key={i} data-cur={i === Math.min(value.length, CODE_LENGTH - 1) ? '' : undefined}>
+        {Array.from({ length: boxes }, (_, i) => (
+          <b key={i} data-cur={i === Math.min(value.length, boxes - 1) ? '' : undefined}>
             {value[i] ?? ''}
           </b>
         ))}
@@ -72,7 +82,7 @@ function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) =
 /**
  * The login page (Dec 28, 2026, Nate picked "Bold: the form on the picture"):
  * sign in with email and password, create an account, reset a password, and
- * the 6-digit code that confirms an email or a reset. One page; the address
+ * the code that confirms an email or a reset. One page; the address
  * says which (`#/login`, `#/signup`, `#/reset`). Riding never needs it.
  */
 export function LoginPage({ mode, onDone }: LoginPageProps) {
@@ -162,14 +172,14 @@ export function LoginPage({ mode, onDone }: LoginPageProps) {
                 <p className="lg-lede">
                   {a.codeFor === 'reset' ? (
                     <>
-                      If <b>{a.sentTo}</b> has an account, a link and a 6-digit code are on the way.
+                      If <b>{a.sentTo}</b> has an account, a link and a code are on the way.
                     </>
                   ) : (
                     <>
-                      We sent a link and a 6-digit code to <b>{a.sentTo}</b>.
+                      We sent a link and a code to <b>{a.sentTo}</b>.
                     </>
                   )}{' '}
-                  Open the link, or type the code here.
+                  Open the link, or paste the code here.
                 </p>
                 <CodeBoxes value={code} onChange={setCode} />
               </>

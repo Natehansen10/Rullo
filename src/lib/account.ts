@@ -6,7 +6,7 @@
  *
  * - Sign-in is by email and password (Dec 28, 2026), on the login page
  *   (`#/login`, `#/signup`, `#/reset`). A new account confirms its email with
- *   a link or the 6-digit code in it, and a forgotten password is reset the
+ *   a link or the code in it, and a forgotten password is reset the
  *   same way. Supabase keeps the password; Rullo never sees it again. The
  *   emailed sign-in link and code still work. Google can be added later.
  * - The session is kept under `ww.account`, a per-rider key in `RIDER_KEYS`,
@@ -63,7 +63,7 @@ export function accountsSetUp(): boolean {
 const MESSAGES = {
   offline: "You're offline. Try again when you're back online.",
   badEmail: 'That does not look like an email address.',
-  badCode: 'Type the 6-digit code from the email.',
+  badCode: 'Type or paste the code from the email.',
   codeFailed: 'That code did not work. It may have expired: send a new one.',
   linkFailed: 'That sign-in link did not work. It may have expired or been used: send a new one.',
   sendFailed: 'Could not send the email. Try again in a minute.',
@@ -428,10 +428,10 @@ class Account {
     }
   }
 
-  /** The 6-digit code from the email, for when the link is opened on another device. */
+  /** The code from the email (6 to 10 digits, as Supabase is set), for when the link is opened on another device. */
   verifyCode = async (codeIn: string): Promise<void> => {
     const email = this.state.sentTo
-    const token = codeIn.replace(/\s+/g, '')
+    const token = codeIn.replace(/\D/g, '')
     if (!email) return
     if (!/^\d{6,10}$/.test(token)) {
       this.set({ message: MESSAGES.badCode })

@@ -88,7 +88,7 @@
 .lg-meter i { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ww-fg) 16%, transparent); transition: background-color var(--ww-dur-base); }
 .lg-meter i[data-on] { background: var(--ww-accent-on-dark); }
 
-/* The code: six boxes drawn over one real input. */
+/* The code: boxes drawn over one real input; a code longer than six gets narrower boxes. */
 .lg-code { position: relative; display: block; width: max-content; margin-bottom: 8px; }
 .lg-code input { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; cursor: text; }
 .lg-code > span { display: flex; gap: 10px; pointer-events: none; }
@@ -97,6 +97,8 @@
   border: 1px solid color-mix(in srgb, var(--ww-fg) 18%, transparent); background: color-mix(in srgb, var(--ww-fg) 10%, var(--lg-ink));
   font-size: 32px; font-weight: 600; font-stretch: 112%; font-variant-numeric: tabular-nums;
 }
+.lg-code[data-long] b { width: 50px; }
+.lg-code[data-long] > span { gap: 8px; }
 .lg-code:focus-within b[data-cur] { border-color: var(--ww-fg); outline: 3px solid color-mix(in srgb, var(--ww-fg) 24%, transparent); }
 
 .lg-message { min-height: 22px; margin: 0 0 14px; font-size: 15px; color: var(--ww-fg); }
@@ -125,6 +127,8 @@
   .lg-cta { width: 100%; }
   .lg-code b { width: 46px; height: 60px; font-size: 26px; }
   .lg-code > span { gap: 8px; }
+  .lg-code[data-long] b { width: 36px; font-size: 22px; }
+  .lg-code[data-long] > span { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lg-pic img { animation: none; scale: 1.06; }
