@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -24,6 +24,8 @@ const HASH: Record<Route, string> = {
   login: '#/login',
   signup: '#/signup',
   reset: '#/reset',
+  // The landing page (Dec 28, 2026). A new visitor to the bare address is sent here (Root.tsx).
+  welcome: '#/welcome',
 }
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
@@ -44,6 +46,7 @@ function current(): Route {
   if (h === HASH.login) return 'login'
   if (h === HASH.signup) return 'signup'
   if (h === HASH.reset) return 'reset'
+  if (h === HASH.welcome) return 'welcome'
   return h === HASH.ride ? 'ride' : h === HASH.workout ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 

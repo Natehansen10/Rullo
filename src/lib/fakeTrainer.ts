@@ -1,5 +1,6 @@
 /**
- * Fake trainer for building without the bike. Enabled with ?fake=1.
+ * Fake trainer for building without the bike. Enabled with ?fake=1. The landing
+ * page's demo ride (?demo=1) uses it too, without the wait and the test keys.
  * The first 3 seconds send 0 W and 0 rpm (rider getting on), so the waiting state shows at rest.
  * Resistance changes power the way a harder gear would at the same cadence.
  * ERG holds the target at any cadence above 0, like the real thing (so a
@@ -21,6 +22,7 @@
  */
 import { ERG_RELEASE_W } from '../config'
 import { TRAINER_LOST_MESSAGE } from './ble'
+import { isDemo } from './demo'
 import type { ControlResult, Trainer, TrainerHandlers } from './types'
 
 const DROP_MS = 5000
@@ -36,7 +38,7 @@ const JITTER_MAX_MS = 2600
 const SPIN_UP_RPM_PER_S = 22
 
 export function isFakeMode(): boolean {
-  return new URLSearchParams(window.location.search).get('fake') === '1'
+  return isDemo() || new URLSearchParams(window.location.search).get('fake') === '1'
 }
 
 export function createFakeTrainer(h: TrainerHandlers): Trainer {
@@ -71,7 +73,7 @@ export function createFakeTrainer(h: TrainerHandlers): Trainer {
 
   const onKey = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null
-    if (e.metaKey || e.ctrlKey || e.altKey || el?.tagName === 'INPUT') return
+    if (isDemo() || e.metaKey || e.ctrlKey || e.altKey || el?.tagName === 'INPUT') return
     const k = e.key.toLowerCase()
     if (k === 'd') dropUntil = Date.now() + DROP_MS
     if (k === 'c') lowCadenceUntil = Date.now() + LOW_CADENCE_MS
@@ -85,7 +87,7 @@ export function createFakeTrainer(h: TrainerHandlers): Trainer {
     const dtS = lastTick ? (now - lastTick) / 1000 : 1
     lastTick = now
     const s = (now - t0) / 1000
-    const idle = now - t0 < IDLE_MS
+    const idle = !isDemo() && now - t0 < IDLE_MS
     // Cadence chases what the rider is doing. Stopping is quick; spinning up takes a few seconds.
     const want = stopped || idle ? 0 : now < lowCadenceUntil ? 40 : 88 + 4 * Math.sin(s / 13)
     cadence = want < cadence ? want : Math.min(want, cadence + SPIN_UP_RPM_PER_S * dtS)

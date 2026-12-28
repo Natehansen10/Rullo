@@ -19,6 +19,7 @@
  *   (supabase/migrations). No secret key is used by the app.
  */
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import { isDemo } from './demo'
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? ''
 const KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim() ?? ''
@@ -55,7 +56,8 @@ export interface AccountState {
 export const MIN_PASSWORD = 8
 
 export function accountsSetUp(): boolean {
-  return URL_.startsWith('https://') && KEY.length > 0
+  // A demo ride has no account: nothing in it is anyone's.
+  return !isDemo() && URL_.startsWith('https://') && KEY.length > 0
 }
 
 const MESSAGES = {
