@@ -15,6 +15,7 @@ import { together, type Friend, type Plan, type TogetherState } from '../lib/tog
 import { inviteLink } from '../lib/togetherRide'
 import { ZONES, zoneAt } from '../lib/workout'
 import { Button } from './Button'
+import { RiderFace } from './RiderPickers'
 import { Skyline } from './Skyline'
 import { shortName } from './WorkoutCard'
 
@@ -118,6 +119,7 @@ export function InvitePanel({ s, plan, me, onClose }: { s: RideSnapshot; plan: P
               You <em>{t.status === 'joining' ? 'Connecting' : 'Here'}</em>
             </li>
             <li data-friend data-here={(t.friend && !t.lost) || undefined}>
+              {t.friend && <RiderFace outfit={t.friend.outfit} photo={t.friend.photo} size={32} />}
               {t.friend?.name ?? 'Your friend'} <em>{ready(t.friend, t)}</em>
             </li>
           </ul>
@@ -237,6 +239,7 @@ export function JoinPage({ s, code, me, onGo }: { s: RideSnapshot; code: string;
             <span className="pg-eyebrow" aria-live="polite">
               {eyebrow}
             </span>
+            {f && <RiderFace outfit={f.outfit} photo={f.photo} size={96} />}
             <h1>{f ? `Ride with ${f.name}` : 'Ride together'}</h1>
             {t.plan && (
               <p className="pg-facts">
@@ -344,7 +347,8 @@ export function FriendPanel({ t }: { t: TogetherState }) {
   return (
     <section className="ww-world-friend ww-world-panel" aria-label={`${f.name}'s numbers`}>
       <header>
-        <b className="truncate">{f.name}</b>
+        <RiderFace outfit={f.outfit} photo={f.photo} size={32} />
+        <b className="min-w-0 flex-1 truncate">{f.name}</b>
         <span className="ww-world-label whitespace-nowrap">{withYou(f, t)}</span>
       </header>
       <div>

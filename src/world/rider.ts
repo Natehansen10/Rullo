@@ -53,8 +53,10 @@ function skin(blobs: Blob[], size: number, paints: (V3 | Paint)[] = []): THREE.B
       lo[q] = Math.min(lo[q], b.a[q] - b.ra, b.b[q] - b.rb)
       hi[q] = Math.max(hi[q], b.a[q] + b.ra, b.b[q] + b.rb)
     }
-  const n = [0, 1, 2].map((q) => Math.ceil((hi[q] - lo[q]) / cell) + 5)
-  const o = [0, 1, 2].map((q) => lo[q] - 2 * cell)
+  // Where two parts join, the skin swells past both of them.
+  const room = Math.max(2 * cell, 0.02)
+  const n = [0, 1, 2].map((q) => Math.ceil((hi[q] - lo[q] + 2 * room) / cell) + 1)
+  const o = [0, 1, 2].map((q) => lo[q] - room)
   const one = (b: Blob, x: number, y: number, z: number) => {
     const dx = b.b[0] - b.a[0],
       dy = b.b[1] - b.a[1],
@@ -88,8 +90,7 @@ function skin(blobs: Blob[], size: number, paints: (V3 | Paint)[] = []): THREE.B
       for (let i = 0; i < nx; i += Q) {
         const h = (Q - 1) / 2,
           mid = dist(o[0] + (i + h) * cell, o[1] + (j + h) * cell, o[2] + (k + h) * cell),
-          // On a fine grid the blocks are small next to how softly the parts join, and the guess leaves holes.
-          near = grain < 1 || Math.abs(mid) < reach + cell
+          near = Math.abs(mid) < reach + cell
         // The parts that can matter in this block, in their order: the rest are too far off to touch it.
         const some = near ? blobs.filter((b) => one(b, o[0] + (i + h) * cell, o[1] + (j + h) * cell, o[2] + (k + h) * cell) < mid + 2 * reach + 0.16) : blobs
         if (near) local.set(block(i, j, k), some)
@@ -267,12 +268,14 @@ function wheelGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts.map((g) => g.toNonIndexed()))
 }
 
+const mix = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+/** 0 below `at`, 1 above it, and soft over `w` meters between. */
+const edge = (v: number, at: number, w = 0.012) => clamp((v - at) / w + 0.5, 0, 1)
+
 function bodyGeometry(paints: (V3 | Paint)[]): THREE.BufferGeometry {
   // A band across the back of the jersey, and one on each sleeve.
   const jersey: Paint = (x, y, z, d) => {
     const along = (0.16 - z) * 0.76 + (y - 1.0) * 0.65
-    const mix = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
-    const edge = (v: number, at: number) => clamp((v - at) / 0.012 + 0.5, 0, 1)
     const c = mix(d.jersey, d.trim, Math.max(edge(along, 0.31) * (1 - edge(along, 0.375)), edge(Math.abs(x), 0.225)))
     return mix(INK, c, edge(along, 0.115))
   }
@@ -296,10 +299,9 @@ function bodyGeometry(paints: (V3 | Paint)[]): THREE.BufferGeometry {
 
 function helmetGeometry(paints: (V3 | Paint)[]): THREE.BufferGeometry {
   const paint: Paint = (x, y, z, d) => {
-    if (y < 1.462 - (z + 0.38) * 0.12) return INK
-    const groove = Math.abs(Math.abs(x) - 0.042) < 0.0085 && y > 1.5
-    if (groove) return INK
-    return Math.abs(x) < 0.02 ? d.stripe : d.helmet
+    const top = edge(y, 1.462 - (z + 0.38) * 0.12, 0.004)
+    const groove = edge(0.0085 - Math.abs(Math.abs(x) - 0.042), 0, 0.004) * edge(y, 1.5, 0.004)
+    return mix(INK, mix(d.helmet, d.stripe, edge(0.02 - Math.abs(x), 0, 0.004)), top * (1 - groove))
   }
   return skin(
     [

@@ -40,7 +40,8 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>Your email address and password, to sign you in. The password is kept only as a one-way hash by Rullo's account service (Supabase): nobody can read it back, Rullo included.</Item>
             <Item>Your finished rides: power, cadence, speed, distance, heart rate and course position for each second, and the ride's name and start time.</Item>
-            <Item>The courses and workouts you imported or built, your profile (weight, bike weight, riding position, FTP and its history) and your app settings.</Item>
+            <Item>The courses and workouts you imported or built, your profile (name, weight, bike weight, riding position, FTP and its history; your picture, the line about you, where you ride, your jersey and bike) and your app settings.</Item>
+            <Item>If you use a photo as your picture, a small square cut from it. The rest of the photo, and where it was taken, never leaves your computer.</Item>
             <Item>If you connect Strava, the permission it gives Rullo to upload, and your name there. It is kept on the server and never sent to a browser.</Item>
           </ul>
         </Part>
@@ -54,8 +55,8 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
         <Part title="Riding with a friend">
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>
-              While you ride together, your friend's browser gets the name you typed, the road and workout, and about once a second your place on the road,
-              speed, power, cadence and FTP. Never your heart rate, weight or email.
+              While you ride together, your friend's browser gets the name you typed, your picture, jersey and bike, the road and workout, and about once a second your place on the road,
+              speed, power, cadence and FTP. Never your heart rate, weight, email, the line about you or where you ride.
             </Item>
             <Item>It passes through Supabase and is not stored there by Rullo. It stops when either of you leaves or ends the ride.</Item>
             <Item>Anyone who has the link can open that ride, so send it only to the person you ride with. Every invite has a new link.</Item>
@@ -71,7 +72,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>Sell or share your data, or show ads.</Item>
             <Item>Read anything from your Strava account, or use Strava data for AI.</Item>
-            <Item>Show your rides to other people. There are no public profiles. Only a friend you ride with sees your numbers, while you ride.</Item>
+            <Item>Show your rides to other people. There are no public profiles. Only a friend you ride with sees your name, picture and numbers, while you ride.</Item>
           </ul>
         </Part>
         <Part title="Deleting your data">

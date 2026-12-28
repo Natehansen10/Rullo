@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { POSITIONS, type Position } from '../config'
 import { PROFILE_SECTIONS, profileHref, type ProfileSection } from '../hooks/useRoute'
+import { useRiderLook } from '../hooks/useRiderLook'
 import { useDaylight } from '../hooks/useDaylight'
 import { BACKUP_NUDGE_RIDES, lastBackupAt, ridesSinceBackup } from '../lib/backup'
 import { dismissFtpSuggestion, FTP_SOURCE_LABEL, loadFtpHistory, SUGGEST_DAYS, suggestFtp } from '../lib/ftpHistory'
@@ -15,9 +16,11 @@ import { askToKeep, formatBytes, storageStatus, type StorageStatus } from '../li
 import { MAX_RIDER_NAME_CHARS, MAX_RIDERS, type Riders } from '../lib/rider'
 import type { CourseOption, WorkoutOption } from '../lib/ride'
 import { formatDuration } from '../lib/workout'
-import { coverUrl } from '../lib/covers'
+import { heroCover } from '../lib/covers'
 import { useAccount, useSync } from '../hooks/useAccount'
 import { Button } from './Button'
+import { RiderFace } from './RiderPickers'
+import { SECTION_LABEL } from './RiderProfile'
 import { SegmentedControl } from './SegmentedControl'
 import { Stat } from './Stat'
 import { TextField } from './TextField'
@@ -185,14 +188,6 @@ const HISTORY_ROWS = 8
 
 const SOUND_OPTIONS = ['off', 'on'] as const
 
-const SECTION_LABEL: Record<ProfileSection, string> = {
-  numbers: 'Your numbers',
-  account: 'Account',
-  riders: 'Riders',
-  files: 'Your files',
-  data: 'Data and connections',
-}
-
 /** A section's title and its one line of help. */
 function SectionHead({ title, help }: { title: string; help: string }) {
   return (
@@ -306,8 +301,8 @@ function RiderName({ name, disabled, onRename }: { name: string; disabled: boole
 }
 
 /**
- * The rider on their own screen: their name over a picture, then the section
- * menu and one section at a time. Saved in this browser; changes apply to the
+ * The settings behind the rider's page (RiderProfile.tsx): their name over a
+ * picture, then the section menu and one section at a time. Saved in this browser; changes apply to the
  * next ride.
  */
 export function ProfilePage({
@@ -342,6 +337,7 @@ export function ProfilePage({
 }: ProfilePageProps) {
   const restoreRef = useRef<HTMLInputElement>(null)
   const acct = useAccount()
+  const mine = useRiderLook()
   const light = useDaylight()
   /** Goes up when a sync brought rides, files or settings from the account: read them again. */
   const { version: synced } = useSync()
@@ -435,12 +431,12 @@ export function ProfilePage({
   return (
     <div className="pg-page pg-profile">
       <section className="pg-hero pg-hero-band">
-        <img className="pg-hero-pic" src={coverUrl('d2', light, true)} alt="" />
+        <img className="pg-hero-pic" {...heroCover('d2', light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
-          <span className="pg-avatar" aria-hidden>
-            {(me?.name ?? 'Rider').slice(0, 1).toUpperCase()}
-          </span>
+          <a href={profileHref('overview')} aria-label="Back to your profile" className="pg-avatar">
+            <RiderFace outfit={mine.look} photo={mine.photo} size={96} />
+          </a>
           <h1>{me?.name ?? 'Rider'}</h1>
           <p className="pg-rider">
             <span>

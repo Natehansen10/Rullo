@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { INTERVAL_HEADS_UP_S, POWER_ZONE_COLOR } from '../config'
 import { ride } from '../hooks/useRide'
 import { href } from '../hooks/useRoute'
+import { useRiderLook } from '../hooks/useRiderLook'
 import { useTogether } from '../hooks/useTogether'
+import { besideMe, dressOf } from '../lib/riderLook'
 import { together } from '../lib/together'
 import { loadPastRides, type PastRide } from '../lib/chase'
 import { aheadOf, elevationAt, profilePoints, type Course } from '../lib/course'
@@ -99,6 +101,16 @@ export function RideWorld(p: RideWorldProps) {
   const [meetM, setMeetM] = useState(inRoom ? startM : null)
   if (inRoom && (meetM === null || (line && meetM !== startM))) setMeetM(startM)
 
+  // The rider's own jersey and bike, and the friend's.
+  const { look } = useRiderLook()
+  const theirs = t.friend?.outfit
+  const worn = `${look.kit} ${look.bike} ${theirs?.kit} ${theirs?.bike}`
+  const dressRef = useRef<((stage: typeof Stage) => void) | null>(null)
+  dressRef.current = (stage) => stage.dress(dressOf(look), theirs ? dressOf(besideMe(theirs, look)) : null)
+  useEffect(() => {
+    if (stageRef.current) dressRef.current?.(stageRef.current)
+  }, [worn])
+
   // The 3D code is its own file, fetched the first time the world is shown.
   useEffect(() => {
     let off = false
@@ -110,6 +122,7 @@ export function RideWorld(p: RideWorldProps) {
         stageRef.current = stage
         const css = getComputedStyle(host)
         const meet = meetM === null ? null : { startM: meetM, color: css.getPropertyValue('--ww-friend').trim(), mine: css.getPropertyValue('--ww-accent').trim() }
+        dressRef.current?.(stage)
         tellFriend(stage, lineRef.current)
         setStageUp(true)
         stage.show(host, course, rideM(ride.getSnapshot()), light, meet, {

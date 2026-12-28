@@ -6,12 +6,15 @@
  *   code. The code is in the link the host sends, and it is the only key: no
  *   account is needed, and nothing sent here is stored anywhere.
  * - Sent: a first name, the plan (course, start, workout), place, speed, power,
- *   cadence and FTP. Never heart rate, weight, email or the ride itself.
+ *   cadence and FTP, and the rider's jersey, bike and picture. A photo is sent
+ *   once, when the friend asks for it. Never heart rate, weight, email, the
+ *   rider's about line or place, or the ride itself.
  * - The ride never waits on it. No connection means riding on alone.
  * - Everything received is checked before it is used: anyone with the link can write.
  */
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { account, accountsSetUp } from './account'
+import { cleanOutfit, cleanPhoto, savedLook, type Outfit } from './riderLook'
 import type { Pace } from './sideBySide'
 
 export const TOGETHER_COUNTDOWN_MS = 3000
@@ -19,6 +22,10 @@ const SEND_EVERY_MS = 1000
 /** Silent for this long: they have left, or their internet has. */
 const GONE_MS = 12_000
 const EVENT = 'r'
+/** A photo travels on its own: it is far bigger than a reading. */
+const PHOTO_EVENT = 'p'
+/** The least time between two photos sent, however often one is asked for. */
+const PHOTO_EVERY_MS = 5000
 const CODE = /^[a-z2-7]{26}$/
 const NAME_MAX = 20
 
@@ -48,6 +55,9 @@ export interface Mine {
 export interface Friend extends Mine {
   id: string
   name: string
+  outfit: Outfit
+  /** Null until it arrives, and when they have none. */
+  photo: string | null
   /** When the last reading arrived here, ms. */
   at: number
 }
@@ -81,8 +91,11 @@ function readPlan(v: unknown): Plan | null {
   return { courseId: id(p.courseId), startMi: num(p.startMi, 0, 500), workoutId: id(p.workoutId) }
 }
 
-function readFriend(m: Record<string, unknown>, from: string, at: number): Friend {
+function readFriend(m: Record<string, unknown>, from: string, at: number, photo: string | null): Friend {
+  const outfit = cleanOutfit(m.outfit)
   return {
+    outfit,
+    photo: outfit.pic === 'photo' ? photo : null,
     id: from,
     name: cleanName(m.name) || 'Friend',
     at,
@@ -181,6 +194,7 @@ class Together {
       this.channel = channel
       channel
         .on('broadcast', { event: EVENT }, ({ payload }) => job === this.job && this.hear(payload))
+        .on('broadcast', { event: PHOTO_EVENT }, ({ payload }) => job === this.job && this.hearPhoto(payload))
         // Runs again after each reconnect: the library rejoins on its own.
         .subscribe((s) => {
           if (job !== this.job) return
@@ -251,6 +265,7 @@ class Together {
   private send(): void {
     const { host, plan, friend, lost, goAt, started, status } = this.state
     if (!this.channel || status !== 'open') return
+    const { look } = savedLook()
     void this.channel.send({
       type: 'broadcast',
       event: EVENT,
@@ -258,6 +273,8 @@ class Together {
         v: 1,
         from: this.me,
         name: this.name,
+        outfit: { kit: look.kit, bike: look.bike, pic: look.pic },
+        ...(friend?.outfit.pic === 'photo' && !friend.photo && !lost ? { wantPhoto: true } : {}),
         ...(this.mine ?? { phase: 'lobby' }),
         // The plan, who has the second place, and the start come from the host only.
         // The start is sent as time left, so two clocks that disagree do not matter.
@@ -287,7 +304,7 @@ class Together {
       return
     }
     const now = Date.now()
-    const p: Partial<TogetherState> = { friend: readFriend(m, from, now), lost: false }
+    const p: Partial<TogetherState> = { friend: readFriend(m, from, now, friend?.id === from ? friend.photo : null), lost: false }
     if (!host) {
       // The same plan again is the same object, so nothing is set up twice.
       p.plan = JSON.stringify(said) === JSON.stringify(this.state.plan) ? this.state.plan : said
@@ -297,6 +314,21 @@ class Together {
     const fresh = friend?.id !== from
     this.set(p)
     if (fresh) this.send()
+    if (m.wantPhoto === true) this.sendPhoto()
+  }
+
+  private photoSentAt = 0
+  private sendPhoto(): void {
+    const { look, photo } = savedLook()
+    if (!this.channel || this.state.status !== 'open' || look.pic !== 'photo' || !photo || Date.now() - this.photoSentAt < PHOTO_EVERY_MS) return
+    this.photoSentAt = Date.now()
+    void this.channel.send({ type: 'broadcast', event: PHOTO_EVENT, payload: { v: 1, from: this.me, photo } })
+  }
+  private hearPhoto(payload: unknown): void {
+    const m = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>
+    const { friend } = this.state
+    const photo = cleanPhoto(m.photo)
+    if (m.v === 1 && photo && friend && friend.id === m.from) this.set({ friend: { ...friend, photo } })
   }
 }
 

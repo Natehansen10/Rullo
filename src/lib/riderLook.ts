@@ -124,8 +124,10 @@ export function besideMe(friend: Outfit, mine: Outfit): Outfit {
 }
 
 const file = (name: string) => `${import.meta.env.BASE_URL}riders/${name}`
-/** The rider on the road, in their colors. `tall` is for a phone. */
-export const riderUrl = (o: Outfit, light: Daylight, tall = false): string => file(`${light}/${o.kit}-${o.bike}${tall ? '-tall' : ''}.webp`)
+/** The road the rider stands on. `tall` is for a phone, `sharp` is twice the size. */
+export const roadUrl = (light: Daylight, tall = false, sharp = false): string => file(`${light}/road${tall ? '-tall' : sharp ? '-4k' : ''}.webp`)
+/** The rider alone, in their colors, to lay on that road. */
+export const riderUrl = (o: Outfit, light: Daylight, tall = false, sharp = false): string => file(`${light}/${o.kit}-${o.bike}${tall ? '-tall' : sharp ? '-4k' : ''}.webp`)
 export const iconUrl = (icon: Icon): string => file(`icons/${icon}.svg`)
 /** The picture that stands for a rider. A photo that is not here (yet) shows their rider. */
 export const faceUrl = (o: Outfit, photo: string | null): string =>

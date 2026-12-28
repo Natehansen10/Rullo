@@ -5,6 +5,7 @@ import { HomePage } from './components/HomePage'
 import { RideWorld } from './components/RideWorld'
 import { RideSummaryPage } from './components/RideSummaryPage'
 import { ProfilePage } from './components/ProfilePage'
+import { RiderProfile } from './components/RiderProfile'
 import { MetricTile } from './components/MetricTile'
 import { AccountBlock } from './components/AccountBlock'
 import { PairingStep } from './components/PairingStep'
@@ -730,7 +731,7 @@ export default function App() {
     route === 'builder' ||
     route === 'with' ||
     // Signing in has its own primary.
-    (route === 'profile' && profileSection === 'account') ||
+    (route === 'profile' && (profileSection === 'account' || profileSection === 'overview')) ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
     s.pairing === 'heartRate'
   /** Home and a ride summary from its history have their own primary, whatever the ride is doing. */
@@ -1140,6 +1141,25 @@ export default function App() {
                 </>
               )
             }
+          />
+        </main>
+      ) : route === 'profile' && profileSection === 'overview' ? (
+        <main>
+          <RiderProfile
+            rider={riders?.riders.find((r) => r.id === riders.current) ?? null}
+            riderCount={riders?.riders.length ?? 1}
+            fileCount={s.courses.filter((c) => c.source === 'imported').length + s.workouts.filter((w) => w.source !== 'builtin').length}
+            profile={s.profile}
+            workouts={s.workouts}
+            ridePhase={s.phase}
+            editable={s.canEditProfile}
+            onRename={onRenameRider}
+            onSaved={() => sync.request()}
+            onAllRides={() => {
+              go('home')
+              // Once Home has drawn and gone to its own top.
+              setTimeout(() => document.getElementById('every-ride')?.scrollIntoView(), 150)
+            }}
           />
         </main>
       ) : route === 'profile' ? (
