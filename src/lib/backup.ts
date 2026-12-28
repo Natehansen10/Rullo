@@ -13,6 +13,7 @@ import { MAX_GPX_BYTES } from './gpx'
 import { normalizeProfile, PROFILE_LIMITS, type Profile } from './profile'
 import * as recorder from './recorder'
 import { cleanRiderName, currentRider, isRiderId, knownRiderIds, renameRider, type Rider } from './rider'
+import { LOOK_KEY, MAX_PHOTO_CHARS, PHOTO_KEY } from './riderLook'
 import type { CustomWorkoutRow, ImportedCourseRow, ImportedWorkoutRow, RideRow, SampleRow } from './recorder'
 import { MAX_ZWO_BYTES } from './zwo'
 
@@ -32,7 +33,9 @@ const MAX_SETTING_CHARS = 4000
 
 export const PROFILE_KEY = 'ww.profile'
 /** Settings that travel with a backup. Each is restored only where this browser has none saved. */
-export const SETTING_KEYS = [PROFILE_KEY, 'ww.resistancePct', 'ww.mode', 'ww.gradeFeelPct', 'ww.ergW', 'ww.builderUnit', 'ww.builderList', 'ww.ftpHistory', 'ww.intervalSounds', 'ww.appearance', 'ww.rideView', 'ww.worldLight', 'ww.ghosts', 'ww.stravaAuto'] as const
+export const SETTING_KEYS = [PROFILE_KEY, 'ww.resistancePct', 'ww.mode', 'ww.gradeFeelPct', 'ww.ergW', 'ww.builderUnit', 'ww.builderList', 'ww.ftpHistory', 'ww.intervalSounds', 'ww.appearance', 'ww.rideView', 'ww.worldLight', 'ww.ghosts', 'ww.stravaAuto', LOOK_KEY, PHOTO_KEY] as const
+/** The longest value a setting may have, here and in the account. Only the rider's photo is ever long. */
+export const maxSettingChars = (key: string): number => (key === PHOTO_KEY ? MAX_PHOTO_CHARS : MAX_SETTING_CHARS)
 
 /** Sample fields every sample has, then the ones only some rides have. Each is one column in the file. */
 const REQUIRED = ['powerW', 'cadenceRpm', 'speedMps', 'distanceM'] as const
@@ -280,7 +283,7 @@ export function readBackup(data: unknown): { rows: recorder.ImportRows; settings
   if (isObject(data.settings)) {
     for (const k of SETTING_KEYS) {
       const v = data.settings[k]
-      if (isText(v, MAX_SETTING_CHARS)) settings[k] = v
+      if (isText(v, maxSettingChars(k))) settings[k] = v
     }
   }
   return {

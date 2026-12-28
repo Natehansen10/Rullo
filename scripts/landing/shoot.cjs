@@ -24,6 +24,7 @@ const C={ // s: ride meters at start; sec: simulated length; n: frames
   const s0=c.top!==undefined?null:c.end!==undefined?r.finish+c.end:r.fromRide(c.m)
   const meet=c.friend?{at:0,color:col('--ww-friend'),mine:'200 W'}:null
   const w=new World(cv,r,c.light,meet)
+  w.friend?.dress(Object.fromEntries([['jersey',''],['trim','-trim'],['stripe',''],['helmet','-helmet']].map(([k,x])=>[k,col('--ww-kit-celeste'+x)]).concat([['bike',col('--ww-bike-crema')]])))
   const tops=w.tops; let s=s0; if(s===null){const hi=tops.reduce((a,t)=>r.ele(t)>r.ele(a)?t:a,tops[0]); s=hi+c.top}
   w.resize(W,H,1)
   await document.fonts.load("700 46px 'Archivo Variable'")

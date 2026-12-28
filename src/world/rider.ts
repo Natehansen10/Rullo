@@ -8,7 +8,19 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clamp, lerp } from './noise'
 
 type V3 = readonly [number, number, number]
-type Paint = (x: number, y: number, z: number) => V3
+type Paint = (x: number, y: number, z: number, d: Dyes) => V3
+
+/** The colors a rider can pick, as CSS colors. The world is told them; the choices are src/lib/riderLook.ts. */
+export interface Dress {
+  jersey: string
+  /** The bands on the jersey. */
+  trim: string
+  /** Down the middle of the helmet. */
+  stripe: string
+  helmet: string
+  bike: string
+}
+type Dyes = Record<keyof Dress, V3>
 
 /** A rounded cone from a to b. `k`: how softly it joins what came before. */
 interface Blob {
@@ -26,13 +38,13 @@ const INK: V3 = [0.018, 0.02, 0.022]
 const SKIN: V3 = [0.46, 0.25, 0.155]
 const STEEL: V3 = [0.4, 0.41, 0.42]
 const RED: V3 = [0.62, 0.1, 0.045]
-/** The friend's jersey and helmet stripe, where the rider's are olive and red. */
-const CELESTE: V3 = [0.075, 0.33, 0.42]
+/** What a rider wears until told otherwise: the past rides always do. */
+const PLAIN: Dyes = { jersey: OLIVE, trim: CREAM, stripe: RED, helmet: CREAM, bike: CREAM }
 
 /** How coarse the shapes being made are. */
 let grain = 1
 /** Turns blobs into one smooth skin (surface nets on a small grid). Runs once, on load. */
-function skin(blobs: Blob[], size: number): THREE.BufferGeometry {
+function skin(blobs: Blob[], size: number, paints: (V3 | Paint)[] = []): THREE.BufferGeometry {
   const cell = size * grain
   const lo = [1e9, 1e9, 1e9]
   const hi = [-1e9, -1e9, -1e9]
@@ -135,7 +147,8 @@ function skin(blobs: Blob[], size: number): THREE.BufferGeometry {
         at[id(i, j, k)] = P.length / 3
         P.push(x, y, z)
         N.push(gx / l, gy / l, gz / l)
-        K.push(...(typeof who.paint === 'function' ? who.paint(x, y, z) : who.paint))
+        K.push(...(typeof who.paint === 'function' ? who.paint(x, y, z, PLAIN) : who.paint))
+        paints.push(who.paint)
       }
   const quad = (a: number, b: number, c: number, d: number, flip: boolean) => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return
@@ -156,6 +169,15 @@ function skin(blobs: Blob[], size: number): THREE.BufferGeometry {
   g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3))
   g.setIndex(I)
   return g
+}
+
+/** The same shape in other colors: only what the rider picked is worked out again. */
+function dyed(g: THREE.BufferGeometry, paints: (V3 | Paint)[], d: Dyes): THREE.BufferGeometry {
+  const out = g.clone(),
+    p = out.getAttribute('position'),
+    c = out.getAttribute('color')
+  paints.forEach((q, i) => typeof q === 'function' && c.setXYZ(i, ...q(p.getX(i), p.getY(i), p.getZ(i), d)))
+  return out
 }
 
 function painted(g: THREE.BufferGeometry, c: V3): THREE.BufferGeometry {
@@ -243,13 +265,13 @@ function wheelGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts.map((g) => g.toNonIndexed()))
 }
 
-function bodyGeometry(kit: V3, trim: V3): THREE.BufferGeometry {
-  // A cream band across the back of the jersey, and one on each sleeve.
-  const jersey: Paint = (x, y, z) => {
+function bodyGeometry(paints: (V3 | Paint)[]): THREE.BufferGeometry {
+  // A band across the back of the jersey, and one on each sleeve.
+  const jersey: Paint = (x, y, z, d) => {
     const along = (0.16 - z) * 0.76 + (y - 1.0) * 0.65
     const mix = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
     const edge = (v: number, at: number) => clamp((v - at) / 0.012 + 0.5, 0, 1)
-    const c = mix(kit, trim, Math.max(edge(along, 0.31) * (1 - edge(along, 0.375)), edge(Math.abs(x), 0.225)))
+    const c = mix(d.jersey, d.trim, Math.max(edge(along, 0.31) * (1 - edge(along, 0.375)), edge(Math.abs(x), 0.225)))
     return mix(INK, c, edge(along, 0.115))
   }
   const B: Blob[] = [
@@ -267,15 +289,15 @@ function bodyGeometry(kit: V3, trim: V3): THREE.BufferGeometry {
       { a: [0.238 * s, 1.115, -0.415], b: [0.214 * s, 0.995, -0.565], ra: 0.041, rb: 0.026, paint: SKIN, k: 0.03 },
       { a: [0.213 * s, 0.985, -0.58], b: [0.205 * s, 0.965, -0.625], ra: 0.033, rb: 0.027, paint: INK, k: 0.02 },
     )
-  return skin(B, 0.0105)
+  return skin(B, 0.0105, paints)
 }
 
-function helmetGeometry(shell: V3, stripe: V3): THREE.BufferGeometry {
-  const paint: Paint = (x, y, z) => {
+function helmetGeometry(paints: (V3 | Paint)[]): THREE.BufferGeometry {
+  const paint: Paint = (x, y, z, d) => {
     if (y < 1.462 - (z + 0.38) * 0.12) return INK
     const groove = Math.abs(Math.abs(x) - 0.042) < 0.0085 && y > 1.5
     if (groove) return INK
-    return Math.abs(x) < 0.02 ? stripe : shell
+    return Math.abs(x) < 0.02 ? d.stripe : d.helmet
   }
   return skin(
     [
@@ -283,6 +305,7 @@ function helmetGeometry(shell: V3, stripe: V3): THREE.BufferGeometry {
       { a: [0, 1.492, -0.36], b: [0, 1.482, -0.25], ra: 0.102, rb: 0.062, paint, k: 0.06 },
     ],
     0.0075,
+    paints,
   )
 }
 
@@ -319,9 +342,11 @@ function shoeGeometry(): THREE.BufferGeometry {
 }
 
 interface Parts {
-  still: THREE.BufferGeometry
   wheel: THREE.BufferGeometry
-  body: THREE.BufferGeometry
+  torso: THREE.BufferGeometry
+  helmet: THREE.BufferGeometry
+  /** How each point of the two above is painted, so they can be dyed again. */
+  paints: { torso: (V3 | Paint)[]; helmet: (V3 | Paint)[] }
   thigh: THREE.BufferGeometry
   shin: THREE.BufferGeometry
   shoe: THREE.BufferGeometry
@@ -330,11 +355,16 @@ interface Parts {
 const parts: Partial<Record<'fine' | 'light', Parts>> = {}
 /** `light`: about a third of the triangles, for riders seen through and further off. */
 function shapes(light: boolean): Parts {
+  const key = light ? 'light' : 'fine'
+  const made = parts[key]
+  if (made) return made
   grain = light ? 1.8 : 1
-  return (parts[light ? 'light' : 'fine'] ??= {
-    still: frameGeometry(CREAM),
+  const paints: Parts['paints'] = { torso: [], helmet: [] }
+  return (parts[key] = {
+    paints,
     wheel: wheelGeometry(),
-    body: mergeGeometries([bodyGeometry(OLIVE, CREAM), helmetGeometry(CREAM, RED)]),
+    torso: bodyGeometry(paints.torso),
+    helmet: helmetGeometry(paints.helmet),
     thigh: thighGeometry(),
     shin: shinGeometry(),
     shoe: shoeGeometry(),
@@ -345,15 +375,25 @@ function shapes(light: boolean): Parts {
   })
 }
 
-let friendly: THREE.BufferGeometry | null = null
-/** The same body in the friend's colors. */
-function friendBody(body: THREE.BufferGeometry): THREE.BufferGeometry {
-  if (friendly) return friendly
-  const g = body.clone()
-  const c = g.getAttribute('color')
-  const near = (i: number, k: V3) => Math.abs(c.getX(i) - k[0]) + Math.abs(c.getY(i) - k[1]) + Math.abs(c.getZ(i) - k[2]) < 0.12
-  for (let i = 0; i < c.count; i++) if (near(i, OLIVE) || near(i, RED)) c.setXYZ(i, ...CELESTE)
-  return (friendly = g)
+interface Clothes {
+  bike: THREE.BufferGeometry
+  body: THREE.BufferGeometry
+}
+/** Everything worn so far: a rider and a friend are two, and trying on eight jerseys is cheap. */
+const wardrobe = new Map<string, Clothes>()
+const color = new THREE.Color()
+function clothes(light: boolean, dress: Dress | null): Clothes {
+  const key = `${light} ${dress ? Object.values(dress).join() : ''}`
+  const worn = wardrobe.get(key)
+  if (worn) return worn
+  const dye = (css: string): V3 => color.set(css).toArray() as unknown as V3
+  const d: Dyes = dress
+    ? { jersey: dye(dress.jersey), trim: dye(dress.trim), stripe: dye(dress.stripe), helmet: dye(dress.helmet), bike: dye(dress.bike) }
+    : PLAIN
+  const { torso, helmet, paints } = shapes(light)
+  const made = { bike: frameGeometry(d.bike), body: mergeGeometries([dyed(torso, paints.torso, d), dyed(helmet, paints.helmet, d)]) }
+  wardrobe.set(key, made)
+  return made
 }
 
 export class Rider {
@@ -362,8 +402,17 @@ export class Rider {
   private readonly wheels: THREE.Mesh[] = []
   private readonly legs: { side: number; thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; crank: THREE.Mesh }[] = []
 
-  constructor(m: THREE.Material, shadow = true, light = false, friend = false) {
+  private readonly bike: THREE.Mesh
+  private readonly body: THREE.Mesh
+
+  constructor(
+    m: THREE.Material,
+    shadow = true,
+    private readonly light = false,
+    dress: Dress | null = null,
+  ) {
     const G = shapes(light)
+    const worn = clothes(light, dress)
     const add = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => {
       const o = new THREE.Mesh(g, m)
       o.castShadow = o.receiveShadow = shadow
@@ -371,8 +420,8 @@ export class Rider {
       to.add(o)
       return o
     }
-    add(G.still)
-    add(friend ? friendBody(G.body) : G.body, this.upper)
+    this.bike = add(worn.bike)
+    this.body = add(worn.body, this.upper)
     this.group.add(this.upper)
     for (const h of [REAR, FRONT]) {
       const w = add(G.wheel)
@@ -386,6 +435,13 @@ export class Rider {
       this.legs.push({ side, thigh: add(G.thigh), shin: add(G.shin), shoe: add(G.shoe), crank })
     }
     this.pose(0.6, 0, 0)
+  }
+
+  /** Put on other colors. */
+  dress(d: Dress): void {
+    const worn = clothes(this.light, d)
+    this.bike.geometry = worn.bike
+    this.body.geometry = worn.body
   }
 
   /** phase: the crank's turn, radians. m: distance rolled. effort: 0 to 1, how much the body rocks. */

@@ -58,6 +58,9 @@ const RIDER_KEYS = [
   'ww.rideView',
   'ww.worldLight',
   'ww.ghosts',
+  // The rider's jersey, bike, picture, about line and place, and their photo (`riderLook.ts`).
+  'ww.riderLook',
+  'ww.riderPhoto',
 ] as const
 
 export const MAX_RIDER_NAME_CHARS = 30

@@ -23,7 +23,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { account, RIDES_BUCKET, type AccountUser } from './account'
-import { packRide, PROFILE_KEY, readCourse, readCustom, readRide, readWorkout, SETTING_KEYS } from './backup'
+import { packRide, PROFILE_KEY, readCourse, readCustom, readRide, readWorkout, maxSettingChars, SETTING_KEYS } from './backup'
 import { normalizeProfile, type Profile } from './profile'
 import * as recorder from './recorder'
 import type { FileKind } from './recorder'
@@ -146,13 +146,13 @@ function settingsHere(): Record<string, string> {
 
 const hashOf = (v: Record<string, string>) => JSON.stringify(Object.keys(v).sort().map((k) => [k, v[k]]))
 
-/** Settings read from the account: only the known keys, only short text. */
+/** Settings read from the account: only the known keys, no longer than each may be. */
 function cleanSettings(v: unknown): Record<string, string> {
   const out: Record<string, string> = {}
   if (typeof v !== 'object' || v === null) return out
   for (const k of SETTING_KEYS) {
     const x = (v as Record<string, unknown>)[k]
-    if (typeof x === 'string' && x.length <= 4000) out[k] = x
+    if (typeof x === 'string' && x.length <= maxSettingChars(k)) out[k] = x
   }
   return out
 }
