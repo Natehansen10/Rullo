@@ -134,6 +134,22 @@
 .pg-road-line { grid-row: 1 / 3; height: 24px; border-bottom: 2px solid var(--ww-fg); }
 .pg-roads-list b { overflow: hidden; align-self: end; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .pg-roads-list i { align-self: start; font-size: 13px; font-style: normal; color: var(--ww-fg-muted); }
+.pg-invite { gap: 14px; width: 372px; max-width: 100%; padding: 22px; background: color-mix(in srgb, var(--pg-ink) 84%, transparent); }
+.pg-invite h2 { font-size: 32px; }
+.pg-invite p { font-size: 15px; line-height: 1.5; }
+.pg-invite form { display: grid; gap: 12px; }
+.pg-invite .pg-back { align-self: flex-start; padding: 4px 0; }
+.pg-link { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 18px; border-radius: 26px; background: var(--ww-raised); font-size: 15px; font-weight: 600; }
+.pg-link span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-link button { flex: none; min-width: 88px; height: 40px; padding: 0 20px; border-radius: 20px; background: var(--ww-fg); color: var(--pg-ink); font-weight: 700; cursor: pointer; }
+.pg-invite ul { display: grid; gap: 12px; font-size: 16px; font-weight: 600; }
+.pg-invite li { display: flex; align-items: center; gap: 12px; }
+.pg-invite li::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--ww-accent); }
+.pg-invite li[data-friend]::before { background: var(--ww-friend); }
+.pg-invite li:not([data-here])::before { opacity: 0.5; }
+.pg-invite em { margin-left: auto; font-size: 14px; font-style: normal; color: var(--ww-fg-muted); }
+.pg-name { width: 260px; max-width: 100%; height: 60px; padding: 0 24px; border-radius: 30px; font-size: 18px; font-weight: 600; background: color-mix(in srgb, var(--ww-fg) 14%, var(--pg-ink)); }
+.pg-invite .pg-name { width: 100%; }
 .pg-start { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px; font-size: 14px; }
 .pg-start input { width: 9ch; height: 36px; padding: 0 10px; border-radius: 10px; font-size: 16px; font-weight: 700; background: var(--ww-raised); font-variant-numeric: tabular-nums; }
 .pg-start button { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

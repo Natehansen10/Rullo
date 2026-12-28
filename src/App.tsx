@@ -17,6 +17,7 @@ import { StravaBlock } from './components/StravaBlock'
 import { isOnStrava, StravaUpload } from './components/StravaUpload'
 import { Stepper } from './components/Stepper'
 import { TabNav } from './components/TabNav'
+import { beforeStart, JoinPage, TogetherRow, type MyName } from './components/Together'
 import { WorkoutBuilder } from './components/WorkoutBuilder'
 import { WorkoutPage } from './components/WorkoutPage'
 import { WorkoutRow } from './components/WorkoutRow'
@@ -36,7 +37,7 @@ import {
 } from './config'
 import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
-import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection, useRoute, useSummaryId } from './hooks/useRoute'
+import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId } from './hooks/useRoute'
 import { downloadBackup, restoreBackup } from './lib/backup'
 import { account } from './lib/account'
 import { claimAccount, releaseAccount, sync } from './lib/sync'
@@ -46,6 +47,9 @@ import { applyTheme, setPageDark } from './lib/theme'
 import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
 import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider } from './lib/rider'
+import { useTogether } from './hooks/useTogether'
+import { together } from './lib/together'
+import { planOf } from './lib/togetherRide'
 import { useStrava } from './hooks/useStrava'
 import { ridesForStrava, stravaFile, type RideSnapshot } from './lib/ride'
 import type { StravaMark } from './lib/recorder'
@@ -298,6 +302,8 @@ function WorkoutActions({ s }: { s: RideSnapshot }) {
 export default function App() {
   const s = useRide()
   const st = useStrava()
+  const t = useTogether()
+  const inviteCode = useInviteCode()
   const [confirmEnd, setConfirmEnd] = useState(false)
   /** When Start was last pressed. See onEnd. */
   const startedAtRef = useRef(0)
@@ -364,6 +370,15 @@ export default function App() {
     setRiders(listRiders())
     setRiderNote(ok ? null : 'That name is empty or another rider has it.')
     return ok
+  }
+
+  /** What a friend sees. A name given for a ride together becomes the rider's name, in place of "Rider 1". */
+  const me: MyName = {
+    name: riderName ?? '',
+    asked: !!riderName && !/^Rider \d+$/.test(riderName),
+    save: (name) => {
+      if (riderName && /^Rider \d+$/.test(riderName)) onRenameRider(name)
+    },
   }
 
   const onRemoveRider = (id: string) => {
@@ -689,13 +704,14 @@ export default function App() {
   /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
   /** The page opens on a picture that runs up behind the top bar. */
-  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile'
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
     route === 'summary' ||
     route === 'workout' ||
     route === 'builder' ||
+    route === 'with' ||
     // Signing in has its own primary.
     (route === 'profile' && profileSection === 'account') ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
@@ -703,9 +719,12 @@ export default function App() {
   /** Home and a ride summary from its history have their own primary, whatever the ride is doing. */
   const homeSide = route === 'home' || historySummary
 
+  /** With a friend at the line, Start is the host's and starts them both. */
+  const waitForHost = beforeStart(t) && !t.host && !!t.friend && !t.lost
   const onStart = () => {
     startedAtRef.current = Date.now()
     go('ride')
+    if (beforeStart(t) && t.friend && !t.lost) return together.go()
     ride.startRide()
   }
 
@@ -764,8 +783,12 @@ export default function App() {
   }
 
   // The phone remote's Start and End are this page's own.
-  const phoneRef = useRef({ start: onStart, end: finishRide })
-  phoneRef.current = { start: onStart, end: finishRide }
+  const phoneStart = () => {
+    // The same rule as the Start button: with a friend at the line, it waits for the host.
+    if (!waitForHost && (t.goAt === null || t.started)) onStart()
+  }
+  const phoneRef = useRef({ start: phoneStart, end: finishRide })
+  phoneRef.current = { start: phoneStart, end: finishRide }
   useEffect(() => {
     onRemotePage({ start: () => phoneRef.current.start(), end: () => phoneRef.current.end() })
     return () => {
@@ -797,7 +820,7 @@ export default function App() {
   const zoneNow = dimLive || s.powerW === null ? null : zoneAt((s.powerW / s.profile.ftpW) * 100, s.profile.ftpW)
   const zone = useHeld(zoneNow, ZONE_HOLD_S * 1000)
 
-  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route} />
+  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -834,7 +857,7 @@ export default function App() {
         <Button
           variant={pagePrimary ? 'secondary' : 'primary'}
           onClick={onStart}
-          disabled={s.connection.kind !== 'connected'}
+          disabled={s.connection.kind !== 'connected' || waitForHost || t.goAt !== null && !t.started}
         >
           {startLabel(s)}
         </Button>
@@ -1124,6 +1147,10 @@ export default function App() {
             backupNote={backupNote}
           />
         </main>
+      ) : route === 'with' && inviteCode ? (
+        <main>
+          <JoinPage key={inviteCode} s={s} code={inviteCode} me={me} onGo={() => go('ride')} />
+        </main>
       ) : route === 'privacy' ? (
         <main className="flex flex-1 flex-col px-8 py-6">
           <PrivacyPage onBack={() => (window.history.length > 1 ? window.history.back() : goProfile('account'))} />
@@ -1156,8 +1183,15 @@ export default function App() {
             onRide={(workoutId) => {
               // The only way a setup reaches the Ride tab.
               ride.confirmSetup(workoutId)
+              if (t.host && beforeStart(t)) {
+                // The invite follows what the host rides. A road or workout the friend does not have ends it.
+                const plan = planOf(workoutId)
+                if (plan) together.setPlan(plan)
+                else together.leave()
+              }
               goRiding()
             }}
+            me={me}
             onNew={() => openBuilder('new', null, 'workout')}
             onEdit={(id) => openBuilder('edit', id, 'workout')}
             onCopy={(id) => openBuilder('copy', id, 'workout')}
@@ -1168,6 +1202,7 @@ export default function App() {
         <main className="flex flex-1 flex-col gap-4 px-8 py-4">
           <h1 className="sr-only">Ride</h1>
           {rideNotices}
+          {(t.status === 'open' || t.status === 'joining') && <TogetherRow s={s} t={t} />}
           <section
             aria-label="Live ride data"
             className="grid flex-1 auto-rows-auto grid-cols-1 grid-rows-[1fr] rounded-lg border border-line bg-surface xl:grid-cols-[2fr_3fr]"

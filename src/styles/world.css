@@ -174,6 +174,138 @@
     font-size: max(14px, calc(1.8 * var(--u)));
   }
 
+  /* A friend in a shared ride, in the place of the past rides. */
+  .ww-world-friend {
+    position: absolute;
+    right: calc(2.6 * var(--u));
+    top: calc(12.4 * var(--u));
+    display: grid;
+    gap: calc(0.7 * var(--u));
+    width: calc(26 * var(--u));
+    min-width: 236px;
+    padding: calc(1.2 * var(--u)) calc(1.4 * var(--u));
+  }
+  .ww-world-friend > * {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--ww-space-3);
+  }
+  .ww-world-friend b {
+    font-size: max(14px, calc(1.7 * var(--u)));
+    font-weight: 600;
+  }
+  .ww-world-friend b::before {
+    content: '';
+    display: inline-block;
+    width: 4px;
+    height: 0.95em;
+    margin-right: 10px;
+    border-radius: 2px;
+    vertical-align: -0.1em;
+    background: var(--ww-friend);
+  }
+  .ww-world-friend .ww-num {
+    font-size: calc(4.6 * var(--u));
+  }
+  .ww-world-friend .ww-num ~ span {
+    display: grid;
+    justify-items: end;
+    gap: calc(0.4 * var(--u));
+  }
+  .ww-world-friend .ww-num ~ span .ww-num {
+    font-size: calc(2.2 * var(--u));
+  }
+  .ww-world-friend .ww-unit {
+    font-size: max(12px, 0.42em);
+  }
+
+  /* The start line of a shared ride: who, what, and the count. Nothing else is on the picture. */
+  .ww-world[data-line] :is(.ww-world-timeline, .ww-world-nav, .ww-world-aside, .ww-world-bottom) {
+    visibility: hidden;
+  }
+  .ww-world-line {
+    position: absolute;
+    inset: auto calc(4 * var(--u)) calc(4 * var(--u));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: calc(3 * var(--u));
+  }
+  .ww-world-line h2 {
+    font: italic 400 calc(8.4 * var(--u)) / 0.96 var(--ww-font-display);
+    letter-spacing: -0.015em;
+  }
+  .ww-world-line p {
+    font-size: max(14px, calc(1.8 * var(--u)));
+    font-weight: 600;
+  }
+  .ww-world-line h2 + p {
+    margin-top: calc(1.4 * var(--u));
+  }
+  .ww-world-go {
+    display: grid;
+    justify-items: end;
+    gap: calc(1.6 * var(--u));
+  }
+  .ww-world-go span {
+    display: flex;
+    gap: var(--ww-space-3);
+  }
+  .ww-world-go button {
+    height: max(48px, calc(6 * var(--u)));
+    padding-inline: max(24px, calc(3.6 * var(--u)));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ww-veil) 72%, transparent);
+    font-size: max(16px, calc(2 * var(--u)));
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ww-world-go button[data-primary] {
+    background: var(--ww-fg);
+    color: var(--ww-bg);
+  }
+  .ww-world-go button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .ww-world-count {
+    display: grid;
+    justify-items: end;
+    gap: calc(1.6 * var(--u));
+  }
+  .ww-world-count span {
+    display: flex;
+    gap: calc(1 * var(--u));
+  }
+  .ww-world-count i {
+    width: calc(2 * var(--u));
+    height: calc(2 * var(--u));
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ww-fg) 28%, transparent);
+  }
+  .ww-world-count i[data-on] {
+    background: var(--ww-fg);
+  }
+  .ww-world-count b {
+    font-size: calc(22 * var(--u));
+    font-weight: 600;
+    line-height: 0.8;
+    animation: ww-world-beat var(--ww-dur-base) var(--ww-ease);
+  }
+  @keyframes ww-world-beat {
+    from {
+      scale: 1.25;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ww-world-count b {
+      animation: none;
+    }
+  }
+
   /* Bottom: two corners. What you make on the left, what to hold on the right. The rider and the road have the middle. */
   .ww-world-bottom {
     position: absolute;
@@ -373,6 +505,7 @@
   /* Numbers hidden: only the view, the power and the ride's own buttons. */
   .ww-world[data-bare] .ww-world-bottom,
   .ww-world[data-bare] .ww-world-board,
+  .ww-world[data-bare] .ww-world-friend,
   .ww-world[data-bare] .ww-world-timeline,
   .ww-world[data-bare] .ww-world-veil-bottom {
     opacity: 0;
@@ -400,7 +533,8 @@
       grid-column: 1 / -1;
       grid-row: 2;
     }
-    .ww-world-board {
+    .ww-world-board,
+    .ww-world-friend {
       display: none;
     }
     /* Power and target first, side by side; the small numbers in a row over them. */

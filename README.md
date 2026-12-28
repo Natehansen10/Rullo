@@ -17,6 +17,10 @@ Chrome or Edge on desktop only (needs Web Bluetooth).
 
 Ride history is read from the rides saved in this browser. Signed out, nothing is uploaded; signed in, rides sync to your account (see [docs/accounts.md](docs/accounts.md)). **Delete**, then **Confirm delete**, removes a ride and its recording from this browser for good; download the FIT first if you want to keep it. A ride that was never ended (a reload or a crash) is not in the list until you end it from the Ride tab.
 
+### Phone remote
+
+Press the phone button on the Ride tab and scan the code: the phone changes watts, resistance and hill feel, skips an interval, and starts or ends the ride. No app and no sign-in; it needs the `VITE_SUPABASE_*` variables. See [docs/phone-remote.md](docs/phone-remote.md).
+
 ## Accounts (optional)
 
 Sign in by email on the Profile tab to keep rides, files and settings in your account and on any browser. Without the `VITE_SUPABASE_*` variables (see `.env.example`) there is no sign-in and the app runs as before. Setup and design: [docs/accounts.md](docs/accounts.md). To try sign-in and sync with no Supabase project: `npm run dev:mock` (the code is 123456).

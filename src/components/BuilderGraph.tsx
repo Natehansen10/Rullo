@@ -18,7 +18,7 @@ import {
   type DraftStep,
 } from '../lib/workoutDraft'
 import { Button } from './Button'
-import { formatClock } from './WorkoutRow'
+import { formatClock } from '../lib/clock'
 
 /** What the power fields show and what a bare number typed into them means. */
 export type DisplayUnit = 'pct' | 'w'

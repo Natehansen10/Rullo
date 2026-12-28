@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { INTERVAL_HEADS_UP_S, POWER_ZONE_COLOR } from '../config'
 import { ride } from '../hooks/useRide'
 import { href } from '../hooks/useRoute'
+import { useTogether } from '../hooks/useTogether'
+import { together } from '../lib/together'
 import { loadPastRides, type PastRide } from '../lib/chase'
 import { aheadOf, elevationAt, profilePoints, type Course } from '../lib/course'
 import { METERS_PER_MILE } from '../lib/physics'
@@ -11,8 +13,10 @@ import { DAYLIGHT_CHOICES, DAYLIGHT_LABEL, daylightChoice, dayOrNight, onDayligh
 import { ghostsOn, RIDE_VIEW_LABEL, RIDE_VIEWS, setGhostsOn, type RideView } from '../lib/rideView'
 import { targetPct, ZONES, type Target } from '../lib/workout'
 import type { stage as Stage, StageStats } from '../world/stage'
-import { PHONE_ICON, PhoneEcho, PhonePanel } from './PhoneRemote'
 import { remoteAvailable } from '../lib/remote'
+import { PHONE_ICON, PhoneEcho, PhonePanel } from './PhoneRemote'
+import { atTheLine, FriendPanel, StartLine } from './Together'
+import { Button } from './Button'
 import { SegmentedControl } from './SegmentedControl'
 import { formatClock } from '../lib/clock'
 import { WorkoutStrip } from './WorkoutStrip'
@@ -85,6 +89,16 @@ export function RideWorld(p: RideWorldProps) {
   const zoneRef = useRef(zone)
   zoneRef.current = zone
 
+  // A shared ride. The world gets the start line and a place for the friend, and keeps them if the friend goes.
+  const t = useTogether()
+  const inRoom = t.status === 'open' || t.status === 'joining'
+  const line = atTheLine(t, s)
+  const lineRef = useRef(line)
+  lineRef.current = line
+  const startM = (s.course?.startMi ?? 0) * METERS_PER_MILE
+  const [meetM, setMeetM] = useState(inRoom ? startM : null)
+  if (inRoom && (meetM === null || (line && meetM !== startM))) setMeetM(startM)
+
   // The 3D code is its own file, fetched the first time the world is shown.
   useEffect(() => {
     let off = false
@@ -94,8 +108,11 @@ export function RideWorld(p: RideWorldProps) {
         const host = hostRef.current
         if (off || !host) return
         stageRef.current = stage
+        const css = getComputedStyle(host)
+        const meet = meetM === null ? null : { startM: meetM, color: css.getPropertyValue('--ww-friend').trim(), mine: css.getPropertyValue('--ww-accent').trim() }
+        tellFriend(stage, lineRef.current)
         setStageUp(true)
-        stage.show(host, course, rideM(ride.getSnapshot()), light, {
+        stage.show(host, course, rideM(ride.getSnapshot()), light, meet, {
           progress: (v) => {
             setReady(false)
             setShare(v)
@@ -118,7 +135,14 @@ export function RideWorld(p: RideWorldProps) {
       stageRef.current?.hide()
       stageRef.current = null
     }
-  }, [course, light])
+  }, [course, light, meetM])
+
+  useEffect(() => {
+    const tell = () => stageRef.current && tellFriend(stageRef.current, lineRef.current)
+    tell()
+    const stop = together.subscribe(tell)
+    return () => void stop()
+  }, [line, s.phase])
 
   // Straight from the ride, not from a render, so each reading is timed when it arrives.
   useEffect(
@@ -147,7 +171,7 @@ export function RideWorld(p: RideWorldProps) {
     if (!stageUp || !host) return
     const css = getComputedStyle(host)
     stageRef.current?.race(
-      ghosts
+      ghosts && meetM === null
         ? rivals.map((r, i) => ({
             ride: r,
             name: rideDay(r),
@@ -157,7 +181,7 @@ export function RideWorld(p: RideWorldProps) {
         : [],
       ride.getSnapshot().elapsedMs / 1000,
     )
-  }, [rivals, ghosts, stageUp])
+  }, [rivals, ghosts, stageUp, meetM])
 
   // Day and night follow the clock between rides, and the rider's own pick at once.
   useEffect(
@@ -241,7 +265,7 @@ export function RideWorld(p: RideWorldProps) {
   const far = s.course ? `${s.course.positionMi.toFixed(1)} of ${(s.course.course.lengthM / METERS_PER_MILE).toFixed(1)} mi` : null
 
   return (
-    <main className="ww-world" data-quiet={quiet || undefined} data-bare={bare || undefined}>
+    <main className="ww-world" data-quiet={quiet || undefined} data-bare={(bare && !line) || undefined} data-line={line || undefined}>
       <h1 className="sr-only">Ride</h1>
       <div ref={hostRef} className="absolute inset-0" role="img" aria-label={course ? `The road of ${course.name}` : 'A flat road through hills'} />
       <div aria-hidden className="ww-world-veil ww-world-veil-top" />
@@ -288,7 +312,7 @@ export function RideWorld(p: RideWorldProps) {
           </div>
         </div>
         <div className="flex flex-col items-end gap-3">
-          <div className="flex flex-wrap items-center justify-end gap-3">{p.actions}</div>
+          <div className="flex flex-wrap items-center justify-end gap-3">{line ? <Button onClick={together.leave}>Leave</Button> : p.actions}</div>
           <div ref={trayRef} className="ww-world-aside relative flex gap-2">
             {remoteAvailable() && (
               <RoundButton label="Phone remote" expanded={tray === 'phone'} onClick={() => setTray(tray === 'phone' ? null : 'phone')}>
@@ -316,6 +340,12 @@ export function RideWorld(p: RideWorldProps) {
             )}
             {tray === 'view' && (
               <div className="ww-world-tray">
+                {inRoom && t.friend && (
+                  <div className="flex flex-col items-start gap-2">
+                    <span className="ww-label">Riding with {t.friend.name}</span>
+                    <Button onClick={together.leave}>Ride on alone</Button>
+                  </div>
+                )}
                 <div className="flex flex-col items-start gap-2">
                   <span className="ww-label">Ride screen</span>
                   <SegmentedControl label="Ride screen" options={RIDE_VIEWS} value={'world'} onChange={p.onView} format={(v) => RIDE_VIEW_LABEL[v]} />
@@ -372,8 +402,10 @@ export function RideWorld(p: RideWorldProps) {
         </div>
       )}
 
-      {s.course && s.phase === 'riding' && <Board s={s} live={s.course} rides={rivals} />}
-      {!bare && !p.messages && <div className="ww-world-control ww-world-aside">{p.control}</div>}
+      {line && <StartLine s={s} t={t} />}
+      {!line && inRoom && t.friend && s.phase !== 'ended' && <FriendPanel t={t} />}
+      {s.course && s.phase === 'riding' && !inRoom && <Board s={s} live={s.course} rides={rivals} />}
+      {!bare && !line && !p.messages && <div className="ww-world-control ww-world-aside">{p.control}</div>}
 
       {timing && <Timing stage={stageRef} />}
       <section aria-label="Live ride data" className="ww-world-bottom ww-world-split">
@@ -412,8 +444,8 @@ export function RideWorld(p: RideWorldProps) {
           <Aim s={s} load={p.load} />
         </div>
       </section>
-      <PhoneEcho />
-      {bare && (
+      {!line && <PhoneEcho />}
+      {bare && !line && (
         <div className="ww-world-mini ww-world-panel">
           <span className="ww-num" style={{ color: tint }}>
             {watts}
@@ -422,6 +454,25 @@ export function RideWorld(p: RideWorldProps) {
         </div>
       )}
     </main>
+  )
+}
+
+/** Where the friend is, for the world: ahead of or behind this rider by what the two rides say. */
+function tellFriend(stage: typeof Stage, line: boolean): void {
+  const { friend: f, lost } = together.getSnapshot()
+  const s = ride.getSnapshot()
+  const riding = f?.phase === 'riding'
+  stage.together(
+    f && {
+      here: !lost && f.phase !== 'ended',
+      beside: line || (riding && s.phase === 'riding' && !s.paused) || f.phase === 'lobby' || f.phase === 'ready',
+      rideM: rideM(s) + f.placeM - ride.forFriend().placeM,
+      rpm: riding ? f.rpm : 0,
+      name: f.name,
+      fact: riding ? `${f.watts} W` : f.phase === 'ready' ? 'Ready' : f.phase === 'lobby' ? 'Connecting' : 'Stopped',
+    },
+    line,
+    s.phase === 'ready' && s.connection.kind === 'connected' ? 'Ready' : 'Connect',
   )
 }
 

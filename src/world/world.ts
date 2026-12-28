@@ -17,6 +17,7 @@ import { Post } from './post'
 import { Rider } from './rider'
 import { finishLine, summit, tops, type Finish } from './marks'
 import { Party } from './party'
+import { Friend, Tag, type FriendNow } from './friend'
 import { Ghosts, type GhostLook } from './ghosts'
 import { GpuTimer } from './timer'
 import { cloudHeight, deck, rain, Weather } from './weather'
@@ -203,7 +204,7 @@ export class World {
   private readonly S = new THREE.Vector3()
   private readonly UP = new THREE.Vector3(0, 1, 0)
 
-  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: Daylight = 'day') {
+  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: Daylight = 'day', meet: { at: number; color: string; mine: string } | null = null) {
     this.path = path
     this.land = makeLand(path, 0.9)
     this.tops = tops(path)
@@ -237,7 +238,8 @@ export class World {
     const spare = (k: FarAttribute) => (A[k] as THREE.BufferAttribute).clone()
     this.farSpare = { position: spare('position'), normal: spare('normal'), color: spare('color') }
     this.ribbon = this.trailMesh()
-    this.rider = new Rider(this.mat({ vertexColors: true }, { emit: `{ float rim=pow(1.-abs(normal.z),2.6); vec3 v=normalize(vRel); outgoingLight+=(uGlow*.34*smoothstep(-.1,.8,dot(v,uSun))+skyBase(vec3(0.,1.,0.))*.35)*rim*(.35+.65*max((vec4(normal,0.)*viewMatrix).y+.3,0.)); }` }, 'rider'))
+    const skin = this.mat({ vertexColors: true }, { emit: `{ float rim=pow(1.-abs(normal.z),2.6); vec3 v=normalize(vRel); outgoingLight+=(uGlow*.34*smoothstep(-.1,.8,dot(v,uSun))+skyBase(vec3(0.,1.,0.))*.35)*rim*(.35+.65*max((vec4(normal,0.)*viewMatrix).y+.3,0.)); }` }, 'rider')
+    this.rider = new Rider(skin)
     this.scene.add(this.rider.group)
     const under = new THREE.Mesh(
       new THREE.PlaneGeometry(1.1, 2.3).rotateX(-Math.PI / 2).translate(0, 0.015, -0.08),
@@ -253,6 +255,12 @@ export class World {
     )
     under.renderOrder = 11
     this.rider.group.add(under)
+    if (meet) {
+      this.friend = new Friend(skin, under, path, meet.color)
+      this.me = new Tag(meet.mine)
+      this.me.mesh.visible = false
+      this.scene.add(this.friend.group, this.me.mesh)
+    }
     const ground = (x: number, z: number) => this.land.height(x, z, 4)
     const make = (o: THREE.MeshLambertMaterialParameters, kind: Kind, glow = 0) =>
       this.mat(glow && style === 'night' && o.map ? { ...o, emissiveMap: o.map, emissive: C(glow, glow, glow) } : o, {}, o.map ? 'board' : kind)
@@ -260,6 +268,12 @@ export class World {
     if (path.finish !== null) {
       this.finish = finishLine(path, path.finish, ground, make)
       this.marks.push(this.finish.group)
+    }
+    // A loop from its first mile already has an arch there.
+    if (meet && !(path.finish !== null && path.loop && meet.at < 60)) {
+      const start = finishLine(path, meet.at, ground, make, 'START')
+      start.tape(-1, false)
+      this.marks.push(start.group)
     }
     this.marks.forEach((m) => this.scene.add(m))
     this.spares.add(this.sign(1, new THREE.Vector3(), path.at(0)))
@@ -1519,6 +1533,19 @@ export class World {
     this.unseen = this.unseen.filter((o) => o !== this.ghosts.group)
     if (looks.length) this.unseen.unshift(this.ghosts.group)
   }
+  /** Before `frame`: where the friend is, and whether the two wait at the line. */
+  together(f: FriendNow | null, me: number, waiting: boolean, mine: string, dt: number) {
+    if (!this.friend || !this.me) return
+    this.director.atLine = waiting
+    this.friend.step(f, me, this.lean, Math.abs(Math.sin(this.director.view.turn)), waiting, dt)
+    this.me.mesh.visible = waiting && !this.director.calm
+    if (!waiting) return
+    this.me.say('You', mine)
+    const g = this.rider.group.position
+    this.me.mesh.position.set(g.x, g.y + 1.73, g.z)
+  }
+  private readonly friend: Friend | null = null
+  private readonly me: Tag | null = null
   /** Where each of them is, meters along the road, or null, and its cadence. Call before `frame`. */
   pack(places: readonly (number | null)[], cadences: readonly number[], me: number, dt: number) {
     this.ghosts.step(places, cadences, me, dt, this.camera)
@@ -1543,6 +1570,8 @@ export class World {
   dispose() {
     this.gone = true
     this.ghosts.dispose()
+    this.friend?.dispose()
+    this.me?.dispose()
     this.scene.traverse((o) => this.release(o))
     this.shared.forEach((g) => g.dispose())
     this.sun.shadow.dispose()

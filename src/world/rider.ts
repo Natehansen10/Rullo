@@ -26,6 +26,8 @@ const INK: V3 = [0.018, 0.02, 0.022]
 const SKIN: V3 = [0.46, 0.25, 0.155]
 const STEEL: V3 = [0.4, 0.41, 0.42]
 const RED: V3 = [0.62, 0.1, 0.045]
+/** The friend's jersey and helmet stripe, where the rider's are olive and red. */
+const CELESTE: V3 = [0.075, 0.33, 0.42]
 
 /** How coarse the shapes being made are. */
 let grain = 1
@@ -343,13 +345,24 @@ function shapes(light: boolean): Parts {
   })
 }
 
+let friendly: THREE.BufferGeometry | null = null
+/** The same body in the friend's colors. */
+function friendBody(body: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (friendly) return friendly
+  const g = body.clone()
+  const c = g.getAttribute('color')
+  const near = (i: number, k: V3) => Math.abs(c.getX(i) - k[0]) + Math.abs(c.getY(i) - k[1]) + Math.abs(c.getZ(i) - k[2]) < 0.12
+  for (let i = 0; i < c.count; i++) if (near(i, OLIVE) || near(i, RED)) c.setXYZ(i, ...CELESTE)
+  return (friendly = g)
+}
+
 export class Rider {
   readonly group = new THREE.Group()
   private readonly upper = new THREE.Group()
   private readonly wheels: THREE.Mesh[] = []
   private readonly legs: { side: number; thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; crank: THREE.Mesh }[] = []
 
-  constructor(m: THREE.Material, shadow = true, light = false) {
+  constructor(m: THREE.Material, shadow = true, light = false, friend = false) {
     const G = shapes(light)
     const add = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => {
       const o = new THREE.Mesh(g, m)
@@ -359,7 +372,7 @@ export class Rider {
       return o
     }
     add(G.still)
-    add(G.body, this.upper)
+    add(friend ? friendBody(G.body) : G.body, this.upper)
     this.group.add(this.upper)
     for (const h of [REAR, FRONT]) {
       const w = add(G.wheel)

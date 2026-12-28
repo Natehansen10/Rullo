@@ -328,7 +328,9 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **At night the power is the light.** Each turn of the pedals sends one ring over the land in the zone's color (one a turn, never one a leg: faster would flicker), and the ride stays behind the rider as a trail: its height is power, its color is the zone. The zone is always written above the power number too.
 - **The rider and the camera.** A rider on a bike, drawn by code, pedals at the real cadence. The camera circles them and never cuts: behind on the flat, low at the side on a climb, close and wide on a descent. It swings round to look back at the road for a few seconds after a summit or a hard interval at night, or when the rider presses B.
 - **The big moments are earned.** Rain and cloud on a real climb, a sea of clouds at its top, and a finish line with a crowd, confetti and (at night) fireworks. Nothing else sets off confetti but the line and a finished workout. None of it covers a number.
-- **Past rides ride along.** Up to three of the rider's own rides on this course are ghosts: see-through, one color each (`--ww-ghost-1` to `-3`, used for nothing else), a short streak behind and a tag with the day. The same color marks that ride's row on the board. The rider is the only solid one. Off in View settings.
+- **Past rides ride along.** Up to three of the rider's own rides on this course are ghosts: see-through, one color each (`--ww-ghost-1` to `-3`, used for nothing else), a short streak behind and a tag with the day. The same color marks that ride's row on the board. The rider is the only solid one, but for a friend in a shared ride. Off in View settings.
+- **A shared ride starts at the line.** Before the start the picture is two riders under the arch, seen from the front, with nothing on it but the wordmark, Leave, the words at the left ("Insieme." in the display face, who and what) and one action or the count at the right. No numbers and no control row until the ride is on.
+- **A friend is solid and celeste.** On the rider's right, half a bike ahead, two on a climb, with a tag. `--ww-friend` marks their tag and their panel, which takes the board's place, and is used for nothing else. Their watts take the color of their own zone.
 - **Hills are drawn 1.7 times taller** so they look the way they feel. Signs and numbers give the real height and grade.
 - **Layout, bottom:** two corners, and the middle belongs to the rider and the road. Left, what you make: **power** (the zone and its 7 ticks above, average and best under) with Cadence and Speed. Right, what to hold: **the target** (time left and the next target above, who sets the load under; hill feel or resistance when there is no target) with Heart rate and Grade.
 - **Layout, top:** wordmark and tabs left, the timeline in the middle (time, distance, calories, what is on now, the course profile, the workout strip), status and the ride's buttons right, with round buttons under them: Hide numbers (N), Look back (B), Full screen (F), View settings.
@@ -339,6 +341,18 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **Motion.** The world's canvas has the app's one JavaScript frame loop. It follows readings that have arrived and never runs past them; paused or stale, it eases to a stop. The past-rides board slides a row when the order changes (`--ww-dur-layout`). Live numbers still never animate.
 - **Reduced motion** starts on Numbers. In the world, the camera then stays behind the rider and there are no rings, rain, confetti or fireworks.
 - **Fallback.** Where 3D cannot be drawn, or stops, the Ride tab shows Numbers and a notice says why.
+
+## The phone remote (Dec 28, 2026)
+
+Nate picked "The whole phone is the control". `remote.html`, `RemotePage`, `src/styles/remote.css`. Always dark.
+
+- **The screen is the control.** Top half harder, bottom half easier, a slide for more. No small targets while riding: the only buttons are the 60px pills at the foot.
+- **The level.** A field of color stands as high as the load, in the color of its power zone, over a picture from the riding world. It never goes so low that the number does not fit in it, or so high that the harder arrow does not. Two ticks at the edges are the rider's own power on the same scale; none where the load is a percentage.
+- **Text on the level** keeps 4.5:1: the zone color is mixed with `--ww-veil` (66%, and 46% for Z1, which is light). Mix again if a zone color changes.
+- **One big number:** the target, in watts where there are watts. Then "You", in words.
+- **On its side** there is no height for a level: the color fills the screen.
+- **Not live is gray** and says so, as everywhere.
+- **On the computer:** a round button and a panel with the code (`--ww-code-ground`, dark on light in both themes, or a camera cannot read it), and a cream pill by the target that shows what the phone changed for 2.6 seconds, old value then new.
 
 ## Banned
 

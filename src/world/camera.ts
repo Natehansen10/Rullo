@@ -33,6 +33,8 @@ const SHOTS = {
   /** In front of the rider, looking back over the road behind them. */
   back: { back: -7.4, side: -3, up: 4.6, ahead: -60, aside: 6, over: -12, fov: 58 },
   /** Over the line: low in front of the rider, with the arch and what is in the air behind them. */
+  /** At the start line with a friend: low in front of the two of them, the road and the crowd behind. */
+  start: { back: -4.6, side: -1.5, up: 1.15, ahead: -30, aside: 15, over: 3.6, fov: 50 },
   finish: { back: -5.4, side: -2.3, up: 1.0, ahead: -26, aside: 3, over: 5.2, fov: 62 },
 } satisfies Record<string, Shot>
 type Name = keyof typeof SHOTS
@@ -91,6 +93,8 @@ export class Director {
   readonly view: View = { ...VIEWS.flat }
   /** The computer asks for less motion: stay behind the rider. */
   calm = false
+  /** Waiting at the start line of a shared ride. When it ends, the camera swings round behind the rider. */
+  atLine = false
   private readonly speed: View = { turn: 0, r: 0, up: 0, yaw: 0, pitch: 0, fov: 0 }
   private shot: Name = 'flat'
   private held = 0
@@ -140,8 +144,8 @@ export class Director {
     if (!atTop && Math.abs(toTop) > 400) this.lastTop = -1
     const road = this.road(grade)
     this.flatFor = road === 'flat' && moving ? this.flatFor + dt : 0
-    const want: Name = this.calm ? 'flat' : this.finishFor > 0 ? 'finish' : this.backFor > 0 ? 'back' : line ? 'flat' : atTop && !night && !sea ? 'summit' : sea && road !== 'descent' ? 'sea' : road === 'flat' && this.flatFor % (CLOSE_S + WIDE_S) > CLOSE_S ? 'wide' : road
-    if (want !== this.shot && (this.held > HOLD_S || want === 'back' || this.shot === 'back' || want === 'finish' || this.shot === 'finish' || want === 'summit' || want === 'sea' || line)) {
+    const want: Name = this.calm ? 'flat' : this.atLine ? 'start' : this.finishFor > 0 ? 'finish' : this.backFor > 0 ? 'back' : line ? 'flat' : atTop && !night && !sea ? 'summit' : sea && road !== 'descent' ? 'sea' : road === 'flat' && this.flatFor % (CLOSE_S + WIDE_S) > CLOSE_S ? 'wide' : road
+    if (want !== this.shot && (this.held > HOLD_S || want === 'back' || this.shot === 'back' || want === 'start' || this.shot === 'start' || want === 'finish' || this.shot === 'finish' || want === 'summit' || want === 'sea' || line)) {
       this.shot = want
       this.held = 0
     }

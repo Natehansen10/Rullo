@@ -43,6 +43,8 @@
   --ww-ghost-1: #f4e6c4;
   --ww-ghost-2: #9ad9ec;
   --ww-ghost-3: #f0aea4;
+  /* A friend in a shared ride: their tag on the road and their mark on the page. The same in both themes. */
+  --ww-friend: #9ad9ec;
 
   /* Power zones: workout blocks and zone codes. Z2 is gray-blue so it never reads as the accent. */
   --ww-z1: #8c9096;

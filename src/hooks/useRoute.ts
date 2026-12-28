@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -18,7 +18,10 @@ const HASH: Record<Route, string> = {
   summary: '#/rides',
   // What an account keeps and who sees it. Linked from the Account section; not a tab.
   privacy: '#/privacy',
+  // A friend's invite: `#/with/<code>`. Opened from a link, not a tab.
+  with: '#/with',
 }
+const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
 const SUMMARY = /^#\/rides\/(\d+)$/
 /**
@@ -33,6 +36,7 @@ function current(): Route {
   const h = window.location.hash
   if (SUMMARY.test(h)) return 'summary'
   if (h === HASH.privacy) return 'privacy'
+  if (INVITE.test(h)) return 'with'
   return h === HASH.ride ? 'ride' : h === HASH.workout ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
@@ -73,6 +77,11 @@ export function summaryHref(rideId: number): string {
 
 export function goSummary(rideId: number): void {
   window.location.hash = summaryHref(rideId).slice(1)
+}
+
+/** The code in a friend's link, or null on any other screen. */
+export function useInviteCode(): string | null {
+  return useSyncExternalStore(subscribe, () => INVITE.exec(window.location.hash)?.[1] ?? null)
 }
 
 function profileSection(): ProfileSection {
