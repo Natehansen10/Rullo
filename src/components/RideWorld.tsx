@@ -11,8 +11,10 @@ import { DAYLIGHT_CHOICES, DAYLIGHT_LABEL, daylightChoice, dayOrNight, onDayligh
 import { ghostsOn, RIDE_VIEW_LABEL, RIDE_VIEWS, setGhostsOn, type RideView } from '../lib/rideView'
 import { targetPct, ZONES, type Target } from '../lib/workout'
 import type { stage as Stage, StageStats } from '../world/stage'
+import { PHONE_ICON, PhoneEcho, PhonePanel } from './PhoneRemote'
+import { remoteAvailable } from '../lib/remote'
 import { SegmentedControl } from './SegmentedControl'
-import { formatClock } from './WorkoutRow'
+import { formatClock } from '../lib/clock'
 import { WorkoutStrip } from './WorkoutStrip'
 
 const EMPTY = '--'
@@ -190,7 +192,7 @@ export function RideWorld(p: RideWorldProps) {
 
   const [timing, setTiming] = useState(() => new URLSearchParams(location.search).has('fps'))
   const [bare, setBare] = useState(false)
-  const [tray, setTray] = useState(false)
+  const [tray, setTray] = useState<'view' | 'phone' | null>(null)
   const trayRef = useRef<HTMLDivElement>(null)
   const rolling = s.phase === 'riding' && !s.paused && !s.stale
   const [active, setActive] = useState(true)
@@ -220,10 +222,10 @@ export function RideWorld(p: RideWorldProps) {
       else if (k === 'f') toggleFullScreen()
       else if (k === 'b') stageRef.current?.lookBack()
       else if (k === 'p') setTiming((v) => !v)
-      else if (k === 'escape') setTray(false)
+      else if (k === 'escape') setTray(null)
     }
     const onDown = (e: PointerEvent) => {
-      if (!trayRef.current?.contains(e.target as Node)) setTray(false)
+      if (!trayRef.current?.contains(e.target as Node)) setTray(null)
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onDown)
@@ -288,6 +290,11 @@ export function RideWorld(p: RideWorldProps) {
         <div className="flex flex-col items-end gap-3">
           <div className="flex flex-wrap items-center justify-end gap-3">{p.actions}</div>
           <div ref={trayRef} className="ww-world-aside relative flex gap-2">
+            {remoteAvailable() && (
+              <RoundButton label="Phone remote" expanded={tray === 'phone'} onClick={() => setTray(tray === 'phone' ? null : 'phone')}>
+                {PHONE_ICON}
+              </RoundButton>
+            )}
             <RoundButton label={bare ? 'Show numbers (N)' : 'Hide numbers (N)'} pressed={bare} onClick={() => setBare(!bare)}>
               {bare ? <path d="M6 15l6-6 6 6" /> : <path d="M6 9l6 6 6-6" />}
             </RoundButton>
@@ -297,12 +304,17 @@ export function RideWorld(p: RideWorldProps) {
             <RoundButton label="Full screen (F)" onClick={toggleFullScreen}>
               <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
             </RoundButton>
-            <RoundButton label="View settings" expanded={tray} onClick={() => setTray(!tray)}>
+            <RoundButton label="View settings" expanded={tray === 'view'} onClick={() => setTray(tray === 'view' ? null : 'view')}>
               <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
               <circle cx="16" cy="7" r="2" />
               <circle cx="8" cy="17" r="2" />
             </RoundButton>
-            {tray && (
+            {tray === 'phone' && (
+              <div className="ww-world-tray">
+                <PhonePanel />
+              </div>
+            )}
+            {tray === 'view' && (
               <div className="ww-world-tray">
                 <div className="flex flex-col items-start gap-2">
                   <span className="ww-label">Ride screen</span>
@@ -400,6 +412,7 @@ export function RideWorld(p: RideWorldProps) {
           <Aim s={s} load={p.load} />
         </div>
       </section>
+      <PhoneEcho />
       {bare && (
         <div className="ww-world-mini ww-world-panel">
           <span className="ww-num" style={{ color: tint }}>
