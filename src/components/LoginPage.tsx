@@ -3,7 +3,7 @@ import { useAccount } from '../hooks/useAccount'
 import { useDaylight } from '../hooks/useDaylight'
 import { href, type Route } from '../hooks/useRoute'
 import { account, MIN_PASSWORD } from '../lib/account'
-import { coverUrl } from '../lib/covers'
+import { heroCover } from '../lib/covers'
 
 /** The picture behind the page: the same road by day and by night, by the rider's clock. */
 const COVER = 'a2'
@@ -136,7 +136,7 @@ export function LoginPage({ mode, onDone }: LoginPageProps) {
   return (
     <div className="lg-page" data-light={light}>
       <div className="lg-pic" aria-hidden="true">
-        <img src={coverUrl(COVER, light, true)} alt="" />
+        <img {...heroCover(COVER, light)} alt="" />
       </div>
       <div className="lg-veil" aria-hidden="true" />
       <header className="lg-top">

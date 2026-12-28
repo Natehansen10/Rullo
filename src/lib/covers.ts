@@ -10,8 +10,17 @@ import type { WorkoutOption } from './ride'
 const EASY = ['d5', 'b2', 'c6', 'b8', 'c7', 'a5', 'd8', 'a8', 'a1']
 const MEDIUM = ['d2', 'a6', 'b1', 'd4', 'a2', 'c4', 'a7', 'b7', 'd3', 'b5']
 const HARD = ['a3', 'c3', 'd6', 'b4', 'c1', 'd7', 'c2', 'b3', 'c8', 'b6', 'd1', 'a4']
-/** `wide` is the full-window size, else the card's. */
+/** One file: `wide` is 1920 px, else the 800 px card. */
 export const coverUrl = (id: string, light: Daylight, wide = false): string => `${import.meta.env.BASE_URL}covers/${light}/${id}${wide ? '-wide' : ''}.webp`
+
+const cover4k = (id: string, light: Daylight) => `${import.meta.env.BASE_URL}covers/${light}/${id}-4k.webp`
+
+// The browser picks the file its screen can show. `src` comes last: a browser that sees it first may load it too.
+/** A full-window picture, for an `<img>`: 1920 px, or 4K on a large or dense screen. */
+export const heroCover = (id: string, light: Daylight) => ({ sizes: '100vw', srcSet: `${coverUrl(id, light, true)} 1920w, ${cover4k(id, light)} 3840w`, src: coverUrl(id, light, true) })
+
+/** A card's picture, for an `<img>`: 800 px, or 1920 px where a card is drawn larger than that. A phone always gets the small one (260px, times 3), to load quickly. */
+export const cardCover = (id: string, light: Daylight) => ({ sizes: '(max-width: 700px) 260px, 24vw', srcSet: `${coverUrl(id, light)} 800w, ${coverUrl(id, light, true)} 1920w`, src: coverUrl(id, light) })
 
 const poolOf = (w: WorkoutOption) => (w.tag === 'easy' ? EASY : w.tag === 'hard' || w.rampTest ? HARD : MEDIUM)
 

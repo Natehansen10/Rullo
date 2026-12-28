@@ -18,7 +18,7 @@ import { dateOf, feet, hms, miles, setupOf } from '../lib/rideFormat'
 import { profileHref, summaryHref } from '../hooks/useRoute'
 import { useToday } from '../hooks/useToday'
 import { BACKUP_NUDGE_RIDES, ridesSinceBackup } from '../lib/backup'
-import { coversFor, coverUrl } from '../lib/covers'
+import { cardCover, coversFor, heroCover } from '../lib/covers'
 import { FEET_PER_METER, METERS_PER_MILE } from '../lib/physics'
 import type { RideSnapshot, WorkoutOption } from '../lib/ride'
 import { sumDays, trainingDays } from '../lib/training'
@@ -228,7 +228,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
   return (
     <div className="pg-page">
       <section className="pg-hero pg-hero-home" aria-label="Next ride">
-        <img className="pg-hero-pic" src={coverUrl('start', light, true)} alt="" />
+        <img className="pg-hero-pic" {...heroCover('start', light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
@@ -282,7 +282,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onOpen, onDeleted }: H
               return (
                 <a key={r.id} className="pg-card" href={summaryHref(r.id)}>
                   <span className="pg-card-pic">
-                    <img src={coverUrl((w && covers.get(w.id)) || FREE_COVER, dayOrNight(new Date(r.startedAt)))} alt="" loading="lazy" draggable={false} />
+                    <img {...cardCover((w && covers.get(w.id)) || FREE_COVER, dayOrNight(new Date(r.startedAt)))} alt="" loading="lazy" draggable={false} />
                     {r.workJ !== undefined && (
                       <span className="pg-ride-out">
                         <b>{kj(r.workJ)}</b> kJ

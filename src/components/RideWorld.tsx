@@ -8,7 +8,7 @@ import { loadPastRides, type PastRide } from '../lib/chase'
 import { aheadOf, elevationAt, profilePoints, type Course } from '../lib/course'
 import { METERS_PER_MILE } from '../lib/physics'
 import type { CourseLive, RideSnapshot, WorkoutLive } from '../lib/ride'
-import { coverUrl } from '../lib/covers'
+import { heroCover } from '../lib/covers'
 import { DAYLIGHT_CHOICES, DAYLIGHT_LABEL, daylightChoice, dayOrNight, onDaylight, setDaylightChoice, type Daylight } from '../lib/daylight'
 import { ghostsOn, RIDE_VIEW_LABEL, RIDE_VIEWS, setGhostsOn, type RideView } from '../lib/rideView'
 import { targetPct, ZONES, type Target } from '../lib/workout'
@@ -271,7 +271,7 @@ export function RideWorld(p: RideWorldProps) {
       <div aria-hidden className="ww-world-veil ww-world-veil-top" />
       <div aria-hidden className="ww-world-veil ww-world-veil-bottom" />
       <div className="ww-world-loading" data-done={ready || undefined} style={{ '--share': share } as CSSProperties}>
-        <img src={coverUrl('start', light, true)} alt="" />
+        <img {...heroCover('start', light)} alt="" />
         <i />
         <span className="text-fg-muted">{course ? `Building ${course.name}` : 'Building the road'}</span>
       </div>
