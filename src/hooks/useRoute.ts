@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -26,6 +26,8 @@ const HASH: Record<Route, string> = {
   reset: '#/reset',
   // The landing page (Dec 28, 2026). A new visitor to the bare address is sent here (Root.tsx).
   welcome: '#/welcome',
+  // Setting up a ride, one decision at a time (Dec 28, 2026): `#/start/<step>`. Not a tab.
+  start: '#/start',
 }
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
@@ -38,6 +40,14 @@ export const PROFILE_SECTIONS = ['overview', 'numbers', 'account', 'riders', 'fi
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number]
 const PROFILE = /^#\/profile(?:\/([a-z]+))?$/
 
+/**
+ * The steps of setting up a ride. The first four are a new rider's, once. `#/start` alone
+ * picks where to begin. Each step is an address, so the browser's Back goes one step back.
+ */
+export const START_STEPS = ['name', 'weight', 'ftp', 'trainer', 'again', 'road', 'workout', 'riders', 'settings'] as const
+export type StartStep = (typeof START_STEPS)[number]
+const START = /^#\/start(?:\/([a-z]+))?$/
+
 function current(): Route {
   const h = window.location.hash
   if (SUMMARY.test(h)) return 'summary'
@@ -47,6 +57,7 @@ function current(): Route {
   if (h === HASH.signup) return 'signup'
   if (h === HASH.reset) return 'reset'
   if (h === HASH.welcome) return 'welcome'
+  if (START.test(h)) return 'start'
   return h === HASH.ride ? 'ride' : h === HASH.workout ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
@@ -110,4 +121,21 @@ export function profileHref(section: ProfileSection): string {
 
 export function goProfile(section: ProfileSection): void {
   window.location.hash = profileHref(section).slice(1)
+}
+
+function startStep(): StartStep | null {
+  const name = START.exec(window.location.hash)?.[1]
+  return START_STEPS.find((x) => x === name) ?? null
+}
+
+/** The step of the ride setup the address names, or null to begin wherever this rider should. */
+export function useStartStep(): StartStep | null {
+  return useSyncExternalStore(subscribe, startStep)
+}
+
+/** `replace`: the step the setup itself chose, so Back does not land on the choosing. */
+export function goStart(step: StartStep, replace = false): void {
+  const to = `${HASH.start}/${step}`
+  if (replace) window.location.replace(to)
+  else window.location.hash = to.slice(1)
 }

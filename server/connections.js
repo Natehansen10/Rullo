@@ -74,7 +74,7 @@ export async function saveConnection(userId, tokens) {
   const res = await supabase('/rest/v1/strava_connections?on_conflict=user_id', {
     method: 'POST',
     headers: { 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ user_id: userId, athlete: tokens.athlete ?? '', ...columns(tokens) }),
+    body: JSON.stringify({ user_id: userId, athlete: tokens.athlete ?? '', athlete_id: tokens.athlete_id ?? null, ...columns(tokens) }),
   })
   return !!res?.ok
 }
@@ -127,6 +127,23 @@ async function accessToken(app, userId, refused) {
     return { token: next.access_token }
   }
   return { stop: fail(502, 'strava_down') }
+}
+
+/**
+ * Strava says this athlete removed Rullo: ask Strava to renew each connection
+ * saved for them. A refusal deletes it (accessToken); one that still works is
+ * kept. Returns false when that could not be found out, so Strava asks again.
+ */
+export async function checkAthlete(app, athleteId) {
+  if (!accountsOn()) return true
+  const res = await supabase(`/rest/v1/strava_connections?athlete_id=eq.${athleteId}&select=user_id,access_token`)
+  const rows = res?.ok ? await readJson(res) : null
+  if (!Array.isArray(rows)) return false
+  const checks = await Promise.all(rows.map((r) => accessToken(app, r.user_id, r.access_token)))
+  if (checks.some((c) => c.stop && c.stop.status !== 401)) return false
+  // Refused, and so deleted: make sure of it.
+  const left = await Promise.all(rows.map((r, i) => (checks[i].stop ? readConnection(r.user_id) : { row: null })))
+  return left.every((l) => !l.stop && !l.row)
 }
 
 /**

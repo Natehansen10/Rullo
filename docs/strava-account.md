@@ -32,6 +32,18 @@ Nate asked for the upload to work without manual steps. A ride that ends is mark
 
 Strava's docs do not list its error replies for bad keys or a full rider limit; those two readings are not confirmed against the real API. Its base URL also moves to `api-v3.strava.com`, available from Jan 4, 2027, with no end date given for the old one (changelog, read Dec 24, 2026).
 
+## When a rider removes Rullo on Strava's site (Dec 28, 2026)
+
+Nate asked to get ready for Strava's review (more than 10 riders). Strava's policy says to delete a rider's data when they remove the app, within 30 days.
+
+- Strava calls `/api/strava/webhook`. A notice can come from anyone, so it is only a hint: Rullo asks Strava to renew that athlete's connection and deletes the row when Strava refuses. One that still works is kept. If Strava or the database can't answer, the reply is a 503 and Strava tries again (three tries in all).
+- The row is found by `athlete_id` (`supabase/migrations/20261228000000_strava_athlete.sql`). **Run that migration before deploying this code:** saving a connection writes the column. A row made before it has no number until the rider connects again; such a row is still deleted at the next upload.
+- **Nothing to set up.** The subscription is checked, and made if missing, each time a rider connects (`server/webhook.js`), on the live site only. Strava allows one per application, so one left by an earlier use of the same application is replaced. It needs Vercel's system variables `VERCEL_ENV` and `VERCEL_PROJECT_PRODUCTION_URL` (on by default).
+- A connection kept in a browser (signed out) is not on a server; the browser finds out at the next upload.
+- Strava's docs do not say if an app with only `activity:write` gets these notices, or what a refused renewal looks like. The first real removal is the test.
+- The migration was run by hand on Dec 28, 2026, with Nate's approval: mark it as applied before any `supabase db push`.
+- The privacy page says what goes to Strava, Strava's own use of usage data, how to stop, how to ask for a copy or deletion, and where to get help. It was written from the policy, not checked by a lawyer.
+
 ## How it works
 
 - `server/connections.js` is the only server code that uses the database. It asks Supabase who the caller is on every request and never takes a user id from the request.

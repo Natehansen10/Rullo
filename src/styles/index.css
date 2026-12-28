@@ -7,6 +7,7 @@
 @import './pages.css';
 @import './login.css';
 @import './profile.css';
+@import './start.css';
 
 /*
  * Map design tokens into Tailwind. Default palettes, radii, spacing and

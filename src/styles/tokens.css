@@ -46,6 +46,15 @@
   /* A friend in a shared ride: their tag on the road and their mark on the page. The same in both themes. */
   --ww-friend: #9ad9ec;
 
+  /* The sky behind the model of a ride while it is set up (src/styles/start.css): night from the middle out, day from the top down. The same in both themes. */
+  --ww-table-night-1: #14243b;
+  --ww-table-night-2: #0a111d;
+  --ww-table-night-3: #070a10;
+  --ww-table-day-1: #4d4463;
+  --ww-table-day-2: #a17a86;
+  --ww-table-day-3: #b98f86;
+  --ww-table-day-4: #4a3a36;
+
   /* Power zones: workout blocks and zone codes. Z2 is gray-blue so it never reads as the accent. */
   --ww-z1: #8c9096;
   --ww-z2: #6e86a0;

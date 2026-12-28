@@ -46,6 +46,8 @@ export interface StravaTokens {
   /** Seconds since the epoch. */
   expiresAt: number
   athlete: string
+  /** Strava's number for the athlete. Absent on a connection made before Dec 28, 2026. */
+  athleteId?: number
 }
 
 /** Does a ride go to Strava on its own when it ends? */
@@ -114,7 +116,7 @@ function loadTokens(): StravaTokens | null {
   try {
     const t = JSON.parse(localStorage.getItem(TOKENS_KEY) ?? 'null') as Partial<StravaTokens> | null
     if (!t || typeof t.accessToken !== 'string' || typeof t.refreshToken !== 'string' || typeof t.expiresAt !== 'number') return null
-    return { accessToken: t.accessToken, refreshToken: t.refreshToken, expiresAt: t.expiresAt, athlete: typeof t.athlete === 'string' ? t.athlete.slice(0, 80) : '' }
+    return { accessToken: t.accessToken, refreshToken: t.refreshToken, expiresAt: t.expiresAt, athlete: typeof t.athlete === 'string' ? t.athlete.slice(0, 80) : '', ...(Number.isSafeInteger(t.athleteId) ? { athleteId: t.athleteId } : {}) }
   } catch {
     return null
   }
@@ -272,10 +274,10 @@ class Strava {
       const moved = await this.asAccount('/api/strava/account', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refresh_token: mine.refreshToken, athlete: mine.athlete }),
+        body: JSON.stringify({ refresh_token: mine.refreshToken, athlete: mine.athlete, athlete_id: mine.athleteId }),
       })
       // Strava may have changed the tokens on the way: a connection that could not be saved comes back.
-      const back = this.tokensFrom(moved, mine.athlete)
+      const back = this.tokensFrom(moved, mine.athlete, mine.athleteId)
       if (back) {
         this.tokens = back
         saveTokens(back)
@@ -405,10 +407,12 @@ class Strava {
     return { ok: true, rideId }
   }
 
-  private tokensFrom(r: Reply, athlete: string): StravaTokens | null {
+  private tokensFrom(r: Reply, athlete: string, athleteId?: number): StravaTokens | null {
     const b = r.body
     if (r.status !== 200 || !b || typeof b.access_token !== 'string' || typeof b.refresh_token !== 'string' || typeof b.expires_at !== 'number') return null
+    const id = typeof b.athlete_id === 'number' ? b.athlete_id : athleteId
     return {
+      ...(id ? { athleteId: id } : {}),
       accessToken: b.access_token,
       refreshToken: b.refresh_token,
       expiresAt: b.expires_at,
@@ -490,7 +494,7 @@ class Strava {
     if (!t) return { fail: { status: 401, body: { error: 'unauthorized' } }, revoked: true }
     if (!force && t.expiresAt - Date.now() / 1000 > REFRESH_MARGIN_S) return { token: t.accessToken }
     const r = await call('/api/strava/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: t.refreshToken }) })
-    const next = this.tokensFrom(r, t.athlete)
+    const next = this.tokensFrom(r, t.athlete, t.athleteId)
     if (next) {
       // Strava may hand back a new refresh token; the old one stops working at once.
       this.tokens = next

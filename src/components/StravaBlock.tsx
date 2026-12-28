@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { href } from '../hooks/useRoute'
 import { useStrava } from '../hooks/useStrava'
 import { autoUploadOn, setAutoUpload, strava } from '../lib/strava'
 import { Button } from './Button'
@@ -45,7 +46,12 @@ export function StravaBlock({ canLeave, endedRideId }: StravaBlockProps) {
     <>
       <div className="flex flex-col gap-1">
         <h2 className="text-title font-semibold text-fg">Strava</h2>
-        <p className="text-fg-muted">Send your rides to Strava.</p>
+        <p className="text-fg-muted">
+          Send your rides to Strava.{' '}
+          <a className="ww-link" href={href('privacy')}>
+            What goes to Strava, and help
+          </a>
+        </p>
       </div>
       <section aria-label="Strava" className="rounded-lg border border-line bg-surface">
         {st.athlete
