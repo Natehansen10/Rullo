@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
 import { HomePage } from './components/HomePage'
@@ -40,6 +40,7 @@ import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
 import { go, goProfile, goSummary, href, isRoute, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId } from './hooks/useRoute'
 import { downloadBackup, restoreBackup } from './lib/backup'
+import { isDemo } from './lib/demo'
 import { account } from './lib/account'
 import { claimAccount, releaseAccount, sync } from './lib/sync'
 import { remoteAvailable } from './lib/remote'
@@ -57,6 +58,9 @@ import type { StravaMark } from './lib/recorder'
 import { AUTO_UPLOAD_MIN_S, autoUploadOn, strava } from './lib/strava'
 import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
+
+/** A rider who asks for the landing page (`#/welcome`) from inside the app. */
+const LandingPage = lazy(() => import('./landing/LandingPage'))
 
 const EMPTY = '--'
 const CONFIRM_MS = 3000
@@ -833,7 +837,7 @@ export default function App() {
   const zoneNow = dimLive || s.powerW === null ? null : zoneAt((s.powerW / s.profile.ftpW) * 100, s.profile.ftpW)
   const zone = useHeld(zoneNow, ZONE_HOLD_S * 1000)
 
-  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' ? 'profile' : route} />
+  const tabs = <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1066,6 +1070,14 @@ export default function App() {
           setWorldLost(true)
         }}
       />
+    )
+  }
+
+  if (route === 'welcome') {
+    return (
+      <Suspense fallback={null}>
+        <LandingPage />
+      </Suspense>
     )
   }
 
@@ -1356,7 +1368,7 @@ export default function App() {
             {worldWorks && (
               <SegmentedControl label="Ride screen" options={RIDE_VIEWS} value={'numbers' as RideView} onChange={onView} format={(v) => RIDE_VIEW_LABEL[v]} />
             )}
-            {s.fake && <span>FAKE TRAINER · D drop data · C low cadence · S stop pedaling · J jitter · X lose trainer · H drop heart rate</span>}
+            {s.fake && !isDemo() && <span>FAKE TRAINER · D drop data · C low cadence · S stop pedaling · J jitter · X lose trainer · H drop heart rate</span>}
           </footer>
         </main>
       )}

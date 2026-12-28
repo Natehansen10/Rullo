@@ -641,3 +641,29 @@
     height: 1.1em;
   }
 }
+
+/* The demo ride's bar (DemoBar.tsx): along the foot of the window, on every page of a demo. */
+.ww-demo {
+  position: fixed; z-index: 20; left: 50%; bottom: 20px; translate: -50%;
+  display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 8px 8px 8px 22px; border-radius: 30px;
+  font-size: 15px; font-weight: 600; white-space: nowrap; color: var(--ww-fg);
+  background: color-mix(in srgb, var(--ww-surface) 92%, transparent);
+}
+.ww-demo > span { margin-right: 8px; }
+.ww-demo :is(button, a) {
+  display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 22px; color: var(--ww-fg); text-decoration: none; cursor: pointer;
+  background: color-mix(in srgb, var(--ww-fg) 14%, var(--ww-surface)); transition: scale var(--ww-dur-fast) var(--ww-ease), background-color var(--ww-dur-fast);
+}
+.ww-demo :is(button, a):hover { background: color-mix(in srgb, var(--ww-fg) 24%, var(--ww-surface)); }
+.ww-demo :is(button, a):active { scale: 0.97; }
+.ww-demo a[data-primary] { background: var(--ww-fg); color: var(--ww-surface); }
+.ww-demo a[data-primary]:hover { background: color-mix(in srgb, var(--ww-fg) 86%, var(--ww-surface)); }
+/* On the ride it stands where the trainer's control does, and in its place: the numbers stay clear. */
+.ww-demo[data-ride] { top: 13vh; bottom: auto; }
+body:has(.ww-demo[data-ride]) .ww-world-control { display: none; }
+@media (max-width: 900px) {
+  .ww-demo[data-ride] { top: 236px; }
+  .ww-demo { left: 12px; right: 12px; bottom: 12px; translate: none; flex-wrap: wrap; justify-content: center; padding: 10px; font-size: 14px; }
+  .ww-demo > span { flex-basis: 100%; margin: 0; text-align: center; }
+  .ww-demo :is(button, a) { padding: 0 14px; }
+}

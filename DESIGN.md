@@ -59,7 +59,7 @@ The wordmark is a heavy italic serif "Rullo" with a tall double L and a round "o
 
 - **The 48px rule.** Under 48px the inline cuts close up and blur, so the solid version is the only one allowed there.
 - Both files have no background, no fixed width or height (they scale from the viewBox, 1583 by 511) and `currentColor` fills. Color comes from CSS: `.ww-wordmark` draws the solid file as a mask over `fg`, so it follows the theme. Give it `role="img"` and `aria-label="Rullo"`.
-- The wordmark is in one place, the top bar. Do not add it elsewhere without asking.
+- The wordmark is in one place, the top bar (the landing page's header is its top bar). Do not add it elsewhere without asking.
 - `public/brand/rullo-r.svg` is the R on its own, the letter the app icons are made from, also with a `currentColor` fill. It is not used in the app.
 - **App icons** in `public/` (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) are finished artwork: a cream R on an olive square. They are never redrawn or recolored, and like Strava's button they carry their own hex values, in both themes. The `theme-color` in `index.html` and the colors in `manifest.webmanifest` repeat the Light `bg` because neither can read a CSS token. Once the app runs, `src/lib/theme.ts` sets `theme-color` to the value of `bg` on the page, read from the token, so the Dark `bg` has no copy outside `tokens.css`. The manifest cannot follow a rider's choice: an installed app opens on the Light color for a moment before the page loads.
 
@@ -194,7 +194,7 @@ The Ride screen moves in three cases only: a state changes, a discrete event hap
 - **Ease is `--ww-ease`**, `cubic-bezier(0.2, 0, 0, 1)`. Continuous movement is linear. Breathing is ease-in-out. No bounce, no overshoot, and nothing from Banned.
 - **Live numbers never animate.** Power, cadence, heart rate, speed, distance and time update in place. No digit rolling, no tweening between values. The one thing about a number that may ease is its color, on a state change: the stale gray-out, and the Power number's zone color.
 - **Never show motion the data does not back.** A position eases only up to a reading that has arrived. Stale or paused, a glide finishes at the last real position and stops. Nothing is extrapolated.
-- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (the riding world's canvas is the one exception: see The riding world).
+- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (two exceptions: the riding world's canvas, see The riding world, and the landing page's scrolled ride, whose loop runs only while the picture is catching up with the scroll, see The landing page).
 - **A theme switch does not animate.** Light to Dark is not a state change. For two frames no color eases (`data-theme-switch`), so the page changes in one step and not piece by piece. A glide under way carries on. There is no page-wide transition, in either direction.
 - **`prefers-reduced-motion`: everything snaps and nothing loops.** The `@media` block in `tokens.css` sets every duration to 0 and turns off the press scale, breathing, every enter and fade, the glide and the sliding chip.
 
@@ -355,6 +355,19 @@ Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `
 - **The password meter** is four hairlines that fill in `accent-on-dark` as the password gets long enough.
 - **Focus** is a white border and a soft outline, not a shadow.
 - Phone: the form comes up under the title, and the primary is full width.
+
+## The landing page (Dec 28, 2026)
+
+Nate picked "The page is a ride". `#/welcome`, and the bare address for a new visitor; `src/landing/`, `docs/landing-page.md`.
+
+- **The signature: scrolling rides the road.** The first nine screens are one ride, from golden hour to a finish line at night, played from real frames of the riding world. One caption at a time, top left; live watts in the zone's color, mph, grade, rpm and miles at the foot; the hill profile fills in Olive along the bottom edge. **Skip the ride** is always offered at the start.
+- **Below it, one idea per section,** each with a title in the wordmark's hand: a power slider that lights the night in the zone's color, real workout cards, a sample ride that says it is a sample, Rullo beside Zwift, three steps, questions, one last picture.
+- **No boxes.** Sections are told apart by space. Hairlines only in the comparison and the questions.
+- **One primary: the white pill,** Create free account. The demo ride and riding without an account are dark pills beside it.
+- **Claims are facts.** No invented rider counts, reviews or quotes. The comparison says where Zwift wins, and says when its facts were checked.
+- Phone: frames cropped tall, one stat fewer on the ride, the comparison's rows stack.
+- Less motion: one still per caption, nothing pans and nothing fades.
+- **The demo's bar** (`.ww-demo`): a dark pill where the trainer's control stands on the ride, at the foot of every other page. Ease off and Push harder are its pedals.
 
 ## The phone remote (Dec 28, 2026)
 

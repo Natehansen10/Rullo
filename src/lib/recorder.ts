@@ -5,6 +5,7 @@
  * No code copied.
  */
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import { DEMO_DB, isDemo } from './demo'
 import { currentRider, knownRiderIds, renameCurrentRider, resolveRider } from './rider'
 
 export interface RideRow {
@@ -121,7 +122,7 @@ class WeemWattsDB extends Dexie {
   customWorkouts!: EntityTable<CustomWorkoutRow, 'id'>
 
   constructor() {
-    super('weem-watts')
+    super(isDemo() ? DEMO_DB : 'weem-watts')
     this.version(1).stores({
       rides: '++id, status',
       samples: '[rideId+t], rideId',

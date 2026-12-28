@@ -5,6 +5,7 @@
  */
 import { BUILTIN_WORKOUTS } from './builtinWorkouts'
 import { loadCustomWorkouts } from './customWorkouts'
+import { isDemo } from './demo'
 import * as recorder from './recorder'
 import { validateWorkout, type Workout } from './workout'
 import { MAX_ZWO_BYTES, workoutFromZwo } from './zwo'
@@ -43,7 +44,7 @@ function fromImported(row: recorder.ImportedWorkoutRow): Workout {
 }
 
 export async function loadWorkouts(fake: boolean): Promise<Workout[]> {
-  const builtins = BUILTIN_WORKOUTS.filter((w) => fake || !w.fakeOnly)
+  const builtins = BUILTIN_WORKOUTS.filter((w) => (fake && !isDemo()) || !w.fakeOnly)
   const [zwoBuiltins, rows, custom] = await Promise.all([
     loadBuiltinZwo().catch((err) => {
       console.error(err)
