@@ -12,7 +12,7 @@ import { ride } from '../hooks/useRide'
 import { href } from '../hooks/useRoute'
 import { planStore, type Stop } from '../lib/map/draft'
 import { metersBetween, type Place } from '../lib/map/geo'
-import { feet, miles, STEP_M, toGpx, type PlannedRoad } from '../lib/map/plan'
+import { feet, miles, toGpx, type PlannedRoad } from '../lib/map/plan'
 import { findPlaces, type Found } from '../lib/map/search'
 import type { MapName } from '../lib/map/tiles'
 import { goBack, previous } from '../lib/nav'
@@ -136,7 +136,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
               const tag = head.current.firstElementChild as HTMLElement
               tag.style.translate = `${-Math.min(100, Math.max(0, (d.f - 0.04) * 108.7))}% 0`
               const g = Math.round(r.grade[k] * 100)
-              tag.textContent = `${miles(k * STEP_M).toFixed(1)} mi · ${Math.round(feet(r.e[k])).toLocaleString()} ft · ${g === 0 ? 0 : g}%`
+              tag.textContent = `${miles((k / (r.points.length - 1)) * r.course.lengthM).toFixed(1)} mi · ${Math.round(feet(r.e[k])).toLocaleString()} ft · ${g === 0 ? 0 : g}%`
             }
           } else put(here, [0, 0, true], 0)
         }
@@ -565,7 +565,9 @@ function Search({ names, near, onPick }: { names: MapName[]; near: Place | null;
 function Numbers({ road, s }: { road: PlannedRoad; s: RideSnapshot }) {
   const { course, climb } = road
   const seconds = useMemo(() => previewRide({ course, intervals: null, startMi: 0, effortPct: 100, ftpW: s.profile.ftpW, rider: riderParams(s.profile) }).seconds, [course, s.profile])
-  const long = climb ? (climb.to - climb.from) * STEP_M : 0
+  // The ride's own miles: the course cuts the hairpins a little closer than the map does.
+  const step = course.lengthM / (road.points.length - 1)
+  const long = climb ? (climb.to - climb.from) * step : 0
   return (
     <aside className="pl-side">
       <div>
@@ -581,7 +583,7 @@ function Numbers({ road, s }: { road: PlannedRoad; s: RideSnapshot }) {
       </div>
       <p>
         {climb
-          ? `The big one: ${miles(long).toFixed(1)} miles at ${((climb.upM / long) * 100).toFixed(1)}%${climb.from * STEP_M > 800 ? `, from mile ${miles(climb.from * STEP_M).toFixed(1)}` : ', right from the start'}.`
+          ? `The big one: ${miles(long).toFixed(1)} miles at ${((climb.upM / long) * 100).toFixed(1)}%${climb.from * step > 800 ? `, from mile ${miles(climb.from * step).toFixed(1)}` : ', right from the start'}.`
           : 'Hardly a hill on it.'}
       </p>
       <div className="pl-key">
