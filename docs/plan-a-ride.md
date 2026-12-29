@@ -35,6 +35,7 @@ Dec 29, 2026. Nate asked for it, with two pages he liked as inspiration (a route
 
 - A road's hills come from the ground, so a bridge or tunnel can show a bump. Grades are held to 15%.
 - The height set has needles where its sources meet; `mend` in `heights.ts` takes them out.
+- The route finder leaves out roads that are closed today, such as a pass in winter, and goes far around. When a road is more than 1.6 times the straight line, Rullo asks again with closed roads open (`roadThrough` in `plan.ts`), and the page says so if it uses one.
 - 200 miles is the longest road.
 - Everything is new code; no new dependency.
 

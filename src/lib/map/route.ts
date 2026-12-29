@@ -13,7 +13,11 @@ const APP = 'rullo'
 const GAP_MS = 1100
 
 /** Something the rider can act on, in words for the page. */
-export class RouteError extends Error {}
+export class RouteError extends Error {
+  /** No road goes there, as opposed to no answer. */
+  noWay = false
+}
+const noWay = (message: string): RouteError => Object.assign(new RouteError(message), { noWay: true })
 
 let next = 0
 let line: Promise<unknown> = Promise.resolve()
@@ -65,14 +69,14 @@ const pointsOf = (t: Trip | undefined): Place[] => {
   return out
 }
 
-/** The road through these places in order. The first answer is the best one; others follow when `others` asks for them. `onward`: never turn around at a stop. */
-export function findRoad(stops: Place[], opts: { others?: number; onward?: boolean; signal?: AbortSignal } = {}): Promise<Place[][]> {
+/** The road through these places in order. The first answer is the best one; others follow when `others` asks for them. `onward`: never turn around at a stop. `shut`: also roads bikes may not take right now, such as a pass closed for the winter. */
+export function findRoad(stops: Place[], opts: { others?: number; onward?: boolean; shut?: boolean; signal?: AbortSignal } = {}): Promise<Place[][]> {
   return turnTaken(opts.signal, async () => {
     const ask = {
       locations: stops.map((p, i) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)), type: i === 0 || i === stops.length - 1 ? 'break' : opts.onward ? 'through' : 'via' })),
       costing: 'bicycle',
       // A road bike: paved, happy on roads, and hills are the point.
-      costing_options: { bicycle: { bicycle_type: 'Road', use_roads: 0.6, use_hills: 0.8, avoid_bad_surfaces: 0.7, use_ferry: 0 } },
+      costing_options: { bicycle: { bicycle_type: 'Road', use_roads: 0.6, use_hills: 0.8, avoid_bad_surfaces: 0.7, use_ferry: 0, ...(opts.shut ? { ignore_access: true } : {}) } },
       directions_type: 'none',
       ...(opts.others ? { alternates: opts.others } : {}),
     }
@@ -90,7 +94,7 @@ export function findRoad(stops: Place[], opts: { others?: number; onward?: boole
       if (res.status >= 500) throw new RouteError('The route finder is not answering. Try again in a minute.')
       if (res.status === 429) throw new RouteError('The route finder is busy. Try again in a minute.')
       if (code === 154) throw new RouteError('That is too far for one ride. Pick somewhere closer.')
-      if (code === 171 || code === 442 || code === 441) throw new RouteError('No road for a bike gets there. Try a spot nearer a road.')
+      if (code === 171 || code === 442 || code === 441) throw noWay('No road for a bike gets there. Try a spot nearer a road.')
       throw new RouteError('The route finder could not do that one. Try another spot.')
     }
     const all = [pointsOf(body.trip), ...(body.alternates ?? []).map((a) => pointsOf(a.trip))].filter((p) => p.length > 1)

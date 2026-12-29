@@ -5,8 +5,8 @@
  */
 import { metersBetween, type Place } from './geo'
 import { groundAround } from './heights'
-import { anotherWayHome, groundRoad, loopFrom, type PlannedRoad } from './plan'
-import { findRoad, RouteError } from './route'
+import { anotherWayHome, groundRoad, loopFrom, roadThrough, type PlannedRoad } from './plan'
+import { RouteError } from './route'
 import { mapAround, type MapName } from './tiles'
 import type { PlannerArea } from '../../world/planner'
 
@@ -76,6 +76,8 @@ class PlanStore {
   private history: Draft[] = [EMPTY]
   private state: PlanState = { draft: EMPTY, canUndo: false, busy: false, loading: null, area: null, message: null, names: [] }
   private readonly listeners = new Set<() => void>()
+  /** The road being worked out goes where bikes may not go outside right now. */
+  private shut = false
   private job: AbortController | null = null
   private landJob: AbortController | null = null
   /** Set when a road on the page was saved, so it is saved once. */
@@ -209,12 +211,15 @@ class PlanStore {
     this.job?.abort()
     const job = (this.job = new AbortController())
     this.set({ busy: true, message: null })
+    this.shut = false
     try {
       const d = await work(job.signal)
       const road = d.line ? await groundRoad(d.line, job.signal) : null
       if (job !== this.job) return
       if (road) d.stops = onRoad(d.stops, road.points)
+      const shut = this.shut
       this.push({ ...d, name: d.name ?? (road ? this.nameFor(d) : null), road })
+      if (shut) this.say('Uses a road that is closed to bikes right now. Indoors it is open.')
       if (road) this.around(road.points.filter((_, i) => i % 20 === 0), 1.18)
     } catch (err) {
       if (job !== this.job) return
@@ -225,7 +230,8 @@ class PlanStore {
 
   private async lineFor(stops: Stop[], home: Home, signal: AbortSignal): Promise<Place[] | null> {
     if (stops.length < 2) return null
-    const [out] = await findRoad(stops, { signal })
+    const { line: out, shut } = await roadThrough(stops, signal)
+    this.shut = shut
     if (home === 'same') return [...out, ...out.slice(0, -1).reverse()]
     if (home === 'other') return [...out, ...(await anotherWayHome(out, signal)).slice(1)]
     return out

@@ -164,6 +164,36 @@ export function trimSpurs(line: Place[]): Place[] {
   return out.length > 10 ? out : line
 }
 
+/**
+ * The road through these stops. The route finder knows which roads are shut today, and a pass closed for
+ * the winter sends it miles around. Nothing is closed indoors: a road that goes far out of its way is
+ * asked for again with those roads open. `shut`: the answer uses one.
+ */
+export async function roadThrough(stops: Place[], signal?: AbortSignal): Promise<{ line: Place[]; shut: boolean }> {
+  let line: Place[] | null = null
+  let why: unknown = null
+  try {
+    line = (await findRoad(stops, { signal }))[0]
+  } catch (err) {
+    if (!(err instanceof RouteError)) throw err
+    why = err
+  }
+  const crow = lengthM(stops)
+  const got = line ? lengthM(line) : Infinity
+  if (line && (crow < 3000 || got < crow * 1.6)) return { line, shut: false }
+  if (line || (why instanceof RouteError && why.noWay)) {
+    try {
+      const open = (await findRoad(stops, { shut: true, signal }))[0]
+      if (lengthM(open) < got * 0.85) return { line: open, shut: true }
+    } catch (err) {
+      // Often there is none. The first answer stands.
+      if (!(err instanceof RouteError)) throw err
+    }
+  }
+  if (!line) throw why
+  return { line, shut: false }
+}
+
 /** Home by other roads. Takes the server's own alternatives first, then goes round by a place off to one side. */
 export async function anotherWayHome(out: Place[], signal?: AbortSignal): Promise<Place[]> {
   const from = out[out.length - 1]
