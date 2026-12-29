@@ -28,7 +28,7 @@ To shoot it again, when the world's look changes:
 3. `python3 scripts/landing/pack.py f`
 4. `node scripts/landing/samples.cjs` makes the workout cards and the sample ride summary again.
 
-`public/brand/share.jpg` is the picture a shared link shows.
+What a shared link shows is in `docs/link-card.md`.
 
 ## The demo ride
 

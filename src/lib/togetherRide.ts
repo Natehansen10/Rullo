@@ -102,4 +102,5 @@ async function takePlan(plan: Plan): Promise<void> {
   ride.confirmSetup(plan.workoutId)
 }
 
-export const inviteLink = (code: string): string => `${window.location.origin}${window.location.pathname}#/with/${code}`
+/** Through `with/index.html`, so the link has its own preview card. It goes on to `#/with/<code>`, which still works by itself. */
+export const inviteLink = (code: string): string => `${window.location.origin}${import.meta.env.BASE_URL}with/#${code}`
