@@ -402,6 +402,15 @@ Nate picked "The whole phone is the control". `remote.html`, `RemotePage`, `src/
 - **Not live is gray** and says so, as everywhere.
 - **On the computer:** a round button and a panel with the code (`--ww-code-ground`, dark on light in both themes, or a camera cannot read it), and a cream pill by the target that shows what the phone changed for 2.6 seconds, old value then new.
 
+## The shared link (Dec 29, 2026)
+
+Nate picked the living card. `docs/link-card.md`.
+
+- **The name stands in the world.** The wordmark is an object on the horizon: hills, trees and the rider pass in front of it. It is the only text in the picture; the words go in the title and description, where they stay readable.
+- **It moves where it can:** 7 seconds, the name rises over the hill, then a ring of light from the rider turns day to night. The still is the night.
+- **A ride invite has its own:** two riders, "Ride with me." in the wordmark's hand.
+- **In stills the word fits the middle square,** because some apps cut the picture to one.
+
 ## Banned
 
 Purple, gradients (except a veil over a picture and the skyline's fade), blur, glow, shadows (except the pop-up card's, under Spacing and shape), emoji, nested panels, centered hero layouts (except the riding world), Inter, Geist, default shadcn or Tailwind palette colors, hex values outside `tokens.css`, a color that assumes a theme (`white`, `black`, a tint of `fg` used to dim), a filter or blend that recolors artwork for Dark.
