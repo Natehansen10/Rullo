@@ -1,0 +1,8 @@
+[
+  {"n": "meadow", "m": 860, "v": 9.6, "sec": 11, "shot": {"back": 1.2, "side": -6.0, "up": 1.0, "ahead": 3.0, "aside": 4, "over": 2.0, "fov": 47}, "sun": 60},
+  {"n": "climb", "m": 3590, "v": 4.8, "sec": 11, "rpm": 84, "shot": {"back": 2.4, "side": -3.6, "up": 0.5, "ahead": 4, "aside": 1.6, "over": 1.75, "fov": 56}, "sun": 50},
+  {"n": "summit", "top": -110, "v": 6, "sec": 11, "shot": {"back": 6.6, "side": -3.6, "up": 3.4, "ahead": 19, "aside": 9, "over": 1.1, "fov": 58}, "sun": 24},
+  {"n": "friend", "m": 1980, "friend": "celeste", "v": 9.6, "sec": 11, "shot": {"back": -6.5, "side": -2, "up": 1.2, "ahead": -30, "aside": 26, "over": 4, "fov": 46}, "sun": 120},
+  {"n": "ghosts", "m": 640, "ghosts": 1, "v": 9.6, "sec": 11, "shot": {"back": 6.4, "side": -2.6, "up": 2.0, "ahead": 15, "aside": 1.4, "over": 1.6, "fov": 50}, "sun": 32},
+  {"n": "finish", "end": -22, "v": 9.6, "sec": 10, "shot": {"back": -5.8, "side": -2.3, "up": 1.1, "ahead": -26, "aside": 18, "over": 4.6, "fov": 58}, "sun": 150}
+]

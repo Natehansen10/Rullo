@@ -244,8 +244,10 @@
  * step up and a control one more. Every color here is checked by
  * `npm run contrast`; do not change one without running it.
  */
-/* The riding world is always read in these colors: white numbers on a landscape, whatever the rider's theme. */
+/* The riding world is always read in these colors: white numbers on a landscape, whatever the rider's theme.
+   So is a part of a light page that lies on a dark picture (.ww-on-picture, the landing page). */
 .ww-world,
+.ww-on-picture,
 :root[data-theme='dark'] {
   color-scheme: dark;
 

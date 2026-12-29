@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { WorkoutCard } from '../components/WorkoutCard'
-import { go, href } from '../hooks/useRoute'
-import { heroCover } from '../lib/covers'
-import { steadySpeedMps } from '../lib/physics'
-import type { WorkoutOption } from '../lib/ride'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { href } from '../hooks/useRoute'
 import { storedUser } from '../lib/session'
-import { ZONES, zoneOfWatts, zoneRanges } from '../lib/workout'
-import cards from './cards.json'
-import { COURSE_MI, FRAMES, FTP_W, MPS_TO_MPH, PROFILE, RIDER, startScrub, WIDE, WIDE_4K, type ScrubParts } from './scrub'
-import summary from './summary.webp'
+import { setPageLight } from '../lib/theme'
+import { Hero } from './Hero'
+import { Builder, Film, Hills, Phone, RideChart, StreetMap, ToStrava } from './Tiles'
 import './landing.css'
 
 const DEMO = '?demo=1#/ride'
@@ -45,199 +40,49 @@ function SignUp({ children = 'Create free account' }: { children?: ReactNode }) 
   )
 }
 
-/** Shown from this frame of the ride to that one. */
-function Caption({ from, to, children }: { from: number; to: number; children: ReactNode }) {
+/** Whatever is inside comes up into its place once, the first time it is on screen. */
+function Rise({ className = '', children }: { className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const seen = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return
+        setOn(true)
+        seen.disconnect()
+      },
+      { threshold: 0.12 },
+    )
+    seen.observe(ref.current!)
+    return () => seen.disconnect()
+  }, [])
   return (
-    <div className="ld-cap" data-from={from} data-to={to}>
+    <div ref={ref} className={`ld-rise ${className}`} data-on={on || undefined}>
       {children}
     </div>
   )
 }
 
-/** The signature: scrolling rides the road, from golden hour to a finish line at night. */
-function TheRide({ onSkip }: { onSkip: () => void }) {
-  const rideRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const ride = rideRef.current!
-    const one = <E extends Element>(q: string) => ride.querySelector<E>(q)!
-    const out = Object.fromEntries((['watts', 'zone', 'mph', 'grade', 'rpm', 'miles', 'done'] as const).map((k) => [k, one(`[data-live=${k}]`)])) as ScrubParts['out']
-    return startScrub({
-      ride,
-      canvas: one<HTMLCanvasElement>('canvas'),
-      hud: one<HTMLElement>('.ld-hud'),
-      skip: one<HTMLElement>('.ld-skip'),
-      captions: [...ride.querySelectorAll<HTMLElement>('.ld-cap')].map((el) => ({ el, from: Number(el.dataset.from), to: Number(el.dataset.to) })),
-      out,
-    })
-  }, [])
-  return (
-    <div className="ld-ride" ref={rideRef}>
-      <div className="ld-stage">
-        <canvas aria-hidden="true" />
-        <Caption from={-1} to={9}>
-          <h1>The road comes to you.</h1>
-          <p>Rullo turns your smart trainer into a road, right in your browser. Free.</p>
-          <div className="ld-acts">
-            <SignUp />
-            <a className="pg-ghost" href={DEMO}>
-              Take a demo ride
-            </a>
-          </div>
-        </Caption>
-        <Caption from={24} to={58}>
-          <h2>The hill pushes back.</h2>
-          <p>When the road tilts up, your trainer gets harder. Rullo talks to it straight from the browser.</p>
-        </Caption>
-        <Caption from={70} to={108}>
-          <h2>Climb above the weather.</h2>
-          <p>35 workouts set your watts for you, from 15 minutes to 2 hours. Or build your own.</p>
-        </Caption>
-        <Caption from={120} to={156}>
-          <h2>Race last week.</h2>
-          <p className="ld-narrow">Your past rides come along, exactly where they were.</p>
-        </Caption>
-        <Caption from={167} to={182}>
-          <h2>Bring a friend.</h2>
-          <p>Send a link. They ride beside you, live.</p>
-        </Caption>
-        <Caption from={195} to={999}>
-          <h2>Arrivo.</h2>
-          <p>That took you one scroll. The real one takes your legs.</p>
-          <div className="ld-acts">
-            <SignUp />
-          </div>
-        </Caption>
-        <button type="button" className="ld-skip" onClick={onSkip}>
-          Skip the ride
-        </button>
-        <div className="ld-hud" aria-hidden="true">
-          <div className="ld-hud-row">
-            <div>
-              <span className="ld-zone" data-live="zone" />
-              <b className="ld-watts">
-                <span data-live="watts" />
-                <small>W</small>
-              </b>
-            </div>
-            <div className="ld-stat" data-keep>
-              <b data-live="mph" />
-              mph
-            </div>
-            <div className="ld-stat">
-              <b data-live="grade" />
-              grade
-            </div>
-            <div className="ld-stat">
-              <b data-live="rpm" />
-              rpm
-            </div>
-            <div className="ld-stat ld-miles">
-              <b data-live="miles" />
-              of {COURSE_MI.toFixed(1)} mi
-            </div>
-          </div>
-          <svg preserveAspectRatio="none" viewBox="0 0 1000 100">
-            <defs>
-              <clipPath id="ld-done">
-                <rect data-live="done" width="0" height="100" />
-              </clipPath>
-            </defs>
-            <path d={PROFILE} fill="var(--ww-fg)" opacity="0.28" />
-            <path d={PROFILE} fill="var(--ww-accent)" clipPath="url(#ld-done)" />
-          </svg>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-const MIN_W = 60
-const MAX_W = 460
-/** A night picture per zone, lit in about that zone's color. */
-const ZONE_COVERS = ['a8', 'b2', 'd2', 'c4', 'a4', 'c2', 'd1']
-/** The slider's track, in the zones' colors at their own watts. */
-const TRACK = `linear-gradient(to right, ${zoneRanges(FTP_W)
-  .map((z) => `var(--ww-z${z.zone}) 0 ${z.toW === null ? 100 : (((z.toW + 0.5 - MIN_W) / (MAX_W - MIN_W)) * 100).toFixed(1)}%`)
-  .join(', ')})`
-
-/** The visitor pushes the pedals with a slider, and the night answers in the zone's color. */
-function Zones() {
-  const [w, setW] = useState(272)
-  const z = zoneOfWatts(w, FTP_W)
-  const mph = (steadySpeedMps(RIDER, w) * MPS_TO_MPH).toFixed(1)
-  return (
-    <section className="ld-zones" id="ld-zones" aria-label="Every watt has a color">
-      {ZONE_COVERS.map((id, i) => (
-        <img key={id} loading="lazy" {...heroCover(id, 'night')} alt="" data-on={i === z - 1 || undefined} />
-      ))}
-      <div className="ld-in">
-        <h2>Every watt has a color.</h2>
-        <div className="ld-zones-row">
-          <b className="ld-big" style={{ color: `var(--ww-z${z})` }}>
-            {w}
-            <small> W</small>
-          </b>
-          <p>
-            Z{z} {ZONES[z - 1].name}
-            <br />
-            {mph} mph on a flat road
-          </p>
-        </div>
-        <input
-          type="range"
-          min={MIN_W}
-          max={MAX_W}
-          value={w}
-          onChange={(e) => setW(Number(e.target.value))}
-          aria-label="Your power, in watts"
-          aria-valuetext={`${w} watts, zone ${z}, ${ZONES[z - 1].name}`}
-          style={{ '--track': TRACK } as CSSProperties}
-        />
-      </div>
-    </section>
-  )
-}
-
-/** A whole ride summary behind a window that scrolls with the page. */
-function Summary() {
-  const winRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const pan = () => {
-      const win = winRef.current
-      const im = win?.firstElementChild as HTMLElement | null
-      if (!win || !im) return
-      const share = Math.min(1, Math.max(0, (innerHeight * 0.35 - win.getBoundingClientRect().top) / (innerHeight * 0.7)))
-      im.style.translate = `0 ${-share * Math.max(0, im.offsetHeight - win.clientHeight)}px`
-    }
-    pan()
-    addEventListener('scroll', pan, { passive: true })
-    return () => removeEventListener('scroll', pan)
-  }, [])
-  return (
-    <div className="ld-win" ref={winRef}>
-      <img src={summary} width={3600} height={5393} loading="lazy" alt="A sample ride summary in Rullo: total output, power, cadence, heart rate and elevation charts, and time in each zone" />
-    </div>
-  )
-}
-
 /**
- * The landing page (Dec 28, 2026, Nate picked "The page is a ride"): what a
- * new visitor sees, and `#/welcome` for everyone. Its own download, apart from
- * the app. Claims about Rullo and Zwift must stay true; see docs/landing-page.md.
+ * The landing page: what a new visitor sees, and `#/welcome` for everyone. On Dec 29, 2026 Nate turned down
+ * the version that scrolled through a ride and picked "Hold to ride": ordinary scrolling, always by day, every
+ * title a thing Rullo does. Its own download, apart from the app. Claims about Rullo and Zwift must stay true;
+ * see docs/landing-page.md.
  */
 export default function LandingPage() {
   const [solid, setSolid] = useState(false)
   /** A rider this browser knows: the way in is one press, not a form. */
   const inside = storedUser() !== null
   const belowRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const on = () => setSolid((belowRef.current?.getBoundingClientRect().top ?? 1) < innerHeight * 0.2)
-    on()
-    addEventListener('scroll', on, { passive: true })
-    return () => removeEventListener('scroll', on)
+  useLayoutEffect(() => {
+    setPageLight(true)
+    return () => setPageLight(false)
   }, [])
-  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+  useEffect(() => {
+    const seen = new IntersectionObserver(() => setSolid((belowRef.current?.getBoundingClientRect().top ?? 90) < 90), { rootMargin: '-90px 0px 0px' })
+    seen.observe(belowRef.current!)
+    return () => seen.disconnect()
+  }, [])
 
   return (
     <div className="ld-page">
@@ -260,45 +105,100 @@ export default function LandingPage() {
       </header>
 
       <main>
-        <TheRide onSkip={() => belowRef.current?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' })} />
+        <Hero>
+          <SignUp />
+          <a className="pg-ghost" href={DEMO}>
+            Take a demo ride
+          </a>
+        </Hero>
         <div ref={belowRef}>
-          <Zones />
-
           <section>
             <div className="ld-in">
-              <h2>Pick how hard.</h2>
-              <p className="ld-lede">Easy spins to two-hour grinders. Every block is drawn before you ride it.</p>
-            </div>
-            <div className="ld-shelf">
-              {(cards as (WorkoutOption & { cover: string })[]).map((w) => (
-                <WorkoutCard key={w.id} w={w} cover={w.cover} ftpW={FTP_W} onOpen={() => go(inside ? 'workout' : 'signup')} />
-              ))}
+              <h2>What you can do.</h2>
+              <div className="ld-tiles">
+                <Rise className="ld-wide">
+                  <Builder />
+                  <h3>Build your own workouts</h3>
+                  <p>Drag a block to make it harder or easier. Or pick one of the 35 that are ready to ride.</p>
+                </Rise>
+                <Rise>
+                  <Phone />
+                  <h3>Control it from your phone</h3>
+                  <p>Scan a code. Tap the top for harder, the bottom for easier.</p>
+                </Rise>
+                <Rise>
+                  <Hills />
+                  <h3>Upload your own course</h3>
+                  <p>A GPX file becomes a road, and your trainer follows its real hills.</p>
+                </Rise>
+                <Rise className="ld-wide ld-pic ww-on-picture">
+                  <Film name="friend" />
+                  <h3>Ride with a friend</h3>
+                  <p>Send a link and ride side by side, live.</p>
+                </Rise>
+                <Rise className="ld-wide ld-pic ww-on-picture">
+                  <Film name="ghosts" />
+                  <h3>Race your past rides</h3>
+                  <p>Your old rides come along on the same road, so you can beat them.</p>
+                </Rise>
+                <Rise>
+                  <ToStrava />
+                  <h3>Automatic Strava uploads</h3>
+                  <p>Connect once. Every ride goes up when you finish.</p>
+                </Rise>
+                <Rise className="ld-full">
+                  <StreetMap />
+                  <span className="ld-later">Coming later</span>
+                  <h3>Design a route on a real map</h3>
+                  <p>Draw a loop on the roads near you, then ride it indoors.</p>
+                </Rise>
+              </div>
             </div>
           </section>
 
           <section>
             <div className="ld-in">
-              <h2>Keep every second.</h2>
-              <p className="ld-lede">Power, cadence, heart rate and hills, saved as you ride. This one is a sample.</p>
-              <Summary />
-              <dl className="ld-facts">
-                <div>
-                  <dt>Time in zone</dt>
-                  <dd>Down to the second</dd>
-                </div>
-                <div>
-                  <dt>Power bests</dt>
-                  <dd>5 seconds to 20 minutes</dd>
-                </div>
-                <div>
-                  <dt>Strava</dt>
-                  <dd>Uploads when you finish</dd>
-                </div>
-                <div>
-                  <dt>Your file</dt>
-                  <dd>Download any ride as FIT</dd>
-                </div>
-              </dl>
+              <h2>Read any second of your ride.</h2>
+              <p className="ld-lede">Point at the chart to see your watts at that moment. This ride is a sample.</p>
+              <div className="ld-data">
+                <dl className="ld-totals">
+                  <div>
+                    <dt>time</dt>
+                    <dd>52:00</dd>
+                  </div>
+                  <div>
+                    <dt>avg watts</dt>
+                    <dd>214</dd>
+                  </div>
+                  <div>
+                    <dt>miles</dt>
+                    <dd>17.6</dd>
+                  </div>
+                  <div>
+                    <dt>kJ</dt>
+                    <dd>668</dd>
+                  </div>
+                </dl>
+                <RideChart />
+                <dl className="ld-facts">
+                  <div>
+                    <dt>Everything recorded</dt>
+                    <dd>Power, cadence, speed and heart rate</dd>
+                  </div>
+                  <div>
+                    <dt>Time in zone</dt>
+                    <dd>Down to the second</dd>
+                  </div>
+                  <div>
+                    <dt>Power bests</dt>
+                    <dd>5 seconds to 20 minutes</dd>
+                  </div>
+                  <div>
+                    <dt>Your file</dt>
+                    <dd>Download any ride as FIT</dd>
+                  </div>
+                </dl>
+              </div>
             </div>
           </section>
 
@@ -339,30 +239,27 @@ export default function LandingPage() {
 
           <section>
             <div className="ld-in">
-              <h2>Riding in three steps.</h2>
+              <h2>Start in three steps.</h2>
               <ol className="ld-steps">
                 <li>
-                  <img src={WIDE[4]} alt="" loading="lazy" />
                   <h3>Open</h3>
                   <p>Chrome or Edge, on the computer by your trainer.</p>
                 </li>
                 <li>
-                  <img src={WIDE[22]} alt="" loading="lazy" />
                   <h3>Connect</h3>
                   <p>Pick your Bluetooth smart trainer. Built on a Wahoo KICKR.</p>
                 </li>
                 <li>
-                  <img src={WIDE[180]} alt="" loading="lazy" />
                   <h3>Ride</h3>
-                  <p>Choose a road and a workout, or just pedal.</p>
+                  <p>Choose a course and a workout, or just pedal.</p>
                 </li>
               </ol>
             </div>
           </section>
 
           <section>
-            <div className="ld-in">
-              <h2>Before you ask.</h2>
+            <div className="ld-in ld-questions">
+              <h2>Questions.</h2>
               <div className="ld-asked">
                 {QUESTIONS.map(([q, a], i) => (
                   <details key={q} open={i === 0}>
@@ -374,10 +271,14 @@ export default function LandingPage() {
             </div>
           </section>
 
-          <section className="ld-end">
-            <img src={WIDE[FRAMES - 4]} srcSet={`${WIDE[FRAMES - 4]} 1920w, ${WIDE_4K[FRAMES - 4]} 3840w`} sizes="100vw" alt="" loading="lazy" />
+          <section className="ld-end ww-on-picture">
+            <Film name="finish" />
             <div className="ld-in">
-              <h2>Get on.</h2>
+              <h2>
+                Start
+                <br />
+                riding free.
+              </h2>
               <div className="ld-acts">
                 <SignUp />
                 {!inside && (

@@ -200,7 +200,7 @@ The Ride screen moves in three cases only: a state changes, a discrete event hap
 - **Ease is `--ww-ease`**, `cubic-bezier(0.2, 0, 0, 1)`. Continuous movement is linear. Breathing is ease-in-out. No bounce, no overshoot, and nothing from Banned.
 - **Live numbers never animate.** Power, cadence, heart rate, speed, distance and time update in place. No digit rolling, no tweening between values. The one thing about a number that may ease is its color, on a state change: the stale gray-out, and the Power number's zone color.
 - **Never show motion the data does not back.** A position eases only up to a reading that has arrived. Stale or paused, a glide finishes at the last real position and stops. Nothing is extrapolated.
-- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (three exceptions: the riding world's canvas, see The riding world; the model on the ride setup, see Setting up a ride; and the landing page's scrolled ride, whose loop runs only while the picture is catching up with the scroll, see The landing page).
+- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (three exceptions: the riding world's canvas, see The riding world; the model on the ride setup, see Setting up a ride; and the landing page's film, whose loop runs only while the film is on screen and playing, see The landing page).
 - **A theme switch does not animate.** Light to Dark is not a state change. For two frames no color eases (`data-theme-switch`), so the page changes in one step and not piece by piece. A glide under way carries on. There is no page-wide transition, in either direction.
 - **`prefers-reduced-motion`: everything snaps and nothing loops.** The `@media` block in `tokens.css` sets every duration to 0 and turns off the press scale, breathing, every enter and fade, the glide and the sliding chip.
 
@@ -377,17 +377,20 @@ Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `
 
 **The start line for one.** From here a rider on their own also waits under the arch: "Andiamo.", then Connect or Start, then 3, 2, 1. Any other way to the Ride tab is unchanged.
 
-## The landing page (Dec 28, 2026)
+## The landing page (Dec 28, 2026; redone Dec 29, 2026)
 
-Nate picked "The page is a ride". `#/welcome`, and the bare address for a new visitor; `src/landing/`, `docs/landing-page.md`.
+Nate turned down the scrolled ride (not smooth, hard to read) and picked "Hold to ride". `#/welcome`, and the bare address for a new visitor; `src/landing/`, `docs/landing-page.md`.
 
-- **The signature: scrolling rides the road.** The first nine screens are one ride, from golden hour to a finish line at night, played from real frames of the riding world. One caption at a time, top left; live watts in the zone's color, mph, grade, rpm and miles at the foot; the hill profile fills in Olive along the bottom edge. **Skip the ride** is always offered at the start.
-- **Below it, one idea per section,** each with a title in the wordmark's hand: a power slider that lights the night in the zone's color, real workout cards, a sample ride that says it is a sample, Rullo beside Zwift, three steps, questions, one last picture.
-- **No boxes.** Sections are told apart by space. Hairlines only in the comparison and the questions.
-- **One primary: the white pill,** Create free account. The demo ride is a dark pill beside it.
+- **Ordinary scrolling.** Nothing on the page is tied to how far it is scrolled. A section may come up into place once, when it is first seen.
+- **Always by day.** The light page, golden-hour films, at every hour and in either theme. Dark text on the sky at the top left, and the numbers in the picture's own dark-theme colors (`.ww-on-picture`) at its foot.
+- **The signature: a film you can ride.** Hold the round button: the watts climb, the number and the ring take the zone's color, the film speeds up. It asks to be held (one pulsing ring) until someone does. The hills along the foot fill in Olive and are the menu of the film's five parts.
+- **Every title names a thing Rullo does,** in words a rider would use. No slogans: not "The hill pushes back" but "Real hills, real resistance".
+- **Show it working.** A tile lets the visitor do the thing, small: drag a block, tap the phone, read the chart.
+- **What is not built says "Coming later".**
+- **One primary: the Olive pill,** Create free account (cream on the last film). The demo ride is a pale pill beside it.
 - **Claims are facts.** No invented rider counts, reviews or quotes. The comparison says where Zwift wins, and says when its facts were checked.
-- Phone: frames cropped tall, one stat fewer on the ride, the comparison's rows stack.
-- Less motion: one still per caption, nothing pans and nothing fades.
+- Phone: films cropped tall, watts only, tiles in one column, the comparison's rows stack.
+- Less motion: the films wait for Play, nothing pulses, rises or draws itself.
 - **The demo's bar** (`.ww-demo`): a dark pill where the trainer's control stands on the ride, at the foot of every other page. Ease off and Push harder are its pedals.
 
 ## The phone remote (Dec 28, 2026)

@@ -50,7 +50,7 @@ import { account } from './lib/account'
 import { claimAccount, releaseAccount, sync } from './lib/sync'
 import { remoteAvailable } from './lib/remote'
 import { closeRemote, onRemotePage, openRemote, remoteCode, remoteHost } from './lib/remoteRide'
-import { applyTheme, setPageDark } from './lib/theme'
+import { applyTheme, setPageDark, setPageLight } from './lib/theme'
 import * as recorder from './lib/recorder'
 import { canDrawWorld, RIDE_VIEW_LABEL, RIDE_VIEWS, rideView, setRideView, type RideView } from './lib/rideView'
 import { addRider, listRiders, onRiderChanged, removeRider, renameRider, switchRider, switchRiderSignedIn } from './lib/rider'
@@ -353,6 +353,7 @@ export default function App() {
   const profileSection = useProfileSection()
   const ownPage = route === 'profile' && profileSection === 'overview'
   useLayoutEffect(() => {
+    setPageLight(route === 'welcome')
     setPageDark(route !== 'ride')
     // Home is long now: a page opened from the middle of it starts at its own top.
     // Gone back to, it is where it was left.
