@@ -50,6 +50,8 @@ const RIDER_KEYS = [
   'ww.intervalSounds',
   // Light, Dark or Match my computer (`theme.ts`). The script in index.html reads this key too.
   'ww.appearance',
+  // The land the planner was last open on (map/draft.ts): a place, so it stays in this browser.
+  'ww.planAt',
   // The rider's Rullo account (account.ts): their sign-in, kept apart from every other rider's.
   'ww.account',
   // Rides and files the rider deleted, so the account sync deletes its copies too (recorder.ts).

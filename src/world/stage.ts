@@ -10,6 +10,7 @@
  * It only reads the ride. Nothing here can reach the trainer.
  */
 import type { Course } from '../lib/course'
+import { landInTime } from '../lib/map/aroundCourse'
 import type { FriendNow } from './friend'
 import type { Dress } from './rider'
 import type { GhostLook } from './ghosts'
@@ -22,6 +23,8 @@ import type { PastRide } from '../lib/chase'
 import { prefersLessMotion } from '../lib/rideView'
 import { World } from './world'
 
+/** The longest the loading screen waits for the real land around the road. */
+const LAND_WAIT_MS = 3000
 const AWAY_MS = 5 * 60_000
 /** No frame for this long means the window was hidden, not slow. */
 const AWAY_FRAME_MS = 3000
@@ -273,10 +276,13 @@ class Stage {
       canvas.className = 'ww-world-canvas'
       canvas.addEventListener('webglcontextlost', this.lost)
       this.canvas = canvas
+      // Asked for when the road was picked. Not here yet: a moment more, then the land is made up. The ride goes on meanwhile.
+      const real = await landInTime(course, LAND_WAIT_MS)
+      if (job !== this.job || !this.host) return
       this.road = makeRoad(course)
       this.course = course
       this.met = this.meet
-      this.world = new World(canvas, this.road, this.light, this.meet && { at: this.road.fromRide(this.meet.startM), color: this.meet.color, mine: this.meet.mine })
+      this.world = new World(canvas, this.road, this.light, this.meet && { at: this.road.fromRide(this.meet.startM), color: this.meet.color, mine: this.meet.mine }, real)
       if (this.worn) this.world.dress(this.worn.mine, this.worn.friend)
       this.world.director.atLine = this.waiting
       this.world.director.calm = prefersLessMotion()

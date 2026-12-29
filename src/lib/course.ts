@@ -30,6 +30,8 @@ export interface Course {
   /** Where each sample is on the ground: meters east and south of the first one. Only the riding world draws it. */
   x: Float64Array
   z: Float64Array
+  /** Where on Earth the first sample is, so the riding world can bring the real land around it. */
+  origin: { lat: number; lon: number }
 }
 
 function haversine(a: GpxPoint, b: GpxPoint): number {
@@ -143,7 +145,7 @@ export function buildCourse(
     if (dh > 0) ascentM += dh
   }
 
-  return { ...meta, lengthM: s[n - 1], ascentM, s, ele, x: gx, z: gz }
+  return { ...meta, lengthM: s[n - 1], ascentM, s, ele, x: gx, z: gz, origin: { lat: points[0].lat, lon: points[0].lon } }
 }
 
 /** Index of the sample segment containing slope distance pos. */

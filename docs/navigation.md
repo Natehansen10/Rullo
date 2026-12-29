@@ -30,6 +30,7 @@ Change screens with `src/hooks/useRoute.ts` and `src/lib/nav.ts`, or a plain `#/
 | Workouts | `#/workout` | Login | the page before |
 | A workout | `#/workout/<id>` | Login | the page before, else Workouts |
 | Workout builder | `#/workout/build` | Login | the page before, else Workouts |
+| Plan a road | `#/plan` | Login | the page before (Leave, and Use this road, go back to the ride setup or the workout it was opened from), else Home |
 | Ride setup | `#/start/<step>` | Login | the step before, then the page it began on |
 | Ride summary | `#/rides/<id>` | Login | the page before (Home or Profile), else Home |
 | Profile | `#/profile` | Login | the page before |

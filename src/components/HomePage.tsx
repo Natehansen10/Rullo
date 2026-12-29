@@ -11,7 +11,7 @@ import {
 } from '../lib/history'
 import { useDaylight } from '../hooks/useDaylight'
 import { dateOf, hms, miles, setupOf } from '../lib/rideFormat'
-import { profileHref, summaryHref } from '../hooks/useRoute'
+import { href, profileHref, summaryHref } from '../hooks/useRoute'
 import { useToday } from '../hooks/useToday'
 import { BACKUP_NUDGE_RIDES, ridesSinceBackup } from '../lib/backup'
 import { coversFor, heroCover } from '../lib/covers'
@@ -256,6 +256,9 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
                   Change
                 </button>
               )}
+              <a className="pg-ghost" href={href('plan')}>
+                Plan a road
+              </a>
             </div>
           </div>
           {!failed && <Week rides={complete ? rides : null} today={today} />}

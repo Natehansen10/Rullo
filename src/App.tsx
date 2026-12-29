@@ -42,6 +42,7 @@ import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
 import { beforeTrip, go, goProfile, goStart, goSummary, href, inSetup, isRoute, leaveSetup, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId, summaryHref, useWorkoutId, workoutHref, type Route } from './hooks/useRoute'
 import { useAccount } from './hooks/useAccount'
+import { landAround } from './lib/map/aroundCourse'
 import { goBack, leaveTo, pushTo, replaceTo, scrollOnArrival } from './lib/nav'
 import { isWayIn, rememberNext, takeNext, takeSignup } from './lib/session'
 import { downloadBackup, restoreBackup } from './lib/backup'
@@ -69,6 +70,8 @@ const OPEN_ROUTES: readonly Route[] = ['login', 'signup', 'reset', 'welcome', 'p
 
 /** A rider who asks for the landing page (`#/welcome`) from inside the app. */
 const LandingPage = lazy(() => import('./landing/LandingPage'))
+/** The road planner. Its own file, so the app starts without it. */
+const PlanPage = lazy(() => import('./components/PlanPage'))
 
 // The app puts each screen where it was left (see scrollOnArrival), once its lists are drawn.
 window.history.scrollRestoration = 'manual'
@@ -745,6 +748,11 @@ export default function App() {
     const t = setTimeout(() => void import('./world/stage').catch(() => {}), 2500)
     return () => clearTimeout(t)
   }, [view, worldWorks])
+  // The land around the road that was picked is fetched ahead too. The ride never waits for it.
+  const picked = (s.course ?? s.staged.course)?.course ?? null
+  useEffect(() => {
+    if (view === 'world' && worldWorks) void landAround(picked)
+  }, [view, worldWorks, picked])
   /** The world stopped, or never started, on this page: the rider is told why they see Numbers. */
   const [worldLost, setWorldLost] = useState(false)
   const onView = (v: RideView) => {
@@ -937,7 +945,7 @@ export default function App() {
 
   /** Where the wordmark goes. A demo is the ride alone, and signed out there is no app to go to: the landing page. */
   const home = isDemo() || !open ? href('welcome') : href('home')
-  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' ? 'workout' : route} />
+  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' ? 'workout' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1216,6 +1224,23 @@ export default function App() {
         onLeave={() => leaveSetup(beforeTrip(inSetup) ?? href('home'))}
         onBusy={() => leaveSetup(href('ride'))}
       />
+    )
+  }
+
+  // Planning a road: the land is the whole window.
+  if (route === 'plan') {
+    return (
+      <Suspense fallback={null}>
+        <PlanPage
+          s={s}
+          onRide={() => {
+            confirm(null)
+            setAtLine(true)
+            takeDrop()
+            go('ride')
+          }}
+        />
+      </Suspense>
     )
   }
 

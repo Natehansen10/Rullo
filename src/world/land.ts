@@ -2,6 +2,7 @@
 // The road decides the height next to it; noise takes over with distance.
 import { clamp, lerp, ss, noise, fbm } from './noise'
 import { STEP_M, type Road } from './path'
+import type { RealGround } from '../lib/map/aroundCourse'
 
 const CELL = 60,
   REACH = 120,
@@ -18,8 +19,22 @@ export type Rgb = [number, number, number]
 
 export type Land = ReturnType<typeof makeLand>
 
-/** deep: how far the land falls away from high road, 0 to 1, so a climb looks out over a valley. */
-export function makeLand(path: Road, deep = 0) {
+/** Latitude, and how high trees grow there, meters. */
+const TREELINE: [number, number][] = [[0, 3900], [30, 3700], [40, 3300], [46, 2200], [54, 1100], [62, 800], [70, 100]]
+function treeline(lat: number): number {
+  const a = Math.abs(lat)
+  const k = TREELINE.findIndex(([l]) => l > a)
+  if (k < 1) return TREELINE[k === 0 ? 0 : TREELINE.length - 1][1]
+  const [l0, h0] = TREELINE[k - 1]
+  const [l1, h1] = TREELINE[k]
+  return lerp(h0, h1, (a - l0) / (l1 - l0))
+}
+
+/**
+ * deep: how far the land falls away from high road, 0 to 1, so a climb looks out over a valley.
+ * real: the land that is really there. Without it the land is made up.
+ */
+export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
   const floor = path.e.reduce((a, b) => Math.min(a, b), 1e9)
   const { x: PX, z: PZ, e: PE, n } = path
   const cells = new Map<number, number[]>()
@@ -125,7 +140,7 @@ export function makeLand(path: Road, deep = 0) {
 
   // Lakes: beside flat stretches, on the side with more room.
   const lakes: Lake[] = []
-  for (let s = 620; s < path.len - 400; s += 700) {
+  for (let s = 620; s < (real ? 0 : path.len - 400); s += 700) {
     let lo = 1e9,
       hi = -1e9
     for (let q = s - 260; q <= s + 260; q += 40) {
@@ -160,8 +175,75 @@ export function makeLand(path: Road, deep = 0) {
   }
   const lakesBy = (x: number, z: number) => lakeCells.get(key(Math.floor(x / LAKE_CELL), Math.floor(z / LAKE_CELL))) ?? NO_LAKES
 
+  // ---- The real land ----
+  // The map's heights and the road's differ by a few meters. The land near the road takes up the
+  // difference slowly, over hundreds of meters, so the road never ends up on a wall or in a trench.
+  const PULL = 700
+  const pullCells = new Map<number, number[]>()
+  const delta = new Map<number, number>()
+  if (real)
+    for (let i = 0; i < n; i += 8) {
+      const k = key(Math.floor(PX[i] / PULL), Math.floor(PZ[i] / PULL))
+      const c = pullCells.get(k)
+      if (c) c.push(i)
+      else pullCells.set(k, [i])
+    }
+  const pullNodes = new Map<number, number>()
+  function pullNode(i: number, j: number): number {
+    const k = key(i, j)
+    const had = pullNodes.get(k)
+    if (had !== undefined) return had
+    const x = i * NODE,
+      z = j * NODE,
+      ci = Math.floor(x / PULL),
+      cj = Math.floor(z / PULL)
+    let sw = 0,
+      se = 0,
+      best = 1e18
+    for (let a = ci - 1; a <= ci + 1; a++)
+      for (let b = cj - 1; b <= cj + 1; b++)
+        for (const q of pullCells.get(key(a, b)) ?? []) {
+          let d = delta.get(q)
+          if (d === undefined) delta.set(q, (d = PE[q] - path.lift((real as RealGround).at(PX[q], PZ[q]))))
+          const d2 = (PX[q] - x) ** 2 + (PZ[q] - z) ** 2,
+            w = 1 / (d2 + 6400) ** 2
+          if (d2 < best) best = d2
+          sw += w
+          se += w * d
+        }
+    const v = sw > 0 ? (se / sw) * (1 - ss(120, PULL - 80, Math.sqrt(best))) : 0
+    pullNodes.set(k, v)
+    return v
+  }
+  function realHeight(x: number, z: number, res: number, g: RealGround): number {
+    const fx = x / NODE,
+      fz = z / NODE,
+      i = Math.floor(fx),
+      j = Math.floor(fz),
+      u = ss(0, 1, fx - i),
+      v = ss(0, 1, fz - j)
+    const pull = lerp(lerp(pullNode(i, j), pullNode(i + 1, j), u), lerp(pullNode(i, j + 1), pullNode(i + 1, j + 1), u), v)
+    // The map has a height every 100 feet or so: small bumps of our own in between. Never far down under the sea.
+    const there = g.at(x, z)
+    const h = path.lift(g.sea && there < 0 ? Math.max(there, -8) - 0.6 : there) + pull + 1.6 * noise(x / 38, z / 38) + 0.35 * noise(x / 7, z / 7)
+    const r = near(x, z)
+    if (r.d >= REACH) return h
+    const flat = 5.2 + res * 1.42
+    return lerp(lerp(r.e, r.soft, ss(flat, flat + 34, r.d)) - 0.22 - res * 0.035, h, ss(flat, REACH - 4, r.d))
+  }
+  const trees = real ? treeline(real.lat) : 0
+  /** Too high for trees, or in the sea. h is as drawn. */
+  const bare = (x: number, z: number, h: number): boolean => {
+    if (!real) return false
+    const e = path.unlift(h)
+    return (real.sea && e < 1.5) || e + 90 * noise(x / 60, z / 60) > trees
+  }
+  /** Where the sea is drawn, or null. */
+  const sea = real?.sea ? path.lift(0) : null
+
   /** Ground height. res is the mesh spacing, so a coarse mesh keeps clear of the road. */
   function height(x: number, z: number, res = 4): number {
+    if (real) return realHeight(x, z, res, real)
     const b = broad(x, z),
       bd = b.d,
       high = Math.max(0, b.e - floor - 14),
@@ -204,9 +286,15 @@ export function makeLand(path: Road, deep = 0) {
     o[2] = 0.072 // summer grass
     mix3(o, 0.115, 0.185, 0.05, ss(-0.05, 0.3, m + p * 0.06)) // greener hollows
     mix3(o, 0.47, 0.355, 0.13, ss(-0.02, 0.34, -m + p * 0.08) * 0.9) // dry gold
-    const f = forest(x, z)
+    const up = real ? path.unlift(h) + 160 * noise(x / 500, z / 500) : 0
+    const f = forest(x, z) * (real ? 1 - ss(trees - 250, trees + 50, up) : 1)
     mix3(o, 0.045, 0.075, 0.028, f * (far ? 0.85 : 0.5))
     mix3(o, 0.25, 0.215, 0.165, ss(0.17, 0.34, slope)) // bare rock and dirt
+    if (real) {
+      mix3(o, 0.2, 0.18, 0.165, ss(trees - 150, trees + 350, up) * 0.85)
+      mix3(o, 0.86, 0.88, 0.93, ss(trees + 250, trees + 700, up + 200 * noise(x / 900, z / 900)) * ss(0.62, 0.3, slope))
+      if (real.sea) mix3(o, 0.42, 0.36, 0.25, 1 - ss(1, 4, path.unlift(h)))
+    }
     for (const L of lakesBy(x, z))
       if (Math.abs(x - L.x) < L.r * 2 && Math.abs(z - L.z) < L.r * 2)
         mix3(o, 0.3, 0.26, 0.18, 1 - ss(0.4, 1.7, Math.abs(h - L.level)))
@@ -222,5 +310,5 @@ export function makeLand(path: Road, deep = 0) {
   /** Between a lake and the road: kept open so the water shows. */
   const view = (x: number, z: number) => lakesBy(x, z).some((L) => Math.hypot(x - L.x, z - L.z) < L.r * 1.75) && near(x, z).d < 90
 
-  return { floor, view, near, height, color, forest, lakes, wet }
+  return { floor, view, near, height, color, forest, lakes, wet, bare, sea, real: real !== null }
 }

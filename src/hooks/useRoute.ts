@@ -7,7 +7,7 @@ import { leaveTo, previous, pushTo, replaceTo } from '../lib/nav'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -29,6 +29,8 @@ const HASH: Record<Route, string> = {
   welcome: '#/welcome',
   // Setting up a ride, one decision at a time (Dec 28, 2026): `#/start/<step>`. Not a tab.
   start: '#/start',
+  // Planning a road on the real map (Dec 29, 2026). A side trip, not a tab.
+  plan: '#/plan',
 }
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One workout's page: `#/workout/<id>`. `#/workout/build` is the builder. */
@@ -64,6 +66,7 @@ function current(): Route {
   if (h === HASH.reset) return 'reset'
   if (h === HASH.welcome) return 'welcome'
   if (START.test(h)) return 'start'
+  if (h === HASH.plan) return 'plan'
   return h === HASH.ride ? 'ride' : h === HASH.workout || WORKOUT.test(h) ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
@@ -186,6 +189,8 @@ function nameOf(hash: string): string {
   if (SUMMARY.test(hash)) return 'Ride summary'
   if (hash === HASH.profile || hash === EDIT_PROFILE) return 'Profile'
   if (PROFILE.test(hash)) return 'Settings'
+  if (hash === HASH.plan) return 'Planner'
+  if (START.test(hash)) return 'Setup'
   return 'Back'
 }
 
