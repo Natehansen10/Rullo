@@ -28,7 +28,7 @@ const FAMOUS: { name: string; where: string; stops: Stop[] }[] = [
   { name: "Alpe d'Huez", where: 'France. The 21 bends', stops: [{ lat: 45.0553, lon: 6.0303, name: "Le Bourg-d'Oisans" }, { lat: 45.0924, lon: 6.0699, name: "Alpe d'Huez" }] },
   { name: 'Stelvio Pass', where: 'Italy. The north side', stops: [{ lat: 46.6172, lon: 10.5905, name: 'Prato' }, { lat: 46.5287, lon: 10.4533, name: 'Stelvio Pass' }] },
   { name: 'Haleakala', where: 'Hawaii. Sea to summit', stops: [{ lat: 20.8895, lon: -156.474, name: 'Kahului' }, { lat: 20.7137, lon: -156.2506, name: 'Haleakala' }] },
-  { name: 'Alpine Loop', where: 'Utah. Around Timpanogos', stops: [{ lat: 40.4325, lon: -111.745 }, { lat: 40.432, lon: -111.633 }, { lat: 40.392, lon: -111.583 }, { lat: 40.3145, lon: -111.655 }] },
+  { name: 'Alpine Loop', where: 'Utah. Around Timpanogos', stops: [{ lat: 40.4325, lon: -111.745 }, { lat: 40.392, lon: -111.583 }, { lat: 40.3145, lon: -111.655 }] },
 ]
 const LOOPS_MI = [10, 20, 30, 50]
 /** The dot goes along a new road once, this fast, then waits. */
