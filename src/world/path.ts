@@ -36,6 +36,9 @@ export interface Road {
   ele(s: number): number
   /** The real height at s, for signs. The land is drawn steeper than it is, so a hill looks the way it feels. */
   height(s: number): number
+  /** Any real height as it is drawn, and back. */
+  lift(real: number): number
+  unlift(drawn: number): number
   /** Place and heading at s. Writes into `out` when given one. */
   at(s: number, out?: RoadPoint): RoadPoint
   /** A place in the ride (meters along the slope, as the ride counts them) as meters along this road. */
@@ -138,6 +141,8 @@ function make(x: Float64Array, z: Float64Array, real: Float64Array, loop: boolea
     finish,
     ele: (s) => pick(e, s),
     height: (s) => pick(real, s),
+    lift: (v) => low + (v - low) * LIFT,
+    unlift: (v) => low + (v - low) / LIFT,
     at(s, out = newPoint()) {
       out.x = pick(sx, s)
       out.z = pick(sz, s)

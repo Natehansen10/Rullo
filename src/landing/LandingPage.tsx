@@ -142,7 +142,6 @@ export default function LandingPage() {
                 </Rise>
                 <Rise className="ld-full">
                   <StreetMap />
-                  <span className="ld-later">Coming later</span>
                   <h3>Design a route on a real map</h3>
                   <p>Draw a loop on the roads near you, then ride it indoors.</p>
                 </Rise>

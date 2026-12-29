@@ -201,7 +201,7 @@ The Ride screen moves in three cases only: a state changes, a discrete event hap
 - **Ease is `--ww-ease`**, `cubic-bezier(0.2, 0, 0, 1)`. Continuous movement is linear. Breathing is ease-in-out. No bounce, no overshoot, and nothing from Banned.
 - **Live numbers never animate.** Power, cadence, heart rate, speed, distance and time update in place. No digit rolling, no tweening between values. The one thing about a number that may ease is its color, on a state change: the stale gray-out, and the Power number's zone color.
 - **Never show motion the data does not back.** A position eases only up to a reading that has arrived. Stale or paused, a glide finishes at the last real position and stops. Nothing is extrapolated.
-- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (three exceptions: the riding world's canvas, see The riding world; the model on the ride setup, see Setting up a ride; and the landing page's film, whose loop runs only while the film is on screen and playing, see The landing page).
+- **Never faster than the ride.** React draws on the ride snapshot (`TICK_MS`, 250ms, in `src/lib/ride.ts`) and on a reading. Motion between two draws belongs to CSS. No animation loop in JavaScript and no new dependency (four exceptions: the riding world's canvas, see The riding world; the model on the ride setup, see Setting up a ride; the mountain in the planner, see Planning a road, which draws only while something moves; and the landing page's film, whose loop runs only while the film is on screen and playing, see The landing page).
 - **A theme switch does not animate.** Light to Dark is not a state change. For two frames no color eases (`data-theme-switch`), so the page changes in one step and not piece by piece. A glide under way carries on. There is no page-wide transition, in either direction.
 - **`prefers-reduced-motion`: everything snaps and nothing loops.** The `@media` block in `tokens.css` sets every duration to 0 and turns off the press scale, breathing, every enter and fade, the glide and the sliding chip.
 
@@ -351,6 +351,8 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 - **Reduced motion** starts on Numbers. In the world, the camera then stays behind the rider and there are no rings, rain, confetti or fireworks.
 - **Fallback.** Where 3D cannot be drawn, or stops, the Ride tab shows Numbers and a notice says why.
 
+- **The land is the real one (Dec 29, 2026)** on a course from a GPX file, a planned road and Montana: real heights, trees up to the tree line for that latitude, then rock, then snow, and the sea where there is one. On the flat road and Test Hills, or when the heights do not arrive within 3 seconds, the land is made up as before. The ride never waits for it.
+
 ## The login page (Dec 28, 2026)
 
 Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `src/components/LoginPage.tsx`, `src/styles/login.css`.
@@ -374,10 +376,22 @@ Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `
 - The model turns slowly, because it is a thing to look around. Drag turns it. It is still with reduced motion.
 - Every number and sentence beside the model is worked out from the road, the workout and this rider (`src/lib/ridePreview.ts`). The land away from the road is made up, as in the riding world.
 - The first setup step has the rider themselves on the road, as on their profile, in the jersey they pick. The other setup steps sit on the start picture. At the trainer the picture is dark, and the rider's own watts light it.
-- The sky behind the model has its own tokens (`--ww-table-*`). Use them nowhere else.
+- The sky behind the model has its own tokens (`--ww-table-*`). The planner's mountain stands under the same sky. Use them nowhere else.
 - Where 3D cannot be drawn, the start picture takes the model's place and everything else works.
 
 **The start line for one.** From here a rider on their own also waits under the arch: "Andiamo.", then Connect or Start, then 3, 2, 1. Any other way to the Ride tab is unchanged.
+
+## Planning a road (Dec 29, 2026)
+
+`#/plan` (`PlanPage`, `plan.css`, `src/world/planner.ts`). Nate picked "The mountain". Always dark, no tabs, the whole window. `docs/plan-a-ride.md` has the rest.
+
+- **The signature: the mountain.** The real land, anywhere on Earth, cut into stacked layers like paper. The road lies on it as a ribbon. Tap the land to extend the road, pull the road to reshape it, drag to turn the land. Ride it drops the camera onto the start line.
+- By day the layers run from valley green through rust to snow under the evening sky; at night they are blue lines on ink. Same clock as the world.
+- The steepness of the road has its own colors, `--ww-steep-0` to `--ww-steep-3` (flat or down, 3%, 6%, 9% and up), on the ribbon and on the profile at the foot. They are not power zones: never mix the two on one drawing. The key beside the numbers says what they mean.
+- One white button: Ride it, or Use this road when the page was opened from the ride setup or a workout.
+- The land stays clear of the words: it moves up when the numbers and the profile are there, and the ink veil sits under them.
+- Names on the land are places and summits, and never overlap. "© OpenStreetMap contributors" stays in the corner and opens all the credits. Never take it off.
+- Phone: the land on top, everything else in one column under it.
 
 ## The landing page (Dec 28, 2026; redone Dec 29, 2026)
 

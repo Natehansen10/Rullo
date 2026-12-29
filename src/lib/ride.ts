@@ -2140,6 +2140,13 @@ export class RideController {
     }
   }
 
+  /** A road from the planner: saved, listed and picked like an imported one. Returns its id, or null with a notice. */
+  addPlannedCourse = async (gpx: string): Promise<string | null> => {
+    const had = new Set(this.courses.map((c) => c.id))
+    await this.importCourse(new File([gpx], 'road.gpx'))
+    return this.courses.find((c) => !had.has(c.id))?.id ?? null
+  }
+
   removeCourse = async (id: string) => {
     const c = this.courses.find((x) => x.id === id)
     if (!c || c.source !== 'imported' || !this.canChoose()) return

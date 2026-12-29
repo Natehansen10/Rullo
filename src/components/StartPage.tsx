@@ -12,7 +12,7 @@ import { INTENSITY_MAX_PCT, INTENSITY_MIN_PCT } from '../config'
 import { useDaylight } from '../hooks/useDaylight'
 import { ride } from '../hooks/useRide'
 import { replaceTo } from '../lib/nav'
-import { goStart, useStartStep, type StartStep } from '../hooks/useRoute'
+import { goStart, href, useStartStep, type StartStep } from '../hooks/useRoute'
 import { useRiderLook } from '../hooks/useRiderLook'
 import { useTogether } from '../hooks/useTogether'
 import type { Course } from '../lib/course'
@@ -564,6 +564,9 @@ function RoadStep({ s, go }: { s: RideSnapshot; go: Go }) {
   return (
     <>
       <h1>Which road?</h1>
+      <a className="pg-ghost st-small pl-entry" href={href('plan')}>
+        Plan a road anywhere
+      </a>
       <div className="st-list" role="radiogroup" aria-label="Road" onKeyDown={onArrows}>
         {s.courses.map((c) => (
           <Choice key={c.id} on={id === c.id} onPick={() => id !== c.id && void ride.stageCourse(c.id)}>

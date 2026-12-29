@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useDaylight } from '../hooks/useDaylight'
 import { href, useBackName, workoutHref } from '../hooks/useRoute'
@@ -324,10 +324,16 @@ function Detail({ s, notice, w, cover, onBack, onStageCourse, onStartMi, onRide,
 /** The road to ride it on: flat, or a course, and where on it to start. */
 function Roads({ s, onStageCourse, onStartMi }: { s: RideSnapshot; onStageCourse: (id: string | null) => void; onStartMi: (mi: number) => void }) {
   const road = s.staged.course
+  const list = useRef<HTMLDivElement>(null)
+  // Back from the planner with a new road, which is last in the list: it is in sight.
+  useEffect(() => {
+    const picked = list.current?.querySelector<HTMLElement>('[aria-checked="true"]')
+    if (list.current && picked) list.current.scrollTop = picked.offsetTop - list.current.offsetTop - 8
+  }, [])
   return (
     <div className="pg-roads">
       <span className="pg-eyebrow">Ride it on</span>
-      <div role="radiogroup" aria-label="Road" className="pg-roads-list">
+      <div role="radiogroup" aria-label="Road" className="pg-roads-list" ref={list}>
         <button type="button" role="radio" aria-checked={!road} onClick={() => onStageCourse(null)}>
           <span className="pg-road-line" />
           <b>Flat road</b>
@@ -343,6 +349,9 @@ function Roads({ s, onStageCourse, onStartMi }: { s: RideSnapshot; onStageCourse
           </button>
         ))}
       </div>
+      <a className="pg-ghost st-small pl-entry" href={href('plan')}>
+        Plan a road anywhere
+      </a>
       {road && <StartMile key={road.course.id} road={road} onStartMi={onStartMi} />}
     </div>
   )

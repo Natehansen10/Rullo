@@ -87,6 +87,20 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
             <Item>Anyone who has the link can open that ride, so send it only to the person you ride with. Every invite has a new link.</Item>
           </ul>
         </Part>
+        <Part title="Planning a road, and the real land around it">
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            <Item>
+              The map services below answer your browser directly, so each sees your internet address and what you ask for. None of them gets your name, your email or
+              your rides.
+            </Item>
+            <Item>A search you send with Enter goes to Nominatim, the search of OpenStreetMap.</Item>
+            <Item>The places you tap go to a route finder run by FOSSGIS, a German OpenStreetMap group, to find the road between them.</Item>
+            <Item>The piece of the map you look at comes from OpenFreeMap, and how high the ground is from a public set on Amazon's servers.</Item>
+            <Item>Start where I am asks your browser where you are, only when you press it. That place starts your road, so it goes to the services above, and nowhere else.</Item>
+            <Item>Riding an imported or planned course asks Amazon's servers for the ground around that road, so the mountains are the real ones.</Item>
+            <Item>A road you save is kept like any other course.</Item>
+          </ul>
+        </Part>
         <Part title="Where it is kept">
           <p className="text-fg-muted">
             In Rullo's database and file storage at Supabase, a hosting service, in the United States. It is sent over an encrypted connection. Each
@@ -134,7 +148,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           </p>
         </Part>
       </div>
-      <p className="font-mono text-mono text-fg-subtle">Last changed December 28, 2026</p>
+      <p className="font-mono text-mono text-fg-subtle">Last changed December 29, 2026</p>
     </div>
   )
 }

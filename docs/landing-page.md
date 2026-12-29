@@ -16,7 +16,7 @@ Dec 29, 2026. He turned that down: "It's not smooth, it is hard to read". He lov
 
 - **The film at the top** (`src/landing/Hero.tsx`) plays by itself in five parts, ten seconds each: your trainer, real hills, your course, a friend, Strava. The hills at the foot are the menu of the parts.
 - **Hold to ride:** holding the round button (or Space or Enter on it) brings up the watts, the color of their zone and the speed of the film. Speed comes from the app's own physics; the rider is made up (250 W FTP).
-- **What you can do:** a workout whose blocks can be dragged, a phone that can be tapped, a course, a friend, past rides, Strava, and the map. **Design a route on a real map is not built**, so it says "Coming later". Take that off when it ships.
+- **What you can do:** a workout whose blocks can be dragged, a phone that can be tapped, a course, a friend, past rides, Strava, and the map. Design a route on a real map shipped on Dec 29, 2026 (`docs/plan-a-ride.md`), so its "Coming later" is gone.
 - **Read any second of your ride:** a sample chart that is read by pointing, touching or the arrow keys.
 - Then Rullo or Zwift, three steps on picture cards, questions, and one last film.
 - The header scrolls away with the film. It used to follow, and lay over other words.

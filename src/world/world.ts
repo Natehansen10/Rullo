@@ -8,6 +8,7 @@ import { clamp, lerp, ss, noise, fbm, ridged, rng } from './noise'
 import { makeLand, type Land, type Rgb } from './land'
 import { newPoint, type Road, type RoadPoint } from './path'
 import { spruce, aspen, tuft, flowers, rock } from './plants'
+import type { RealGround } from '../lib/map/aroundCourse'
 import type { Daylight } from '../lib/daylight'
 import { Director } from './camera'
 import { DETAILS, type Detail } from './detail'
@@ -31,6 +32,11 @@ const GRASS_SEG = 10
 /** The land beyond that: squares across, and the size of one. */
 const FAR_N = 92
 const FAR_STEP = 132
+/** The ring of far ranges: points around, and rows out. */
+const RING_A = 720
+const RING_R = 60
+/** Real ranges begin further in, because they stay put while the rider moves on, and reach further out. */
+const ringRadius = (row: number, real: boolean) => (real ? 4700 + (row / RING_R) ** 1.3 * 13600 : 5600 + (row / RING_R) ** 1.25 * 10500)
 /** The rider's line: meters right of the middle of the road. */
 const RIDE_SIDE = 1.35
 /** The trail of light: points it holds, and the most meters between two (so it bends with the road). About 15 miles. */
@@ -153,6 +159,12 @@ export class World {
   private readonly sun = new THREE.DirectionalLight()
   private readonly hemi = new THREE.HemisphereLight()
   private readonly range: THREE.Mesh
+  private ocean: THREE.Mesh | null = null
+  /** Real ranges stay where they are and are built again as the rider moves on: how far that has got, and for where. */
+  private rangeRow = -1
+  private rangeAt = { x: 1e9, z: 1e9 }
+  private rangeNext = { x: 0, z: 0 }
+  private rangeSpare: { position: THREE.BufferAttribute; normal: THREE.BufferAttribute; color: THREE.BufferAttribute } | null = null
   private readonly mats: Materials
   private readonly trees: Record<TreeSet, THREE.InstancedMesh>
   private readonly gTuft = tuft(9, 11)
@@ -204,9 +216,9 @@ export class World {
   private readonly S = new THREE.Vector3()
   private readonly UP = new THREE.Vector3(0, 1, 0)
 
-  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: Daylight = 'day', meet: { at: number; color: string; mine: string } | null = null) {
+  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: Daylight = 'day', meet: { at: number; color: string; mine: string } | null = null, real: RealGround | null = null) {
     this.path = path
-    this.land = makeLand(path, 0.9)
+    this.land = makeLand(path, 0.9, real)
     this.tops = tops(path)
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
     this.post = new Post(r, style)
@@ -567,8 +579,8 @@ export class World {
 
   /** A ring of far ranges that travels with the rider, so it never gets closer. */
   private mountains(): THREE.Mesh {
-    const A = 720,
-      R = 60,
+    const A = RING_A,
+      R = RING_R,
       P: number[] = [],
       Cc: number[] = [],
       I: number[] = [],
@@ -576,9 +588,14 @@ export class World {
     for (let j = 0; j <= R; j++)
       for (let i = 0; i <= A; i++) {
         const a = ((i % A) / A) * Math.PI * 2,
-          r = 5600 + (j / R) ** 1.25 * 10500,
+          r = ringRadius(j, this.land.real),
           x = Math.cos(a) * r,
           z = Math.sin(a) * r
+        if (this.land.real) {
+          P.push(x, 0, z)
+          hs.push(0)
+          continue
+        }
         const tall = 0.42 + 0.75 * ss(-0.35, 0.4, fbm(Math.cos(a) * 1.7 + 3, Math.sin(a) * 1.7, 3))
         const h =
           -160 + ss(0, 0.62, j / R) * (320 + 3300 * tall * ridged(x / 4600 + 9, z / 4600, 7)) * (1 - 0.6 * ss(0.8, 1, j / R))
@@ -640,6 +657,12 @@ export class World {
           #include <colorspace_fragment>
         }`,
     })
+    if (this.land.sea !== null) {
+      this.ocean = new THREE.Mesh(new THREE.CircleGeometry(17000, 64).rotateX(-Math.PI / 2), m)
+      this.ocean.position.y = this.land.sea
+      this.ocean.frustumCulled = false
+      this.scene.add(this.ocean)
+    }
     for (const L of this.land.lakes) {
       const w = new THREE.Mesh(new THREE.CircleGeometry(L.r * 1.5, 40).rotateX(-Math.PI / 2), m)
       w.position.set(L.x, L.level, L.z)
@@ -749,6 +772,7 @@ export class World {
         if (near < (lone ? 34 : 19)) continue
         const h = land.height(x, z, 4)
         if (land.wet(x, z, h)) continue
+        if (pick < 0.985 && land.bare(x, z, h)) continue
         if (pick >= 0.985) {
           T.push({
             k: 'rock',
@@ -1173,6 +1197,77 @@ export class World {
     return far
   }
 
+  /** The real ranges around the rider, a few rows at a time. Returns 1 while there is more to do. */
+  private updateRange(budget: number): number {
+    if (!this.land.real) return 0
+    const t0 = performance.now()
+    const A = RING_A
+    const R = RING_R
+    const W = A + 1
+    const g = this.range.geometry
+    if (this.rangeRow < 0) {
+      if (Math.hypot(this.cam.x - this.rangeAt.x, this.cam.z - this.rangeAt.z) < 600) return 0
+      this.rangeNext = { x: this.cam.x, z: this.cam.z }
+      this.rangeRow = 0
+      const spare = (k: string) => (g.getAttribute(k) as THREE.BufferAttribute).clone()
+      this.rangeSpare ??= { position: spare('position'), normal: spare('normal'), color: spare('color') }
+    }
+    const S = this.rangeSpare as NonNullable<typeof this.rangeSpare>
+    const { x: cx, z: cz } = this.rangeNext
+    const p = S.position
+    while (this.rangeRow <= R && performance.now() - t0 < budget) {
+      const j = this.rangeRow++
+      const r = ringRadius(j, true)
+      // Under the edge of the detailed land it sits lower, so it never pokes through.
+      const sink = r < 6700 ? 90 : 0
+      for (let i = 0; i <= A; i++) {
+        const q = j * W + i
+        p.setY(q, i === A ? p.getY(j * W) : this.land.height(cx + p.getX(q), cz + p.getZ(q), 16) - sink)
+      }
+    }
+    if (this.rangeRow <= R) return 1
+    const c: Rgb = [0, 0, 0]
+    while (this.rangeRow <= 2 * R + 1 && performance.now() - t0 < budget) {
+      const j = this.rangeRow++ - R - 1
+      const j0 = Math.max(0, j - 1)
+      const j1 = Math.min(R, j + 1)
+      for (let i = 0; i <= A; i++) {
+        const q = j * W + i
+        const a0 = j * W + ((i + A - 1) % A)
+        const a1 = j * W + ((i + 1) % A)
+        const b0 = j0 * W + i
+        const b1 = j1 * W + i
+        // Two edges across the point, and the way up from both.
+        const ux = p.getX(a1) - p.getX(a0)
+        const uy = p.getY(a1) - p.getY(a0)
+        const uz = p.getZ(a1) - p.getZ(a0)
+        const vx = p.getX(b1) - p.getX(b0)
+        const vy = p.getY(b1) - p.getY(b0)
+        const vz = p.getZ(b1) - p.getZ(b0)
+        let nx = uy * vz - uz * vy
+        let ny = uz * vx - ux * vz
+        let nz = ux * vy - uy * vx
+        const l = (Math.hypot(nx, ny, nz) || 1) * (ny < 0 ? -1 : 1)
+        nx /= l
+        ny /= l
+        nz /= l
+        S.normal.setXYZ(q, nx, ny, nz)
+        this.land.color(cx + p.getX(q), cz + p.getZ(q), p.getY(q), 1 - ny, c, true)
+        S.color.setXYZ(q, c[0], c[1], c[2])
+      }
+    }
+    if (this.rangeRow <= 2 * R + 1) return 1
+    for (const k of ['position', 'normal', 'color'] as const) {
+      const shown = g.getAttribute(k) as THREE.BufferAttribute
+      shown.array.set(S[k].array)
+      shown.needsUpdate = true
+    }
+    this.range.position.set(cx, 0, cz)
+    this.rangeAt = this.rangeNext
+    this.rangeRow = -1
+    return 0
+  }
+
   private updateFar(budget: number) {
     const W = FAR_N + 1
     const st = FAR_STEP
@@ -1244,7 +1339,7 @@ export class World {
       const a = this.updateChunks(24),
         b = this.slide(this.segs, SEG, 120, 1000, this.buildSeg, 3),
         c = this.slide(this.grass, GRASS_SEG, 20, 150, this.buildGrass, 1),
-        d = this.updateFar(14) * 30,
+        d = this.updateFar(14) * 30 + this.updateRange(14) * 40,
         left = a + b + c * 3 + d
       total = Math.max(total, left)
       if (!onProgress(1 - left / Math.max(1, total))) return false
@@ -1252,7 +1347,8 @@ export class World {
       await new Promise((r) => setTimeout(r))
     }
     this.placeTrees()
-    this.range.position.y = this.cam.y
+    if (!this.land.real) this.range.position.y = this.cam.y
+    this.ocean?.position.setComponent(0, this.cam.x).setComponent(2, this.cam.z)
     return true
   }
 
@@ -1370,7 +1466,7 @@ export class World {
     this.slide(this.segs, SEG, 120, 1000, this.buildSeg, 1)
     this.plant()
     this.updateChunks(2)
-    this.updateFar(1)
+    if (!this.updateFar(1)) this.updateRange(1)
     this.placeTrees()
     for (const [k, g] of this.grass) {
       const m = g.children[0] as THREE.InstancedMesh,
@@ -1386,7 +1482,8 @@ export class World {
       q = (170 / this.detail.shadow) * 8
     this.sun.target.position.set(Math.round(tx / q) * q, this.cam.y, Math.round(tz / q) * q)
     this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 420)
-    this.range.position.set(c.x, lerp(this.range.position.y, this.cam.y, 0.002), c.z)
+    this.ocean?.position.setComponent(0, c.x).setComponent(2, c.z)
+    if (!this.land.real) this.range.position.set(c.x, lerp(this.range.position.y, this.cam.y, 0.002), c.z)
     const sp = this.V.copy(dir).multiplyScalar(5000).add(c).project(this.camera)
     this.post.sun.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, sp.z)
     const on = sp.z < 1 && Math.abs(sp.x) < 1.5

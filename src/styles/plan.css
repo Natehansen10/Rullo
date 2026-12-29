@@ -1,0 +1,159 @@
+/*
+ * Planning a road (#/plan; Dec 29, 2026). Nate picked "The mountain": the real
+ * land as stacked layers fills the window, and the road is drawn on it.
+ * Always dark, like the pages. One primary: the white pill (.pg-cta).
+ * docs/plan-a-ride.md.
+ */
+.pl-app {
+  --pg-ink: var(--ww-veil);
+  --st-ink: var(--ww-veil);
+  --pl-ink: var(--ww-veil);
+  --pl-pad: clamp(16px, 3.2vw, 64px);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--ww-fg);
+  font-size: 16px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  background: radial-gradient(90% 80% at 62% 44%, var(--ww-table-night-1), var(--ww-table-night-2) 55%, var(--ww-table-night-3));
+}
+.pl-app[data-light='day'] { background: linear-gradient(var(--ww-table-day-1), var(--ww-table-day-2) 46%, var(--ww-table-day-3) 62%, var(--ww-table-day-4)); }
+.pl-app button { cursor: pointer; }
+.pl-app button:disabled { cursor: default; opacity: 0.6; }
+.pl-app i { font-style: normal; }
+.pl-app .st-small { flex: none; display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 22px; font-size: 14px; }
+.pl-app .pg-ghost[aria-pressed='true'] { background: var(--ww-fg); color: var(--pl-ink); }
+
+.pl-land, .pl-land canvas, .pl-marks, .pl-veil { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pl-land { z-index: -3; }
+.pl-land canvas { touch-action: none; cursor: crosshair; }
+.pl-marks { z-index: -2; overflow: hidden; pointer-events: none; }
+.pl-marks > * { position: absolute; top: 0; left: 0; opacity: 0; white-space: nowrap; transition: opacity 200ms; }
+.pl-place { font-size: 13px; font-weight: 600; text-shadow: 0 0 6px var(--pl-ink), 0 0 2px var(--pl-ink); }
+.pl-place::before { content: ''; position: absolute; bottom: 0; left: 0; width: 1px; height: 18px; background: var(--ww-fg); }
+.pl-place span { position: absolute; bottom: 20px; left: 0; translate: -50% 0; }
+.pl-place[data-peak] span { font: italic 400 21px / 1 var(--ww-font-display); }
+.pl-pin { width: 22px; height: 22px; margin: -11px; border: 5px solid var(--ww-fg); border-radius: 50%; background: var(--pl-ink); }
+.pl-pin b { position: absolute; bottom: 24px; left: 50%; translate: -50% 0; padding: 4px 12px; border-radius: 14px; font-size: 13px; background: var(--ww-fg); color: var(--pl-ink); }
+.pl-dot { width: 26px; height: 26px; margin: -13px; border: 5px solid var(--pl-ink); border-radius: 50%; outline: 2px solid var(--ww-fg); background: var(--ww-accent-on-dark); }
+.pl-veil {
+  z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(color-mix(in srgb, var(--pl-ink) 50%, transparent), transparent 18%),
+    radial-gradient(52% 58% at 100% 80%, color-mix(in srgb, var(--pl-ink) 88%, transparent) 36%, transparent),
+    linear-gradient(to right, color-mix(in srgb, var(--pl-ink) 86%, transparent) 8%, color-mix(in srgb, var(--pl-ink) 56%, transparent) 28%, transparent 48%),
+    linear-gradient(to top, var(--pl-ink), color-mix(in srgb, var(--pl-ink) 30%, transparent) 22%, transparent 34%);
+}
+/* The camera is falling to the start: everything else gets out of the way. */
+.pl-top, .pl-panel, .pl-side, .pl-foot, .pl-veil, .pl-marks, .pl-zoom, .pl-credits { transition: opacity 250ms; }
+.pl-app[data-falling] :is(.pl-top, .pl-panel, .pl-side, .pl-foot, .pl-veil, .pl-marks, .pl-zoom, .pl-credits) { opacity: 0; pointer-events: none; }
+
+/* ---- The top ---- */
+.pl-top { z-index: 3; grid-column: 1 / -1; display: flex; align-items: center; gap: 16px 24px; padding: 20px var(--pl-pad); pointer-events: none; }
+.pl-top > * { pointer-events: auto; }
+.pl-top .ww-wordmark { flex: none; height: 28px; }
+.pl-leave { margin-left: auto; }
+.pl-find { position: relative; flex: 0 1 380px; min-width: 0; }
+.pl-find svg { position: absolute; top: 11px; left: 16px; width: 22px; fill: none; stroke: var(--ww-fg); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.pl-find input { width: 100%; height: 44px; padding: 0 18px 0 48px; border: 1px solid transparent; border-radius: 22px; font-size: 16px; color: var(--ww-fg); background: color-mix(in srgb, var(--ww-fg) 13%, var(--pl-ink)); outline: none; }
+.pl-find input:focus { border-color: var(--ww-fg); }
+.pl-find input::placeholder { color: var(--ww-fg-muted); }
+.pl-hits { position: absolute; top: 52px; right: 0; left: 0; overflow: hidden; border-radius: 18px; background: var(--pl-ink); }
+.pl-hits button { display: grid; width: 100%; padding: 10px 18px; text-align: left; }
+.pl-hits button:hover, .pl-hits button:focus-visible { background: color-mix(in srgb, var(--ww-fg) 13%, var(--pl-ink)); outline: none; }
+.pl-hits :is(b, i) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-hits b { font-weight: 600; }
+.pl-hits i, .pl-hits p { font-size: 14px; color: var(--ww-fg-muted); }
+.pl-hits p { margin: 0; padding: 12px 18px; }
+
+/* ---- What to do next ---- */
+.pl-panel, .pl-side { pointer-events: none; }
+.pl-panel > *, .pl-side > * { pointer-events: auto; }
+.pl-panel { grid-row: 2; grid-column: 1 / -1; align-self: end; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding: 0 var(--pl-pad) 30px; }
+.pl-panel > * { max-width: 100%; animation: pl-in 500ms var(--ww-ease) both; }
+@keyframes pl-in { from { opacity: 0; translate: 0 14px; } }
+.pl-panel h1 { max-width: 560px; margin: 0; font: italic 400 clamp(44px, 4.9vw, 84px) / 0.96 var(--ww-font-display); letter-spacing: -0.015em; text-wrap: balance; }
+.pl-panel p { max-width: 400px; margin: 0; font-size: 18px; color: var(--ww-fg-muted); }
+.pl-panel .pl-note { font-size: 16px; font-weight: 600; color: var(--ww-fg); }
+/* The name grows with what is written: the hidden copy sets the size. */
+.pl-title { position: relative; }
+.pl-title span { visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pl-title textarea { position: absolute; inset: 0 -0.12em -0.12em 0; padding: 0; border: 0; border-radius: 6px; overflow: hidden; resize: none; font: inherit; letter-spacing: inherit; text-wrap: balance; overflow-wrap: anywhere; color: inherit; background: none; outline-offset: 6px; cursor: text; }
+.pl-row { max-width: 540px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pl-row .st-link { margin-left: 10px; }
+.pl-list { display: grid; width: 400px; margin-left: -12px; }
+.pl-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 12px; border-radius: 14px; text-align: left; }
+.pl-list button:hover { background: color-mix(in srgb, var(--ww-fg) 12%, transparent); }
+.pl-list b { font-weight: 600; }
+.pl-list i { font-size: 14px; color: var(--ww-fg-muted); }
+
+/* ---- What the road comes to ---- */
+.pl-side { grid-row: 2; grid-column: 2; align-self: end; padding: 0 var(--pl-pad) 34px 0; text-align: right; }
+.pl-side > div { display: flex; justify-content: flex-end; gap: 34px; }
+.pl-side span { font-size: 14px; }
+.pl-side b { display: block; font-size: 38px; font-weight: 700; font-stretch: 112%; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; color: var(--ww-fg); }
+.pl-side p { max-width: 340px; margin: 12px 0 0 auto; font-size: 18px; font-weight: 600; text-wrap: balance; }
+.pl-side .pl-key { gap: 14px; margin-top: 10px; }
+.pl-key span::before { content: ''; display: inline-block; width: 18px; height: 5px; margin-right: 6px; border-radius: 3px; background: var(--c); vertical-align: middle; }
+.pl-zoom { position: absolute; top: 84px; right: var(--pl-pad); display: grid; gap: 6px; }
+.pl-zoom button { width: 44px; height: 44px; border-radius: 22px; font-size: 22px; line-height: 1; background: color-mix(in srgb, var(--ww-fg) 13%, var(--pl-ink)); }
+.pl-zoom button:hover { background: color-mix(in srgb, var(--ww-fg) 22%, var(--pl-ink)); }
+
+.pl-foot { position: relative; grid-row: 3; grid-column: 1 / -1; height: clamp(92px, 16vh, 160px); cursor: ew-resize; touch-action: none; }
+.pl-foot svg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: bottom; animation: pl-rise 700ms var(--ww-ease); }
+@keyframes pl-rise { from { scale: 1 0; opacity: 0; } }
+.pl-foot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.pl-foot:has(input:focus-visible) { outline: 3px solid var(--ww-fg); outline-offset: -3px; }
+.pl-head { position: absolute; top: -6px; bottom: 0; width: 2px; background: var(--ww-fg); pointer-events: none; }
+.pl-head span { position: absolute; bottom: 30px; padding: 4px 12px; border-radius: 14px; font-size: 13px; font-weight: 700; white-space: nowrap; background: var(--ww-fg); color: var(--pl-ink); }
+.pl-head span:empty { display: none; }
+
+.pl-credits { position: absolute; right: 0; bottom: 0; z-index: 2; max-width: 560px; font-size: 12px; color: var(--ww-fg-muted); }
+.pl-credits summary { width: fit-content; margin-left: auto; padding: 4px 10px; border-radius: 8px 0 0; list-style: none; cursor: pointer; background: color-mix(in srgb, var(--pl-ink) 72%, transparent); }
+.pl-credits summary::-webkit-details-marker { display: none; }
+.pl-credits summary:hover { color: var(--ww-fg); }
+.pl-credits div { display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; padding: 14px 16px; background: var(--pl-ink); }
+.pl-credits[open] { display: flex; flex-direction: column-reverse; }
+.pl-credits p { margin: 0; }
+.pl-credits a { color: var(--ww-fg); }
+
+/* The way in from other pages. */
+a.pl-entry { display: inline-flex; align-items: center; align-self: flex-start; height: 42px; padding: 0 20px; font-size: 14px; }
+
+@media (max-width: 760px) {
+  .pl-app { grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+  .pl-top { gap: 10px; padding-block: 12px; }
+  .pl-top .ww-wordmark { height: 22px; }
+  .pl-find { flex: 1; }
+  .pl-app .pl-leave { padding: 0 14px; }
+  .pl-panel { gap: 12px; padding-bottom: 36px; }
+  .pl-app[data-road] .pl-panel { padding-bottom: 14px; }
+  .pl-panel h1 { font-size: 40px; }
+  .pl-app[data-road] .pl-panel h1 { font-size: 30px; }
+  .pl-panel p { font-size: 16px; }
+  .pl-list { width: calc(100% + 24px); }
+  .pl-list button { padding: 8px 12px; }
+  .pl-side { grid-row: 3; grid-column: 1; padding: 0 var(--pl-pad) 10px; text-align: left; }
+  .pl-side > div { justify-content: space-between; gap: 12px; }
+  .pl-side b { font-size: 26px; }
+  .pl-side p { max-width: none; margin: 6px 0 0; font-size: 15px; }
+  .pl-side .pl-key { display: none; }
+  .pl-foot { grid-row: 4; height: 84px; }
+  .pl-zoom { display: none; }
+  .pl-app .pg-cta, .pl-app .pg-ghost:not(.st-small) { min-width: 0; height: 52px; padding: 0 26px; }
+  .pl-row .st-small { height: 40px; padding: 0 14px; }
+  .pl-veil {
+    background:
+      linear-gradient(color-mix(in srgb, var(--pl-ink) 50%, transparent), transparent 18%),
+      linear-gradient(to top, var(--pl-ink) 12%, color-mix(in srgb, var(--pl-ink) 70%, transparent) 34%, transparent 58%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-panel > *, .pl-foot svg { animation: none; }
+  .pl-top, .pl-panel, .pl-side, .pl-foot, .pl-veil, .pl-marks, .pl-marks > *, .pl-zoom, .pl-credits { transition: none; }
+}

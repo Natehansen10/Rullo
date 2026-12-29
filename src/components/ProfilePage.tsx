@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { POSITIONS, type Position } from '../config'
-import { EDIT_PROFILE, PROFILE_SECTIONS, profileHref, type ProfileSection } from '../hooks/useRoute'
+import { EDIT_PROFILE, go, PROFILE_SECTIONS, profileHref, type ProfileSection } from '../hooks/useRoute'
 import { useRiderLook } from '../hooks/useRiderLook'
 import { useDaylight } from '../hooks/useDaylight'
 import { BACKUP_NUDGE_RIDES, lastBackupAt, ridesSinceBackup } from '../lib/backup'
@@ -718,6 +718,7 @@ export function ProfilePage({
                   items={courses
                     .filter((c) => c.source === 'imported')
                     .map((c) => ({ id: c.id, name: c.name, meta: `${c.lengthMi.toFixed(1)} mi · ${Math.round(c.ascentFt).toLocaleString()} ft climbing` }))}
+                  extra={{ label: 'Plan a road', onClick: () => go('plan') }}
                   disabled={!editable}
                   onImport={onImportCourse}
                   onRemove={onRemoveCourse}
