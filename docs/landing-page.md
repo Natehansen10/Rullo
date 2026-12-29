@@ -1,6 +1,8 @@
 # Landing page
 
-Dec 28, 2026. Nate asked for a promotional page with images of the app, what it does, how it compares with Zwift, charts and a demo, that gets people to sign up. He was shown two mockups and picked "The page is a ride" over a simple one.
+Dec 28, 2026. Nate asked for a promotional page with images of the app, what it does, how it compares with Zwift, charts and a demo, that gets people to sign up. The first version was a ride that scrolling played.
+
+Dec 29, 2026. He turned that down: "It's not smooth, it is hard to read". He loves animation but wants no scrolling effect, and daytime colors on this page. From two new mockups he picked **"Hold to ride"**, with new words: every title names something Rullo does. "The hill pushes back" said nothing to him.
 
 ## Who sees it
 
@@ -10,23 +12,26 @@ Dec 28, 2026. Nate asked for a promotional page with images of the app, what it 
 - Since the login rule of Dec 28, 2026 (`docs/navigation.md`): a browser that is signed in opens the app, one that used Rullo but is signed out opens the login page, and nothing on the landing page leads into the app without an account. The demo is the ride and its summary only.
 - `src/Root.tsx` decides. The page and the app are separate downloads. Once the app is on it stays on, so a ride under way is never lost to the landing page.
 
-## The ride
+## The page
 
-212 frames, shot inside the riding world in 4K. A canvas draws the one for the place scrolled to (`src/landing/scrub.ts`). There are two sets:
+- **The film at the top** (`src/landing/Hero.tsx`) plays by itself in five parts, ten seconds each: your trainer, real hills, your course, a friend, Strava. The hills at the foot are the menu of the parts.
+- **Hold to ride:** holding the round button (or Space or Enter on it) brings up the watts, the color of their zone and the speed of the film. Speed comes from the app's own physics; the rider is made up (250 W FTP).
+- **What you can do:** a workout whose blocks can be dragged, a phone that can be tapped, a course, a friend, past rides, Strava, and the map. **Design a route on a real map is not built**, so it says "Coming later". Take that off when it ships.
+- **Read any second of your ride:** a sample chart that is read by pointing, touching or the arrow keys.
+- Then Rullo or Zwift, three steps, questions, and one last film.
+- Always light, whatever the rider's Appearance or the clock says: `setPageLight` in `src/lib/theme.ts`, and the script in `index.html` for the first frame.
 
-- **To scroll through:** 1920 px, about 16 MB (spread-out ones first, so scrolling works after the first few). Phones get every second frame, cropped tall, 4 MB.
-- **At rest:** the same frame in 4K (3840 x 2160, or 1344 x 2160 on a phone), 100 to 400 KB, fetched only where the scroll stops and faded in. Every second frame has one, so the ride always comes to rest on one of those. On Dec 28, 2026 Nate said the pictures looked blurry on his screen: the first version had 1440 px frames only.
+## The films
 
-A screen no wider than the scrolling set gets no 4K frames. A browser that asks to save data gets a few frames and no 4K. One that asks for less motion gets a few frames, and the 4K picture at each caption.
+Six loops of 30 frames a second in `src/landing/film/`, shot inside the riding world by day: 2560 x 1440, and a 864 x 1440 cut for a screen held upright (ghosts is only a tile: 1600 x 900, no cut). A film is fetched when it is near the screen or next in line, so the page opens with one, and shows its first frame until it can play. One button pauses them all. A browser that asks for less motion opens with them paused.
 
-The watts are written by hand to fit the pictures. Speed comes from the app's own physics, grade and miles from the road.
+To shoot them again, when the world's look changes:
 
-To shoot it again, when the world's look changes:
+1. `npx vite --port 5199`, and a folder to work in. Playwright and ffmpeg must be installed.
+2. `node <repo>/scripts/landing/shoot.cjs <repo>/scripts/landing/films.json meadow 2560 1440 30 clip`, and the same for `climb`, `summit`, `friend` and `finish`; `ghosts` at 1920 1080. About a second a frame without a graphics card. Do not edit `src` while it runs.
+3. `<repo>/scripts/landing/pack.sh meadow 0.6` and so on. The number is where the rider is across the picture, for the tall cut: meadow 0.6, climb 0.64, summit 0.52, friend 0.7, finish 0.56, ghosts 0.5
 
-1. `npx vite --port 5199`, and make a folder `f` where you run the shooter.
-2. `node scripts/landing/shoot.cjs drop`, then `steep`, `climb`, `night`, `finish`. A few minutes each. Do not edit `src` while it runs: the dev server reloads the page and the run stops. Playwright must be installed.
-3. `python3 scripts/landing/pack.py f`
-4. `node scripts/landing/samples.cjs` makes the workout cards and the sample ride summary again.
+The hills and the sample ride's watts are in `src/landing/sample.json`.
 
 What a shared link shows is in `docs/link-card.md`.
 
@@ -37,13 +42,15 @@ What a shared link shows is in `docs/link-card.md`.
 ## The claims
 
 - Zwift's side of the comparison was read on zwift.com/pricing on Dec 28, 2026, US prices. Read it again before changing a row, and change the date.
-- "35 workouts" is the built-in list on that day.
+- The trainer never gets easier than flat road (`GRADE_MIN_PCT`), so the page says "when it levels out, it eases off" and claims nothing about descents. The hills are followed when no workout is running.
+- "Automatic Strava uploads" is true for riders Strava lets in: Rullo's Strava app must allow more than its owner (strava.com/settings/api) before strangers can connect.
+- "35" workouts is the built-in list on that day.
 - "Free. No trial, no card, no ads" and "One friend, by link" describe the app as it is. Riding with a friend had not been tried between two homes when this was written.
 - No rider counts, reviews or quotes until there are real ones.
 
 ## Not checked
 
-Safari, Firefox, a real phone, and how smooth the scroll is on a slow computer.
+Safari, Firefox and a real phone.
 
 ## Undo
 
