@@ -3,12 +3,11 @@ import { useAccount } from '../hooks/useAccount'
 import { loadHistory, peekHistory } from '../lib/history'
 import { rememberSignup } from '../lib/session'
 import { riderHasAccount } from '../lib/sync'
-import { useDaylight } from '../hooks/useDaylight'
 import { href, type Route } from '../hooks/useRoute'
 import { account, MIN_PASSWORD } from '../lib/account'
 import { heroCover } from '../lib/covers'
 
-/** The picture behind the page: the same road by day and by night, by the rider's clock. */
+/** The picture behind the page: the road by day, at every hour (Nate, Dec 29, 2026), like the landing page. */
 const COVER = 'a2'
 /** Boxes shown before typing. Supabase's Email OTP length can be 6 to 10; longer codes add boxes as they come in. */
 const CODE_LENGTH = 6
@@ -94,7 +93,7 @@ function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) =
  */
 export function LoginPage({ mode, onDone, others, onSwitch }: LoginPageProps) {
   const a = useAccount()
-  const light = useDaylight()
+  const light = 'day'
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
