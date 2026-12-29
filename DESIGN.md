@@ -354,7 +354,7 @@ Asked for by Nate on Dec 22, 2026. The Ride tab has two looks: **World** (the de
 Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `src/components/LoginPage.tsx`, `src/styles/login.css`.
 
 - **A page of its own:** no tabs and no ride buttons. The wordmark and **About Rullo**, a dark pill, both to `#/welcome`, are the only things at the top. There is no way past it without an account (Nate, Dec 28, 2026).
-- **The picture is the screen,** as on the other pages: one road from the covers, by day or by night by the rider's clock, under a veil that is darkest at the left and the foot. It pushes in slowly (40 s, back and forth). Still with reduced motion.
+- **The picture is the screen,** as on the other pages: one road from the covers, always by day (Nate, Dec 29, 2026, to match the landing page), under a veil that is darkest at the left and the foot. It pushes in slowly (40 s, back and forth). Still with reduced motion.
 - **The title is the page's name** in the wordmark's hand, up to 168px: Ride on. / Start riding. / Forgot it? / One last step. / Look for it. / New password.
 - **No box around the form.** Fields are 60px pills on the veil, labels above them. A white pill slides between **Sign in** and **Create account**.
 - **One primary: the white pill** under the fields. Everything else is an underlined link beside it (Forgot password?, Back to sign in, Send again).
