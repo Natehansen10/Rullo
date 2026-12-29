@@ -220,7 +220,7 @@ class PlanStore {
       const shut = this.shut
       this.push({ ...d, name: d.name ?? (road ? this.nameFor(d) : null), road })
       if (shut) this.say('Uses a road that is closed to bikes right now. Indoors it is open.')
-      if (road) this.around(road.points.filter((_, i) => i % 20 === 0), 1.18)
+      if (road) this.around(road.points.filter((_, i) => i % 50 === 0), 1.18)
     } catch (err) {
       if (job !== this.job) return
       if (!(err instanceof RouteError)) console.error('Plan:', err)

@@ -10,7 +10,7 @@ import { loadGround } from './heights'
 import { findRoad, RouteError } from './route'
 
 /** Points along a planned road, meters apart. */
-export const STEP_M = 25
+export const STEP_M = 10
 /** Longer than this is not a ride but a tour, and too much land to load. */
 export const MAX_MILES = 200
 /** The ground's own heights jump about beside cliffs. A road steeper than this, over this length, is nearly always the data. */
@@ -111,7 +111,7 @@ export async function groundRoad(line: Place[], signal?: AbortSignal): Promise<P
   const z = zoomFor(points[0].lat, 256 * (far > 90_000 ? 28 : 14), 1, 10, 13)
   let ground
   try {
-    ground = await loadGround(tilesAlong(points, z, 60, 8), { signal })
+    ground = await loadGround(tilesAlong(points, z, 60, 20), { signal })
   } catch (err) {
     signal?.throwIfAborted()
     console.error('Heights:', err)
@@ -124,12 +124,12 @@ export async function groundRoad(line: Place[], signal?: AbortSignal): Promise<P
     return known
   })
   // The ground is not the road: cuts, bridges and trees put bumps in it. Evened over about 400 and 300 yards.
-  const e = mean(mean(raw, 7), 5)
+  const e = mean(mean(raw, 18), 13)
   const most = MAX_GRADE * STEP_M
   for (let i = 1; i < e.length; i++) e[i] = Math.max(e[i - 1] - most, Math.min(e[i - 1] + most, e[i]))
   const rise = Float64Array.from(e, (_, i) => (e[Math.min(e.length - 1, i + 1)] - e[Math.max(0, i - 1)]) / ((Math.min(e.length - 1, i + 1) - Math.max(0, i - 1)) * STEP_M))
   const course = buildCourse(points.map((p, i) => ({ ...p, ele: e[i] })), { id: 'plan', name: 'plan', source: 'imported' })
-  return { points, e, grade: mean(rise, 9), course, climb: bigClimb(e) }
+  return { points, e, grade: mean(rise, 23), course, climb: bigClimb(e) }
 }
 
 /** Share of `a` that runs along `b`, 0 to 1. */
@@ -151,13 +151,13 @@ export function overlap(a: Place[], b: Place[]): number {
 /** Cuts out the places where a line goes down a road only to turn round and come back up it. */
 export function trimSpurs(line: Place[]): Place[] {
   const out: Place[] = []
-  const pts = evenly(line, 20)
+  const pts = evenly(line, 10)
   for (const p of pts) {
     out.push(p)
     // The tip of a spur: what was just added goes back over what came before it.
     for (;;) {
       const n = out.length
-      if (n < 5 || metersBetween(out[n - 1], out[n - 3]) > 12) break
+      if (n < 5 || metersBetween(out[n - 1], out[n - 3]) > 6) break
       out.length = n - 2
     }
   }
