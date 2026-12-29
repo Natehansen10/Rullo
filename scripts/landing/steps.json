@@ -1,0 +1,5 @@
+[
+ {"n": "step-open", "m": 2300, "v": 9.6, "sec": 1, "shot": {"back": -6, "side": 1.2, "up": 1.5, "ahead": 40, "aside": -1, "over": -1.5, "fov": 50}, "sun": 78},
+ {"n": "step-connect", "m": 860, "v": 9.6, "sec": 1, "shot": {"back": -1.75, "side": -1.5, "up": 0.7, "ahead": -0.25, "aside": 0.45, "over": 0.28, "fov": 50}, "sun": 150},
+ {"n": "step-ride", "m": 1980, "v": 9.6, "sec": 1, "shot": {"back": -4.0, "side": -1.7, "up": 1.1, "ahead": -20, "aside": 12, "over": -1.6, "fov": 46}, "sun": 130}
+]

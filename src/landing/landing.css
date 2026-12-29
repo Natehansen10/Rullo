@@ -36,12 +36,9 @@
 .ld-page video { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .ld-top {
-  position: fixed; z-index: 9; inset: 0 0 auto; display: flex; align-items: center; gap: 10px;
-  padding: 20px var(--pg-pad); border-bottom: 1px solid transparent;
-  transition: background-color var(--ww-dur-base), padding var(--ww-dur-base), border-color var(--ww-dur-base);
+  /* It leaves with the film when the page is scrolled, so it never lies over other words. */
+  position: absolute; z-index: 9; inset: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 20px var(--pg-pad);
 }
-.ld-top[data-solid] { padding-block: 11px; background: var(--ww-bg); border-color: var(--ww-line); }
-.ld-page .ld-top[data-solid] .pg-ghost { background: var(--ww-raised); }
 .ld-logo { margin-right: auto; }
 .ld-top .ww-wordmark { display: block; height: 28px; }
 .ld-top :is(.pg-cta, .pg-ghost) { min-width: 0; height: 44px; padding: 0 22px; font-size: 16px; }
@@ -195,8 +192,10 @@
 .ld-source a { text-decoration: underline; }
 
 .ld-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 48px 0 0; padding: 0; list-style: none; }
-.ld-steps li { padding-top: 22px; border-top: 2px solid var(--ww-fg); }
-.ld-steps p { max-width: 30ch; margin-top: 10px; color: var(--ww-fg-muted); }
+.ld-steps li { position: relative; isolation: isolate; display: flex; aspect-ratio: 4 / 3; flex-direction: column; justify-content: flex-end; padding: clamp(20px, 1.8vw, 34px); border-radius: 26px; overflow: hidden; }
+.ld-steps img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.ld-steps li::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, color-mix(in srgb, var(--veil) 84%, transparent), transparent 56%); }
+.ld-steps p { max-width: 34ch; margin-top: 8px; }
 
 .ld-questions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 40px clamp(28px, 6vw, 120px); }
 .ld-asked details { padding: 20px 0; border-top: 1px solid var(--ww-line); font-size: 18px; }
