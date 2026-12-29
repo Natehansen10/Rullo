@@ -14,6 +14,9 @@ export function film(name: FilmName, tall = false) {
   return { src: files[`./film/${cut}.mp4`], poster: files[`./film/${cut}.webp`] }
 }
 
+/** The picture on a card of "Start in three steps". */
+export const stepPicture = (step: 'open' | 'connect' | 'ride') => files[`./film/step-${step}.webp`]
+
 export const isTall = () => innerWidth / innerHeight < 0.75
 export const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 

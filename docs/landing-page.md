@@ -18,7 +18,8 @@ Dec 29, 2026. He turned that down: "It's not smooth, it is hard to read". He lov
 - **Hold to ride:** holding the round button (or Space or Enter on it) brings up the watts, the color of their zone and the speed of the film. Speed comes from the app's own physics; the rider is made up (250 W FTP).
 - **What you can do:** a workout whose blocks can be dragged, a phone that can be tapped, a course, a friend, past rides, Strava, and the map. **Design a route on a real map is not built**, so it says "Coming later". Take that off when it ships.
 - **Read any second of your ride:** a sample chart that is read by pointing, touching or the arrow keys.
-- Then Rullo or Zwift, three steps, questions, and one last film.
+- Then Rullo or Zwift, three steps on picture cards, questions, and one last film.
+- The header scrolls away with the film. It used to follow, and lay over other words.
 - Always light, whatever the rider's Appearance or the clock says: `setPageLight` in `src/lib/theme.ts`, and the script in `index.html` for the first frame.
 
 ## The films
@@ -30,6 +31,8 @@ To shoot them again, when the world's look changes:
 1. `npx vite --port 5199`, and a folder to work in. Playwright and ffmpeg must be installed.
 2. `node <repo>/scripts/landing/shoot.cjs <repo>/scripts/landing/films.json meadow 2560 1440 30 clip`, and the same for `climb`, `summit`, `friend` and `finish`; `ghosts` at 1920 1080. About a second a frame without a graphics card. Do not edit `src` while it runs.
 3. `<repo>/scripts/landing/pack.sh meadow 0.6` and so on. The number is where the rider is across the picture, for the tall cut: meadow 0.6, climb 0.64, summit 0.52, friend 0.7, finish 0.56, ghosts 0.5
+
+The three pictures in "Start in three steps" (`film/step-*.webp`, 1600 x 1200) come from the same script: make a folder named `s`, run `shoot.cjs <repo>/scripts/landing/steps.json all 1600 1200 30 still`, then give each one the color filter in `pack.sh` (`G`, with `hqdn3d=3:3:3:3`) and save it as webp at quality 80.
 
 The hills and the sample ride's watts are in `src/landing/sample.json`.
 

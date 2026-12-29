@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { href } from '../hooks/useRoute'
 import { storedUser } from '../lib/session'
 import { setPageLight } from '../lib/theme'
+import { stepPicture } from './film'
 import { Hero } from './Hero'
 import { Builder, Film, Hills, Phone, RideChart, StreetMap, ToStrava } from './Tiles'
 import './landing.css'
@@ -70,23 +71,16 @@ function Rise({ className = '', children }: { className?: string; children: Reac
  * see docs/landing-page.md.
  */
 export default function LandingPage() {
-  const [solid, setSolid] = useState(false)
   /** A rider this browser knows: the way in is one press, not a form. */
   const inside = storedUser() !== null
-  const belowRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     setPageLight(true)
     return () => setPageLight(false)
   }, [])
-  useEffect(() => {
-    const seen = new IntersectionObserver(() => setSolid((belowRef.current?.getBoundingClientRect().top ?? 90) < 90), { rootMargin: '-90px 0px 0px' })
-    seen.observe(belowRef.current!)
-    return () => seen.disconnect()
-  }, [])
 
   return (
     <div className="ld-page">
-      <header className="ld-top" data-solid={solid || undefined}>
+      <header className="ld-top">
         <a href={href('welcome')} className="ld-logo" onClick={() => window.scrollTo({ top: 0 })}>
           <span className="ww-wordmark" role="img" aria-label="Rullo" />
         </a>
@@ -111,7 +105,7 @@ export default function LandingPage() {
             Take a demo ride
           </a>
         </Hero>
-        <div ref={belowRef}>
+        <div>
           <section>
             <div className="ld-in">
               <h2>What you can do.</h2>
@@ -240,16 +234,19 @@ export default function LandingPage() {
           <section>
             <div className="ld-in">
               <h2>Start in three steps.</h2>
-              <ol className="ld-steps">
+              <ol className="ld-steps ww-on-picture">
                 <li>
+                  <img src={stepPicture('open')} alt="" loading="lazy" />
                   <h3>Open</h3>
                   <p>Chrome or Edge, on the computer by your trainer.</p>
                 </li>
                 <li>
+                  <img src={stepPicture('connect')} alt="" loading="lazy" />
                   <h3>Connect</h3>
                   <p>Pick your Bluetooth smart trainer. Built on a Wahoo KICKR.</p>
                 </li>
                 <li>
+                  <img src={stepPicture('ride')} alt="" loading="lazy" />
                   <h3>Ride</h3>
                   <p>Choose a course and a workout, or just pedal.</p>
                 </li>

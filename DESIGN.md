@@ -386,6 +386,8 @@ Nate turned down the scrolled ride (not smooth, hard to read) and picked "Hold t
 - **The signature: a film you can ride.** Hold the round button: the watts climb, the number and the ring take the zone's color, the film speeds up. It asks to be held (one pulsing ring) until someone does. The hills along the foot fill in Olive and are the menu of the film's five parts.
 - **Every title names a thing Rullo does,** in words a rider would use. No slogans: not "The hill pushes back" but "Real hills, real resistance".
 - **Show it working.** A tile lets the visitor do the thing, small: drag a block, tap the phone, read the chart.
+- **Start in three steps is three picture cards,** by day: the road, the bike, the rider. Words at the foot of the picture, on the asphalt.
+- **The header stays at the top of the page.** It leaves as soon as the page is scrolled and never lies over other words (Nate, Dec 29, 2026).
 - **What is not built says "Coming later".**
 - **One primary: the Olive pill,** Create free account (cream on the last film). The demo ride is a pale pill beside it.
 - **Claims are facts.** No invented rider counts, reviews or quotes. The comparison says where Zwift wins, and says when its facts were checked.
