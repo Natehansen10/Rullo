@@ -55,6 +55,18 @@
   --ww-table-day-3: #b98f86;
   --ww-table-day-4: #4a3a36;
 
+  /* The picture of a finished ride (src/lib/ridePicture.ts, src/world/keepsake.ts): its sky from the top down, the ink on it, and the light on the model. The same in both themes. */
+  --ww-keep-sky-1: #b7a5bd;
+  --ww-keep-sky-2: #d9b9b2;
+  --ww-keep-sky-3: #efd2b6;
+  --ww-keep-sky-4: #e6c0a4;
+  --ww-keep-ink: #1b1a18;
+  --ww-keep-sun: #ffc88f;
+  --ww-keep-air: #cfc4ea;
+  --ww-keep-bounce: #8d6a4c;
+  --ww-keep-shade: #3a2433;
+  --ww-keep-flag: #f0ece4;
+
   /* Power zones: workout blocks and zone codes. Z2 is gray-blue so it never reads as the accent. */
   --ww-z1: #8c9096;
   --ww-z2: #6e86a0;

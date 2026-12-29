@@ -6,12 +6,12 @@ import { downloadFit, fitFileName } from '../lib/fit'
 import { BEST_LABEL, BEST_WINDOWS_S, deleteRide, loadHistory, peekHistory, prGainsOf, type BestWindow, type RideSummary } from '../lib/history'
 import type { RideSnapshot } from '../lib/ride'
 import { loadRideDetail, type RideDetail } from '../lib/rideDetail'
-import { saveRidePicture } from '../lib/ridePicture'
 import { dateOf, feet, hms, miles, setupOf } from '../lib/rideFormat'
 import { ZONES } from '../lib/workout'
 import { Button } from './Button'
 import { PrChip } from './HomePage'
 import { RideCharts } from './RideCharts'
+import { RidePictureCard, type PictureOfRide } from './RidePictureCard'
 import { Rolling } from './Rolling'
 import { PowerSkyline } from './Skyline'
 import { Stat } from './Stat'
@@ -69,7 +69,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   }, [])
   const backName = useBackName(href('home'))
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [drawing, setDrawing] = useState(false)
+  const [picture, setPicture] = useState<PictureOfRide | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [now] = useState(() => Date.now())
   const ftpW = s.profile.ftpW
@@ -178,12 +178,27 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
 
   const onPicture = () => {
     setMessage(null)
-    setDrawing(true)
-    const d = new Date(t.startT)
-    saveRidePicture(
-      {
+    const date = new Date(t.startT).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })
+    const climbed = detail.hasAltitude && t.ascentM >= 1
+    setPicture({
+      courseId: detail.ride.courseId ?? null,
+      fileName: fitFileName(t.startT).replace(/\.fit$/, '.jpg'),
+      model: {
+        title: name,
+        date,
+        place: course,
+        stats: [
+          { value: miles(t.distanceM, 1), label: 'miles' },
+          { value: hms(t.timerMs), label: 'time' },
+          { value: String(Math.round(t.avgPowerW)), label: 'avg watts' },
+          climbed ? { value: feet(t.ascentM), label: 'feet up' } : { value: output, label: 'kJ' },
+        ],
+        samples: detail.samples,
+        ftpW: detail.zoneFtpW,
+      },
+      poster: {
         cover: coverUrl(cover, light, true),
-        date: d.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }),
+        date,
         title: finished ? 'Arrivo.' : name,
         facts: finished ? [name, minutes, course] : [minutes, course],
         output,
@@ -191,18 +206,12 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
         powerW: detail.powerW,
         ftpW: detail.zoneFtpW,
       },
-      fitFileName(t.startT).replace(/\.fit$/, '.jpg'),
-    )
-      .then((how) => how === 'saved' && setMessage('Saved to your downloads.'))
-      .catch((err) => {
-        console.error('Could not make the picture:', err)
-        setMessage('Could not make the picture. Your ride is still saved.')
-      })
-      .finally(() => setDrawing(false))
+    })
   }
 
   return (
     <div className="pg-page">
+      {picture && <RidePictureCard ride={picture} onClose={() => setPicture(null)} />}
       <section aria-label="Ride summary" className="pg-hero pg-hero-full pg-summary">
         <img className="pg-hero-pic" {...heroCover(cover, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
@@ -223,7 +232,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
               {course && <span>{course}</span>}
             </p>
             <div className="pg-actions">
-              <button type="button" className="pg-cta" onClick={onPicture} disabled={drawing}>
+              <button type="button" className="pg-cta" onClick={onPicture}>
                 Save as a picture
               </button>
               {/* The ride that just ended has its Download FIT in the top bar, with Upload to Strava and New ride. */}
