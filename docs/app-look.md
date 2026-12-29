@@ -14,6 +14,7 @@ Nate asked on Dec 24, 2026 for Home, Workout, Profile and the finish screen to f
 ## Decisions
 
 - **Save as a picture is the finish screen's primary.** Strava uploads on its own when it is connected, so its button is secondary.
+- **The picture is now a model of the ride** (`docs/ride-picture.md`, Dec 28, 2026).
 - **The picture names the ride, not the rider.** Nothing is sent anywhere: the rider shares the file.
 
 - **Always dark outside the Ride tab.** The Appearance setting stays and is the Numbers ride screen's. `index.html` and `src/lib/theme.ts` share the rule.
