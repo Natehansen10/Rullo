@@ -7,6 +7,7 @@
  * until Ride it.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { readAsk, HILLS } from '../lib/map/ask'
 import { useDaylight } from '../hooks/useDaylight'
 import { ride } from '../hooks/useRide'
 import { href } from '../hooks/useRoute'
@@ -22,6 +23,7 @@ import type { RideSnapshot } from '../lib/ride'
 import { prefersLessMotion } from '../lib/rideView'
 import { sync } from '../lib/sync'
 import type { Held, Planner } from '../world/planner'
+import { Say, Sentence } from './PlanWords'
 
 /** Climbs worth a trip, each worked out on the real roads when it is picked. */
 const FAMOUS: { name: string; where: string; stops: Stop[] }[] = [
@@ -34,6 +36,9 @@ const LOOPS_MI = [10, 20, 30, 50]
 /** The dot goes along a new road once, this fast, then waits. */
 const DOT_S = 16
 const NARROW = 760
+/** About how far from its start a loop gets, for each mile of it. */
+const REACH = 0.27
+const METERS_PER_MILE = 1609.344
 
 const useSmall = () =>
   useSyncExternalStore(
@@ -71,11 +76,60 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
   const pull = useRef<Place | null>(null)
   const marks = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLDivElement>(null)
+  const ring = useRef<SVGSVGElement>(null)
   const roadRef = useRef(road)
   roadRef.current = road
   const labels = useMemo(() => pickNames(plan.names, area?.center ?? null, area?.halfM ?? 1, stops), [plan.names, area, stops])
-  const labelsRef = useRef({ labels, stops, small })
-  labelsRef.current = { labels, stops, small }
+  const { coffee } = draft
+  // ---- The ride in words ----
+  const [text, setText] = useState('')
+  const [found, setFound] = useState<Found[] | null>(null)
+  const sayBox = useRef<HTMLTextAreaElement>(null)
+  const asked = useMemo(() => readAsk(text), [text])
+  // The place being typed, when it is on the land already: nothing is searched for while someone types.
+  const typed = useMemo(() => {
+    const q = (asked.place ?? asked.from)?.toLowerCase()
+    return q && !road ? (plan.names.find((n) => n.name.toLowerCase() === q) ?? null) : null
+  }, [asked, plan.names, road])
+  const suggested = useMemo(() => {
+    const q = asked.place?.toLowerCase() ?? ''
+    if (q.length < 2 || road) return []
+    const hits = plan.names.filter((n) => n.name.toLowerCase().includes(q)).sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) || a.rank - b.rank)
+    return hits.filter((n, i) => hits.findIndex((o) => o.name === n.name) === i).slice(0, 4)
+  }, [asked, plan.names, road])
+  const labelsRef = useRef({ labels, stops, small, typed, coffee })
+  labelsRef.current = { labels, stops, small, typed, coffee }
+  const startAt = typed ?? (road ? null : (stops[0] ?? null))
+  useEffect(() => {
+    const l = land.current
+    if (!l) return
+    const host = hostRef.current
+    const h = asked.hills ? HILLS.indexOf(asked.hills) : 0
+    l.setReach(startAt, (asked.miles ?? 0) * REACH * METERS_PER_MILE, host ? color(host, `steep-${h}`) : undefined)
+  }, [ready, startAt, asked, area])
+  const say = async (words = text) => {
+    const q = words.trim()
+    if (!q) return sayBox.current?.focus()
+    setFound(null)
+    setNote(null)
+    planStore.say(null)
+    if (planStore.ask(q, whereIAm)) return
+    // Only a name: look it up, and let the rider say which one.
+    setNote('Looking')
+    try {
+      const list = await findPlaces(q)
+      setFound(list)
+      setNote(list.length ? null : 'Nothing by that name. Try a town.')
+    } catch (err) {
+      console.error('Search:', err)
+      setNote('The search is not answering. Try again in a moment.')
+    }
+  }
+  const pick = (p: Place, name: string) => {
+    setText('')
+    setFound(null)
+    planStore.add({ lat: p.lat, lon: p.lon, name })
+  }
 
   // ---- The land ----
   useEffect(() => {
@@ -102,13 +156,15 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
             }
           }
           d.at = now
-          const { labels: names, stops: pins, small: narrow } = labelsRef.current
+          const { labels: names, stops: pins, small: narrow, typed: named, coffee: cup } = labelsRef.current
           const at = (p: Place, e?: number) => l.see(l.spot(p, e))
           const put = (el: Element | undefined, [x, y]: readonly [number, number, boolean], o: number) => {
             if (!(el instanceof HTMLElement)) return
             el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
             el.style.opacity = String(o)
           }
+          const around = l.ringPath()
+          for (const line of ring.current?.children ?? []) line.setAttribute('d', around)
           const kids = box.children
           const seen = pins.map((p) => at(p))
           const up = l.landed()
@@ -123,7 +179,10 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
             put(kids[i], v, show ? 1 : 0)
           })
           seen.forEach((v, i) => put(kids[names.length + i], v, up ? (v[2] ? 0.55 : 1) : 0))
-          const here = kids[names.length + pins.length]
+          const put1 = (el: Element | undefined, p: Place | null | undefined) => put(el, p ? at(p) : [0, 0, true], p && up ? 1 : 0)
+          put1(kids[names.length + pins.length], named)
+          put1(kids[names.length + pins.length + 1], cup)
+          const here = kids[names.length + pins.length + 2]
           if (pull.current) put(here, at(pull.current), 1)
           else if (r) {
             const k = Math.min(r.points.length - 1, Math.round(d.f * (r.points.length - 1)))
@@ -157,7 +216,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
         )
         const fit = () => {
           const { clientWidth: w, clientHeight: h } = host
-          if (w && h) l.fit(w, h, w > NARROW ? w * 0.12 : 0, w > NARROW ? (planStore.get().draft.road ? -h * 0.13 : -h * 0.05) : -h * 0.13)
+          if (w && h) l.fit(w, h, w > NARROW ? w * 0.12 : 0, w > NARROW ? (planStore.get().draft.road ? -h * 0.13 : -h * 0.05) : planStore.get().draft.road ? -h * 0.2 : -h * 0.13)
         }
         fitted.current = fit
         const watch = new ResizeObserver(fit)
@@ -244,6 +303,17 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
   }
 
   const closed = stops.length > 2 && metersBetween(stops[0], stops[stops.length - 1]) < 50
+  const startOver = () => {
+    setText('')
+    setFound(null)
+    setNote(null)
+    planStore.clear()
+  }
+  /** Two rides to say, from the towns on the land right now. */
+  const tries = useMemo(() => {
+    const towns = [...new Set(plan.names.filter((n) => n.kind === 'town').sort((a, b) => a.rank - b.rank).map((n) => n.name))]
+    return towns.length ? [`Flat 20 miles from ${towns[0]}`, `Hilly 30 miles from ${towns[1] ?? towns[0]} with coffee`] : []
+  }, [plan.names])
   const busy = plan.busy || saving
   const says = plan.message ?? note
   const stepKey = road ? 'road' : stops.length ? 'to' : 'from'
@@ -251,6 +321,10 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
   return (
     <main className="pl-app" data-light={light} data-falling={falling || undefined} data-road={road ? '' : undefined}>
       <div ref={hostRef} className="pl-land" role="img" aria-label="The land, with its roads. Tap a road to plan a ride, or use the search." />
+      <svg ref={ring} className="pl-marks pl-ring" style={{ '--c': `var(--ww-steep-${asked.hills ? HILLS.indexOf(asked.hills) : 0})` } as React.CSSProperties} aria-hidden>
+        <path />
+        <path />
+      </svg>
       <div ref={marks} className="pl-marks" aria-hidden>
         {labels.map((n) => (
           <div key={`${n.name}${n.lat}`} className="pl-place" data-peak={n.kind === 'peak' || undefined}>
@@ -262,6 +336,8 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
             {i === 0 ? <b>Start</b> : i === stops.length - 1 && !closed && !draft.home && road ? <b>Finish</b> : null}
           </div>
         ))}
+        <div className="pl-pin">{typed && <b>{typed.name}</b>}</div>
+        <div className="pl-pin pl-cup">{coffee && <b>{coffee.name ?? 'Coffee'}</b>}</div>
         <div className="pl-dot" />
       </div>
       <div className="pl-veil" aria-hidden />
@@ -270,7 +346,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
         <a href={href('home')} className="flex items-center no-underline">
           <span className="ww-wordmark" role="img" aria-label="Rullo" />
         </a>
-        <Search names={plan.names} near={area?.center ?? null} onPick={(p) => planStore.add(p)} />
+        {(road || stops.length > 0) && <Search names={plan.names} near={area?.center ?? null} onPick={(p) => planStore.add(p)} />}
         <button type="button" className="pg-ghost st-small pl-leave" onClick={() => goBack(from ?? href('home'))}>
           Leave
         </button>
@@ -281,30 +357,25 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
         {road && draft.name ? (
           <>
             <Title key={draft.name} name={draft.name} />
+            <Sentence draft={draft} busy={busy} />
             <div className="pl-row" aria-busy={busy}>
               <button type="button" className="pg-ghost st-small" onClick={() => planStore.undo()}>
                 Undo
               </button>
-              {draft.loop ? (
+              {draft.loop && (
                 <button type="button" className="pg-ghost st-small" onClick={() => draft.loop && planStore.loop(draft.loop.miles)}>
-                  Another loop
+                  Another one
                 </button>
-              ) : (
-                !closed && (
-                  <>
-                    <button type="button" className="pg-ghost st-small" aria-pressed={draft.home === 'same'} onClick={() => planStore.setHome(draft.home === 'same' ? null : 'same')}>
-                      Out and back
-                    </button>
-                    <button type="button" className="pg-ghost st-small" aria-pressed={draft.home === 'other'} onClick={() => planStore.setHome(draft.home === 'other' ? null : 'other')}>
-                      Another way home
-                    </button>
-                  </>
-                )
+              )}
+              {!coffee && (
+                <button type="button" className="pg-ghost st-small" onClick={() => planStore.reshape({ coffee: true })}>
+                  Add coffee
+                </button>
               )}
               <button type="button" className="pg-ghost st-small" onClick={() => planStore.flip()}>
                 Turn around
               </button>
-              <button type="button" className="pg-ghost st-small" onClick={() => planStore.clear()}>
+              <button type="button" className="pg-ghost st-small" onClick={startOver}>
                 Start over
               </button>
             </div>
@@ -322,33 +393,82 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
               </button>
             </div>
           </>
-        ) : stops.length ? (
-          <>
-            <h1>Now, where to?</h1>
-            <p>Tap the end. Or take a loop from here, in miles:</p>
-            <div className="pl-row">
-              {LOOPS_MI.map((mi) => (
-                <button key={mi} type="button" className="pg-ghost st-small" disabled={busy} aria-label={`A loop of ${mi} miles`} onClick={() => planStore.loop(mi)}>
-                  {mi}
-                </button>
-              ))}
-              <button type="button" className="pg-ghost st-small" onClick={() => planStore.clear()}>
-                Start over
-              </button>
-            </div>
-          </>
         ) : (
           <>
-            <h1>Ride anywhere.</h1>
-            <p>Tap a road to start, or search for a place.</p>
-            <Here onPlace={(p) => planStore.add(p)} onSay={(m) => planStore.say(m)} />
-            <div className="pl-list">
-              {FAMOUS.map((r) => (
-                <button key={r.name} type="button" disabled={busy} onClick={() => planStore.take(r.stops, r.name)}>
-                  <b>{r.name}</b>
-                  <i>{r.where}</i>
+            <Say
+              box={sayBox}
+              text={text}
+              hint={stops.length ? 'Now, how far?' : 'Say your ride.'}
+              onText={(t) => {
+                setText(t)
+                setFound(null)
+                setNote(null)
+              }}
+              onSay={() => void say()}
+            />
+            <p>{stops.length ? 'Say how far and how hilly, or tap where it ends. Or take a loop, in miles:' : 'How far, how hilly, and from where. Or tap a road.'}</p>
+            {stops.length > 0 && (
+              <div className="pl-row">
+                {LOOPS_MI.map((mi) => (
+                  <button key={mi} type="button" className="pg-ghost st-small" disabled={busy} aria-label={`A loop of ${mi} miles`} onClick={() => planStore.loop(mi)}>
+                    {mi}
+                  </button>
+                ))}
+              </div>
+            )}
+            {found?.length || suggested.length ? (
+              <div className="pl-list">
+                {found
+                  ? found.slice(0, 5).map((f) => (
+                      <button key={`${f.lat}${f.lon}`} type="button" onClick={() => pick(f, f.name)}>
+                        <b>{f.name}</b>
+                        <i>{f.where}</i>
+                      </button>
+                    ))
+                  : suggested.map((n) => (
+                      <button key={`${n.name}${n.lat}`} type="button" onClick={() => pick(n, n.name)}>
+                        <b>{n.name}</b>
+                        <i>Start here</i>
+                      </button>
+                    ))}
+              </div>
+            ) : (
+              !text &&
+              !stops.length && (
+                <div className="pl-list">
+                  {tries.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setText(t)
+                        void say(t)
+                      }}
+                    >
+                      <b>{t}</b>
+                    </button>
+                  ))}
+                  {FAMOUS.map((r) => (
+                    <button key={r.name} type="button" disabled={busy} onClick={() => planStore.take(r.stops, r.name)}>
+                      <b>{r.name}</b>
+                      <i>{r.where}</i>
+                    </button>
+                  ))}
+                </div>
+              )
+            )}
+            <div className="pl-row">
+              <button type="button" className="pg-cta" disabled={busy} onClick={() => void say()}>
+                Find it
+              </button>
+              {stops.length ? (
+                <button type="button" className="pg-ghost st-small" onClick={startOver}>
+                  Start over
                 </button>
-              ))}
+              ) : (
+                <Here onPlace={(p) => planStore.add(p)} onSay={(m) => planStore.say(m)} />
+              )}
             </div>
           </>
         )}
@@ -409,7 +529,7 @@ function pickNames(names: MapName[], c: Place | null, halfM: number, stops: Stop
 function Title({ name }: { name: string }) {
   const [text, setText] = useState(name)
   return (
-    <h1 className="pl-title">
+    <div className="pl-title">
       <span aria-hidden>{text || ' '}</span>
       <textarea
         aria-label="Name of this road"
@@ -427,9 +547,16 @@ function Title({ name }: { name: string }) {
           }
         }}
       />
-    </h1>
+    </div>
   )
 }
+
+/** Where the rider is, asked of the browser and used once. */
+const whereIAm = () =>
+  new Promise<Place>((done, fail) => {
+    if (!('geolocation' in navigator)) return fail(new Error('No location here.'))
+    navigator.geolocation.getCurrentPosition(({ coords }) => done({ lat: coords.latitude, lon: coords.longitude }), fail, { maximumAge: 600_000, timeout: 12_000 })
+  })
 
 function Here({ onPlace, onSay }: { onPlace: (p: Stop) => void; onSay: (m: string) => void }) {
   const [asking, setAsking] = useState(false)
@@ -441,17 +568,9 @@ function Here({ onPlace, onSay }: { onPlace: (p: Stop) => void; onSay: (m: strin
       disabled={asking}
       onClick={() => {
         setAsking(true)
-        navigator.geolocation.getCurrentPosition(
-          ({ coords }) => {
-            setAsking(false)
-            onPlace({ lat: coords.latitude, lon: coords.longitude })
-          },
-          () => {
-            setAsking(false)
-            onSay('Your browser did not share where you are. Search for your town instead.')
-          },
-          { maximumAge: 600_000, timeout: 12_000 },
-        )
+        whereIAm()
+          .then(onPlace, () => onSay('Your browser did not share where you are. Name your town instead.'))
+          .finally(() => setAsking(false))
       }}
     >
       {asking ? 'Finding you' : 'Start where I am'}
@@ -460,6 +579,7 @@ function Here({ onPlace, onSay }: { onPlace: (p: Stop) => void; onSay: (m: strin
 }
 
 function Search({ names, near, onPick }: { names: MapName[]; near: Place | null; onPick: (p: Stop) => void }) {
+  const small = useSmall()
   const [text, setText] = useState('')
   const [found, setFound] = useState<Found[] | null>(null)
   const [says, setSays] = useState<string | null>(null)
@@ -490,6 +610,12 @@ function Search({ names, near, onPick }: { names: MapName[]; near: Place | null;
     e.preventDefault()
     if (!q) return
     job.current?.abort()
+    // A few words about the ride change it. Only a name is a place to add.
+    if (planStore.ask(text, whereIAm)) {
+      setText('')
+      setOpen(false)
+      return
+    }
     const mine = (job.current = new AbortController())
     setSays('Looking')
     setFound(null)
@@ -530,8 +656,8 @@ function Search({ names, near, onPick }: { names: MapName[]; near: Place | null;
       <input
         value={text}
         autoComplete="off"
-        placeholder="Town, climb or address"
-        aria-label="Find a place"
+        placeholder={small ? 'Add a place' : 'Add a place, or say "flatter"'}
+        aria-label="Add a place, or change the ride in words"
         enterKeyHint="search"
         onChange={(e) => {
           setText(e.target.value)

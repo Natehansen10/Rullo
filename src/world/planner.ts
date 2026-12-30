@@ -101,6 +101,9 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
     uUp: { value: 0 },
     uN: { value: 1 },
     uTop: { value: 1 },
+    /** How far a ride being typed goes: where, how wide, how clear. */
+    uReach: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uReachC: { value: new THREE.Color() },
   }
   const common = `uniform sampler2D uD,uR; uniform float uDay,uN,uTop;
     float D(vec2 u){ return texture2D(uD,u).r; }
@@ -108,6 +111,9 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
       vec3 a=vec3(.235,.27,.17),b=vec3(.42,.42,.24),c=vec3(.66,.52,.32),d=vec3(.72,.44,.31),e=vec3(.80,.60,.50),f=vec3(.97,.93,.87);
       vec3 day=t<.2?mix(a,b,t/.2):t<.42?mix(b,c,(t-.2)/.22):t<.62?mix(c,d,(t-.42)/.2):t<.8?mix(d,e,(t-.62)/.18):mix(e,f,(t-.8)/.2);
       vec3 night=mix(vec3(.035,.062,.105),vec3(.17,.27,.42),t*t*.6+t*.4); return mix(night,day,uDay); }`
+  // Light on the ground a typed ride can get to. The line around it is the page's own, so no mountain hides it.
+  const ringed = `uniform vec4 uReach; uniform vec3 uReachC;
+    vec3 reached(vec3 c,vec2 u){ return mix(c,uReachC,uReach.w*.16*step(length(u*2.-1.-uReach.xy),uReach.z)); }`
   // The layers come down one after another, the lowest first.
   const drop = `attribute float lay; uniform float uUp,uN; varying float vL,vG; varying vec2 vU;
     vec3 fallen(vec3 p){ float g=clamp(uUp*(uN+9.)-lay,0.,9.)/9.; vG=clamp(uUp*(uN+9.)-lay,0.,1.); vL=lay; vU=p.xz*.5+.5; p.y+=pow(1.-g,3.)*.55; return p; }`
@@ -116,7 +122,7 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
     uniforms: U,
     alphaToCoverage: true,
     vertexShader: `${drop} void main(){ vec3 p=fallen(position); ${put} }`,
-    fragmentShader: `${common} varying float vL,vG; varying vec2 vU;
+    fragmentShader: `${common}${ringed} varying float vL,vG; varying vec2 vU;
       void main(){ float d=D(vU), k=d-vL, w=max(fwidth(d),1e-4); if(vG<=0.) discard; float a=clamp(k/w+.5,0.,1.); if(a<=0.) discard;
         vec3 c=ramp((vL+.5)/uN*uTop);
         // The layers above throw their shadow, away from a low sun in the west.
@@ -128,6 +134,7 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
         c*=1.-sh*mix(.45,.46,uDay)-near*.16*(1.-m.b);
         c=mix(c,mix(vec3(.55,.68,.86),vec3(1.,.97,.9),uDay),m.r*.62);
         float rim=1.-smoothstep(0.,2.2,k/w); c=mix(c,mix(vec3(.45,.62,.86),c*1.25+.06,uDay),rim*mix(.75,.6,uDay));
+        c=reached(c,vU);
         gl_FragColor=vec4(c,a); }`,
   })
   const wallMat = new THREE.ShaderMaterial({
@@ -476,6 +483,13 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
       busy = true
     }
     U.uUp.value = up
+    const ring = U.uReach.value
+    if (Math.abs(reach.r - ring.z) > 1e-3 || Math.abs(reach.on - ring.w) > 0.01) {
+      const k = calm ? 1 : 1 - Math.exp(-dt * 9)
+      ring.z += (reach.r - ring.z) * k
+      ring.w += (reach.on - ring.w) * k
+      busy = true
+    } else ring.w = reach.on
     const rest = now - touched
     if (!calm && !falling && hasLand && rest > TURN_FROM_MS && rest < TURN_UNTIL_MS) {
       want.turn += dt * 0.042
@@ -492,6 +506,7 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
     clearTimeout(timer)
     timer = window.setTimeout(wake, ms)
   }
+  const reach = { r: 0, on: 0 }
   let gone = false
   /** Something on the page moves with the land (the dot on the road). */
   let running = false
@@ -682,6 +697,37 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
       placeRoad()
       go.value = calm || !r ? 1 : 0
       touch()
+    },
+    /** Lights up the land within this many meters of a place. Null: none of it. */
+    setReach(p: Place | null, meters = 0, tint = look.steep[0]) {
+      reach.on = p && meters && hasLand ? 1 : 0
+      if (p && reach.on) {
+        const [x, , z] = spot(p)
+        const ring = U.uReach.value
+        if (ring.x !== x || ring.y !== z) ring.set(x, z, 0, ring.w)
+        reach.r = meters / halfM
+        U.uReachC.value.setStyle(tint, THREE.LinearSRGBColorSpace)
+      }
+      wake()
+    },
+    /** The line around that land, as an SVG path on the screen. Empty when it is off. */
+    ringPath(): string {
+      const { x, y: z, z: r, w } = U.uReach.value
+      if (w < 0.5 || r < 0.01) return ''
+      let d = ''
+      let pen = 'M'
+      for (let i = 0; i <= 120; i++) {
+        const a = (i / 120) * Math.PI * 2
+        const px = x + Math.cos(a) * r
+        const pz = z + Math.sin(a) * r
+        if (Math.hypot(px, pz) > RIM) pen = 'M'
+        else {
+          Q.set(px, standY(px, pz) + 0.004, pz).project(cam)
+          d += `${pen}${((Q.x * 0.5 + 0.5) * size[0]).toFixed(1)} ${((0.5 - Q.y * 0.5) * size[1]).toFixed(1)}`
+          pen = 'L'
+        }
+      }
+      return d
     },
     /** The places that can be picked up. */
     setStops(list: Place[]) {

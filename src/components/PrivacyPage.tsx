@@ -93,10 +93,10 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
               The map services below answer your browser directly, so each sees your internet address and what you ask for. None of them gets your name, your email or
               your rides.
             </Item>
-            <Item>A search you send with Enter goes to Nominatim, the search of OpenStreetMap.</Item>
+            <Item>A ride you type is read on your device. The name of the place in it, or a place you search for, goes to Nominatim, the search of OpenStreetMap, when you press Enter or Find it.</Item>
             <Item>The places you tap go to a route finder run by FOSSGIS, a German OpenStreetMap group, to find the road between them.</Item>
             <Item>The piece of the map you look at comes from OpenFreeMap, and how high the ground is from a public set on Amazon's servers.</Item>
-            <Item>Start where I am asks your browser where you are, only when you press it. That place starts your road, so it goes to the services above, and nowhere else.</Item>
+            <Item>Start where I am, and a ride typed "from here", ask your browser where you are, only then. That place starts your road, so it goes to the services above, and nowhere else.</Item>
             <Item>Riding an imported or planned course asks Amazon's servers for the ground around that road, so the mountains are the real ones.</Item>
             <Item>A road you save is kept like any other course.</Item>
           </ul>
@@ -148,7 +148,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           </p>
         </Part>
       </div>
-      <p className="font-mono text-mono text-fg-subtle">Last changed December 29, 2026</p>
+      <p className="font-mono text-mono text-fg-subtle">Last changed December 30, 2026</p>
     </div>
   )
 }

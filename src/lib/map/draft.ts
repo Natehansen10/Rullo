@@ -3,10 +3,10 @@
  * the table. It lives outside the page, so Back from the ride finds the plan
  * as it was left. Nothing here touches the ride or the trainer.
  */
-import { HILLS, hillsOf, readAsk, type Ask, type Hills } from './ask'
+import { HILLS, hillsOf, readAsk, type Ask, type Hills, type Nudge } from './ask'
 import { metersBetween, type Place } from './geo'
 import { groundAround } from './heights'
-import { anotherWayHome, evenly, feetPerMile, groundRoad, lengthM, loopFrom, loopLike, miles, roadThrough, type PlannedRoad } from './plan'
+import { anotherWayHome, evenly, feetPerMile, groundRoad, lengthM, loopFrom, loopLike, roadThrough, type PlannedRoad } from './plan'
 import { RouteError } from './route'
 import { findPlaces } from './search'
 import { cafesAlong, mapAround, type MapName } from './tiles'
@@ -195,7 +195,8 @@ class PlanStore {
     this.set({ busy: false, message: null })
   }
 
-  private nameAt(p: Stop): string | null {
+  /** What a place is called: its own name, or the town it is in. */
+  nameAt(p: Stop): string | null {
     if (p.name) return p.name
     let best: MapName | null = null
     let near = 7000
@@ -474,46 +475,57 @@ class PlanStore {
       })
       return a
     }
-    const had = d.road ? { miles: d.loop?.miles ?? Math.round(miles(d.road.course.lengthM)), hills: d.hills ?? hillsOf(feetPerMile(d.road)) } : null
-    const closed = d.stops.length > 2 && metersBetween(start, d.stops[d.stops.length - 1]) < 50
-    if (a.from || !had) {
+    if (a.from || !d.road) {
       const from = a.from
       void this.make(from ? (signal) => named(from, signal) : start, a.miles ?? d.loop?.miles ?? USUAL_MI, a.hills, !!a.coffee, 0)
       return a
     }
     // A change to the ride on the page.
-    const only = !a.miles && !a.hills && a.nudges.every((n) => n === 'around')
-    if (only) {
+    if (!a.miles && !a.hills && a.nudges.every((n) => n === 'around')) {
+      const closed = d.stops.length > 2 && metersBetween(start, d.stops[d.stops.length - 1]) < 50
       if (a.nudges.length) this.flip()
       else if (a.shape === 'back') this.setHome('same')
       else if (a.shape === 'way') this.setHome(null)
       else if (a.shape === 'loop' && !closed) this.setHome('other')
-      else if (a.coffee === false) this.push({ ...d, coffee: null })
-      else if (a.coffee) void this.change(async (signal) => this.withCoffee(d, true, signal))
+      else if (a.coffee !== null) this.reshape({ coffee: a.coffee })
       return a
     }
-    if (!closed && !d.loop && a.nudges.some((n) => n === 'shorter' || n === 'longer')) {
-      this.say('This road goes from one place to another. Drag its end to change how far it goes.')
-      return a
+    this.reshape({ miles: a.miles ?? undefined, hills: a.hills ?? undefined, coffee: a.coffee ?? undefined, nudges: a.nudges })
+    return a
+  }
+
+  /** The ride on the page with something about it changed: a word of its sentence, or a nudge. */
+  reshape(to: { miles?: number; hills?: Hills; coffee?: boolean; nudges?: Nudge[] }) {
+    const d = this.state.draft
+    if (!d.road) return
+    const nudges = to.nudges ?? []
+    const coffee = to.coffee ?? !!d.coffee
+    if (!to.miles && !to.hills && !nudges.length) {
+      if (!coffee) return this.push({ ...d, coffee: null })
+      return void this.change((signal) => this.withCoffee(d, true, signal))
     }
-    let far = a.miles ?? had.miles
-    let k = HILLS.indexOf(a.hills ?? had.hills)
+    const is = hillsOf(feetPerMile(d.road))
+    if (!d.loop && (to.miles || nudges.some((n) => n === 'shorter' || n === 'longer'))) return this.say('This road goes where you sent it. Drag it, or one of its stops, to change how far it goes.')
+    let far = to.miles ?? d.loop?.miles ?? 0
+    let k = HILLS.indexOf(to.hills ?? is)
     let turn = 0
-    for (const n of a.nudges) {
+    const again = () => (turn = (d.loop?.turn ?? 0) + 1)
+    for (const n of nudges) {
       if (n === 'shorter') far = Math.max(5, Math.round(far * 0.75))
       else if (n === 'longer') far = Math.round(far * 1.3)
-      else if (n === 'another') turn = (d.loop?.turn ?? 0) + 1
-      else if (n === 'flatter') k === 0 ? (turn = (d.loop?.turn ?? 0) + 1) : k--
-      else if (n === 'hillier') k === 2 ? (turn = (d.loop?.turn ?? 0) + 1) : k++
+      else if (n === 'another') again()
+      else if (n === 'flatter') k === 0 ? again() : k--
+      else if (n === 'hillier') k === 2 ? again() : k++
     }
-    if (!closed && !d.loop) {
-      // The same ends by flatter or hillier roads.
-      const hills = HILLS[k]
-      void this.change(async (signal) => this.withCoffee({ ...d, loop: null, hills, line: await this.lineFor(d.stops, d.home, signal, hills) }, a.coffee ?? !!d.coffee, signal))
-      return a
-    }
-    void this.make(start, far, HILLS[k], a.coffee ?? !!d.coffee, turn)
-    return a
+    const hills = HILLS[k]
+    if (d.loop) return void this.make(d.stops[0], far, hills, coffee, turn)
+    // The same ends by flatter or hillier roads.
+    const was = d.road
+    void this.change(async (signal) => {
+      const line = await this.lineFor(d.stops, d.home, signal, hills)
+      if (line && Math.abs(lengthM(line) - was.course.lengthM) < 300 && is !== hills) this.said = 'There is no other road for that between these stops. Pull it where you want it.'
+      return this.withCoffee({ ...d, loop: null, hills, line }, coffee, signal)
+    })
   }
 
   /** The same road the other way round. */
