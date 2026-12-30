@@ -364,8 +364,8 @@ class PlanStore {
   private async withCoffee(d: Omit<Draft, 'road'>, want: boolean, signal: AbortSignal): Promise<Omit<Draft, 'road'>> {
     if (!want || !d.line) return { ...d, coffee: null }
     const pts = evenly(d.line)
-    const from = Math.floor(pts.length * 0.25)
-    const mid = pts.slice(from, Math.ceil(pts.length * 0.8))
+    const from = Math.floor(pts.length * 0.12)
+    const mid = pts.slice(from, Math.ceil(pts.length * 0.9))
     let cafes
     try {
       cafes = await cafesAlong(mid, signal)
@@ -389,7 +389,7 @@ class PlanStore {
       if (off < 1500 && cost < least) (least = cost), (best = { cafe, k, off })
     }
     if (!best) {
-      this.said = 'No cafe on the map near the middle of this road.'
+      this.said = 'No cafe on the map along this road.'
       return { ...d, coffee: null }
     }
     if (best.off < NEAR_CAFE_M * 0.8) return { ...d, coffee: best.cafe }
@@ -412,7 +412,7 @@ class PlanStore {
     } catch (err) {
       if (!(err instanceof RouteError)) throw err
     }
-    this.said = 'No cafe on the map near the middle of this road.'
+    this.said = 'No cafe on the map along this road.'
     return { ...d, coffee: null }
   }
 

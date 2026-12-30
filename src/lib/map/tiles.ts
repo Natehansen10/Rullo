@@ -253,7 +253,7 @@ export async function mapAround(c: Place, halfM: number, signal?: AbortSignal): 
 /** Cafes are only on the map this close up. */
 const CAFE_ZOOM = 14
 /** At most this many pieces of map for one coffee. */
-const CAFE_TILES = 48
+const CAFE_TILES = 60
 
 /** The cafes on the map beside these places. Throws when the map is not answering. */
 export async function cafesAlong(points: Place[], signal?: AbortSignal): Promise<(Place & { name: string })[]> {

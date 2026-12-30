@@ -87,7 +87,7 @@
 .pl-title:hover { text-decoration: underline; text-underline-offset: 5px; }
 .pl-title span { visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pl-title textarea { position: absolute; inset: 0 -0.4em -0.12em 0; padding: 0; border: 0; border-radius: 6px; overflow: hidden; resize: none; font: inherit; letter-spacing: inherit; text-wrap: balance; overflow-wrap: anywhere; color: inherit; background: none; outline-offset: 6px; cursor: text; }
-.pl-row { max-width: 540px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pl-row { max-width: 660px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pl-row .st-link { margin-left: 10px; }
 .pl-list { display: grid; width: 400px; margin-left: -12px; }
 .pl-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 12px; border-radius: 14px; text-align: left; }

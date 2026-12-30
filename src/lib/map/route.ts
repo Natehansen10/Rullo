@@ -13,7 +13,7 @@ const SERVER = 'https://valhalla1.openstreetmap.de/route'
 const APP = 'rullo'
 const GAP_MS = 1100
 /** How much the route finder likes a hill, 0 to 1. A road bike's hills are the point, unless the rider asked for flat. */
-const LIKES_HILLS = { flat: 0.1, rolling: 0.5, hilly: 1 }
+const LIKES_HILLS = { flat: 0.1, rolling: 0.5, hilly: 0.9 }
 
 /** Something the rider can act on, in words for the page. */
 export class RouteError extends Error {

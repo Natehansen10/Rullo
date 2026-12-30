@@ -340,10 +340,13 @@ export async function loopLike(start: Place, miles: number, hills: Hills, turnNo
       const got = lengthM(line)
       const off = Math.abs(got / want - 1)
       // Far off the length, the hills do not matter yet.
-      const is = off < 0.35 ? hillsOf(feetPerMile(await groundRoad(line, signal))) : null
-      const miss = is ? off * 1.5 + Math.abs(ORDER.indexOf(is) - ORDER.indexOf(hills)) * 0.4 : 1.5 + off
+      const road = off < 0.35 ? await groundRoad(line, signal) : null
+      const is = road && hillsOf(feetPerMile(road))
+      // A track straight up a mountain: hilly, and nothing to ride.
+      const wild = !!road && road.grade.filter((g) => Math.abs(g) > 0.12).length > road.grade.length * 0.02
+      const miss = is ? (wild ? 0.5 : 0) + off * 1.5 + Math.abs(ORDER.indexOf(is) - ORDER.indexOf(hills)) * 0.4 : 1.5 + off
       if (miss < least) (least = miss), (best = { stops, line })
-      if (is === hills && off < 0.15) return { stops, line }
+      if (is === hills && off < 0.15 && !wild) return { stops, line }
       // The right length and the wrong hills: another way.
       if (off < 0.15) break
       stretch *= Math.min(1.6, Math.max(0.55, want / Math.max(got, 1)))
