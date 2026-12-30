@@ -5,8 +5,9 @@
  */
 import { buildCourse, type Course } from '../course'
 import { FEET_PER_METER, METERS_PER_MILE } from '../physics'
+import { hillsOf, type Hills } from './ask'
 import { around, metersBetween, tilesAlong, zoomFor, type Place } from './geo'
-import { loadGround } from './heights'
+import { loadGround, type Ground } from './heights'
 import { findRoad, RouteError } from './route'
 
 /** Points along a planned road, meters apart. */
@@ -178,11 +179,11 @@ export function trimSpurs(line: Place[]): Place[] {
  * the winter sends it miles around. Nothing is closed indoors: a road that goes far out of its way is
  * asked for again with those roads open. `shut`: the answer uses one.
  */
-export async function roadThrough(stops: Place[], signal?: AbortSignal): Promise<{ line: Place[]; shut: boolean }> {
+export async function roadThrough(stops: Place[], signal?: AbortSignal, hills?: Hills | null): Promise<{ line: Place[]; shut: boolean }> {
   let line: Place[] | null = null
   let why: unknown = null
   try {
-    line = (await findRoad(stops, { signal }))[0]
+    line = (await findRoad(stops, { hills, signal }))[0]
   } catch (err) {
     if (!(err instanceof RouteError)) throw err
     why = err
@@ -192,7 +193,7 @@ export async function roadThrough(stops: Place[], signal?: AbortSignal): Promise
   if (line && (crow < 3000 || got < crow * 1.6)) return { line, shut: false }
   if (line || (why instanceof RouteError && why.noWay)) {
     try {
-      const open = (await findRoad(stops, { shut: true, signal }))[0]
+      const open = (await findRoad(stops, { shut: true, hills, signal }))[0]
       if (lengthM(open) < got * 0.85) return { line: open, shut: true }
     } catch (err) {
       // Often there is none. The first answer stands.
@@ -285,6 +286,71 @@ export async function loopFrom(start: Place, miles: number, turnNo: number, sign
   }
   if (!best) throw why instanceof RouteError ? why : new RouteError('There is no loop from there. Try another start.')
   return best
+}
+
+/** Which ways to try for a loop with these hills, best first, read from the land itself so the route finder is asked less. */
+function waysFor(start: Place, meters: number, hills: Hills, ground: Ground): number[] {
+  const ways: { turn: number; up: number }[] = []
+  for (let turn = 0; turn < 14; turn++) {
+    const round = evenly(loopStops(start, meters, turn, 0.78), 250)
+    let up = 0
+    let had = NaN
+    let gaps = 0
+    for (const p of round) {
+      const h = ground.at(p)
+      if (Number.isNaN(h)) gaps++
+      else {
+        if (h > had) up += h - had
+        had = h
+      }
+    }
+    if (gaps < round.length * 0.3) ways.push({ turn, up })
+  }
+  ways.sort((a, b) => a.up - b.up)
+  if (hills === 'hilly') ways.reverse()
+  // The middle ones first, then out to both sides.
+  if (hills === 'rolling') ways.sort((a, b) => Math.abs(ways.indexOf(a) - ways.length / 2) - Math.abs(ways.indexOf(b) - ways.length / 2))
+  return ways.map((w) => w.turn)
+}
+
+export const feetPerMile = (r: PlannedRoad): number => (r.course.ascentM * FEET_PER_METER) / (r.course.lengthM / METERS_PER_MILE)
+const ORDER: Hills[] = ['flat', 'rolling', 'hilly']
+
+/** A loop of about this many miles that is flat, rolling or hilly, or the nearest there is to one. `turnNo`: 0 for the best, 1 for the next one. */
+export async function loopLike(start: Place, miles: number, hills: Hills, turnNo: number, ground: Ground, signal?: AbortSignal): Promise<{ stops: Place[]; line: Place[] }> {
+  const want = miles * METERS_PER_MILE
+  const ways = waysFor(start, want, hills, ground)
+  if (!ways.length) return loopFrom(start, miles, turnNo, signal)
+  let best: { stops: Place[]; line: Place[] } | null = null
+  let least = Infinity
+  let asked = 0
+  // Seven questions at most: about eight seconds of the server's time.
+  for (let k = 0; k < ways.length && asked < 7; k++) {
+    let stretch = 0.78
+    for (let tries = 0; tries < 3 && asked < 7; tries++) {
+      const stops = loopStops(start, want, ways[(k + turnNo * 2) % ways.length], stretch)
+      asked++
+      let line: Place[]
+      try {
+        line = trimSpurs((await findRoad(stops, { onward: true, hills, signal }))[0])
+      } catch (err) {
+        if (!(err instanceof RouteError) || !err.noWay) throw err
+        break
+      }
+      const got = lengthM(line)
+      const off = Math.abs(got / want - 1)
+      // Far off the length, the hills do not matter yet.
+      const is = off < 0.35 ? hillsOf(feetPerMile(await groundRoad(line, signal))) : null
+      const miss = is ? off * 1.5 + Math.abs(ORDER.indexOf(is) - ORDER.indexOf(hills)) * 0.4 : 1.5 + off
+      if (miss < least) (least = miss), (best = { stops, line })
+      if (is === hills && off < 0.15) return { stops, line }
+      // The right length and the wrong hills: another way.
+      if (off < 0.15) break
+      stretch *= Math.min(1.6, Math.max(0.55, want / Math.max(got, 1)))
+    }
+    if (least < 0.25) break
+  }
+  return best ?? loopFrom(start, miles, turnNo, signal)
 }
 
 export const feet = (m: number): number => m * FEET_PER_METER

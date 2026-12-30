@@ -3,11 +3,13 @@
  * the table. It lives outside the page, so Back from the ride finds the plan
  * as it was left. Nothing here touches the ride or the trainer.
  */
+import { HILLS, hillsOf, readAsk, type Ask, type Hills } from './ask'
 import { metersBetween, type Place } from './geo'
 import { groundAround } from './heights'
-import { anotherWayHome, groundRoad, loopFrom, roadThrough, type PlannedRoad } from './plan'
+import { anotherWayHome, evenly, feetPerMile, groundRoad, lengthM, loopFrom, loopLike, miles, roadThrough, type PlannedRoad } from './plan'
 import { RouteError } from './route'
-import { mapAround, type MapName } from './tiles'
+import { findPlaces } from './search'
+import { cafesAlong, mapAround, type MapName } from './tiles'
 import type { PlannerArea } from '../../world/planner'
 
 export interface Stop extends Place {
@@ -21,6 +23,10 @@ export interface Draft {
   home: Home
   /** Made to a length: Another loop turns it. */
   loop: { miles: number; turn: number } | null
+  /** How hilly it was asked to be, or null when nobody said. */
+  hills?: Hills | null
+  /** The cafe on the way, when one was asked for. */
+  coffee?: Stop | null
   name: string | null
   /** As the route finder gave it, there and back. Null until there are two stops. */
   line: Place[] | null
@@ -34,6 +40,10 @@ const FIRST_M = 20_000
 /** A place this far from the plan starts a new plan. */
 const FAR_M = 300_000
 const HISTORY = 40
+/** A cafe this close to the road is on the way. */
+const NEAR_CAFE_M = 150
+/** Asked for by words with no length: this many miles. */
+const USUAL_MI = 20
 /** The last place planned around, in this browser only: it is never put in an account or a backup. */
 const AT_KEY = 'ww.planAt'
 /** Mount Timpanogos, Utah, until the rider goes somewhere. */
@@ -78,6 +88,8 @@ class PlanStore {
   private readonly listeners = new Set<() => void>()
   /** The road being worked out goes where bikes may not go outside right now. */
   private shut = false
+  /** What to tell the rider about the road being worked out, once it is there. */
+  private said: string | null = null
   private job: AbortController | null = null
   private landJob: AbortController | null = null
   /** Set when a road on the page was saved, so it is saved once. */
@@ -212,14 +224,23 @@ class PlanStore {
     const job = (this.job = new AbortController())
     this.set({ busy: true, message: null })
     this.shut = false
+    this.said = null
     try {
       const d = await work(job.signal)
       const road = d.line ? await groundRoad(d.line, job.signal) : null
       if (job !== this.job) return
       if (road) d.stops = onRoad(d.stops, road.points)
+      const cup = d.coffee
+      if (cup && !road?.points.some((p) => metersBetween(p, cup) < NEAR_CAFE_M)) d.coffee = null
+      if (road && d.loop && d.hills && !this.said) {
+        const is = hillsOf(feetPerMile(road))
+        if (is !== d.hills) this.said = `The ${d.hills === 'flat' ? 'flattest' : d.hills === 'hilly' ? 'hilliest' : 'closest'} loop Rullo found from there.`
+      }
       const shut = this.shut
+      const said = this.said
       this.push({ ...d, name: d.name ?? (road ? this.nameFor(d) : null), road })
       if (shut) this.say('Uses a road that is closed to bikes right now. Indoors it is open.')
+      else if (said) this.say(said)
       if (road) this.around(road.points.filter((_, i) => i % 50 === 0), 1.18)
     } catch (err) {
       if (job !== this.job) return
@@ -228,9 +249,9 @@ class PlanStore {
     }
   }
 
-  private async lineFor(stops: Stop[], home: Home, signal: AbortSignal): Promise<Place[] | null> {
+  private async lineFor(stops: Stop[], home: Home, signal: AbortSignal, hills?: Hills | null): Promise<Place[] | null> {
     if (stops.length < 2) return null
-    const { line: out, shut } = await roadThrough(stops, signal)
+    const { line: out, shut } = await roadThrough(stops, signal, hills)
     this.shut = shut
     if (home === 'same') return [...out, ...out.slice(0, -1).reverse()]
     if (home === 'other') return [...out, ...(await anotherWayHome(out, signal)).slice(1)]
@@ -293,13 +314,13 @@ class PlanStore {
         home = null
       } else stops.splice(after + 1, 0, p)
     }
-    void this.change(async (signal) => ({ stops, home, loop: null, name: d.loop ? d.name : null, line: await this.lineFor(stops, home, signal) }))
+    void this.change(async (signal) => ({ stops, home, hills: d.hills, coffee: d.coffee, loop: null, name: d.loop ? d.name : null, line: await this.lineFor(stops, home, signal, d.hills) }))
   }
 
   setHome(home: Home) {
     const d = this.state.draft
     if (d.stops.length < 2) return
-    void this.change(async (signal) => ({ ...d, loop: null, name: null, home, line: await this.lineFor(d.stops, home, signal) }))
+    void this.change(async (signal) => ({ ...d, loop: null, name: null, home, line: await this.lineFor(d.stops, home, signal, d.hills) }))
   }
 
   /** A loop of about this many miles from the start. Asked again, it leaves another way. */
@@ -307,12 +328,188 @@ class PlanStore {
     const d = this.state.draft
     const start = d.stops[0]
     if (!start) return
+    if (d.hills) return void this.make(start, miles, d.hills, !!d.coffee, d.loop?.miles === miles ? d.loop.turn + 1 : 0)
     const turn = d.loop?.miles === miles ? d.loop.turn + 1 : 0
     void this.change(async (signal) => {
       const { stops, line } = await loopFrom(start, miles, turn, signal)
       const own: Stop[] = [start, ...stops.slice(1, -1), start]
       return { stops: own, home: null, loop: { miles, turn }, name: this.nameFor({ stops: own, home: null }), line }
     })
+  }
+
+  /** A loop with a length and hills, and a coffee on the way if there is one. */
+  private make(from: Stop | ((signal: AbortSignal) => Promise<Stop>), miles: number, hills: Hills | null, coffee: boolean, turn: number): Promise<void> {
+    return this.change(async (signal) => {
+      const start = typeof from === 'function' ? await from(signal) : from
+      const { area } = this.state
+      let got
+      if (hills) {
+        // The land near the start says which ways are flat before the route finder is asked.
+        const wide = Math.min(140_000, miles * 1609 * 0.36)
+        const have = area && metersBetween(area.center, start) + wide < area.halfM
+        const ground = have ? area.ground : await groundAround(start, wide, 512, { signal })
+        got = await loopLike(start, miles, hills, turn, ground, signal)
+      } else got = await loopFrom(start, miles, turn, signal)
+      const stops: Stop[] = [start, ...got.stops.slice(1, -1), start]
+      return this.withCoffee({ stops, home: null, hills, loop: { miles, turn }, name: this.nameFor({ stops, home: null }), line: got.line }, coffee, signal)
+    })
+  }
+
+  /** Puts a cafe on the way: one the road already passes near halfway, or a short way off it. */
+  private async withCoffee(d: Omit<Draft, 'road'>, want: boolean, signal: AbortSignal): Promise<Omit<Draft, 'road'>> {
+    if (!want || !d.line) return { ...d, coffee: null }
+    const pts = evenly(d.line)
+    const from = Math.floor(pts.length * 0.25)
+    const mid = pts.slice(from, Math.ceil(pts.length * 0.8))
+    let cafes
+    try {
+      cafes = await cafesAlong(mid, signal)
+    } catch (err) {
+      signal.throwIfAborted()
+      console.error('Cafes:', err)
+      this.said = 'The map of cafes did not load, so this road has no coffee stop yet.'
+      return { ...d, coffee: null }
+    }
+    let best: { cafe: Stop; k: number; off: number } | null = null
+    let least = Infinity
+    for (const cafe of cafes) {
+      let off = Infinity
+      let k = 0
+      for (let i = 0; i < mid.length; i += 5) {
+        const m = metersBetween(mid[i], cafe)
+        if (m < off) (off = m), (k = from + i)
+      }
+      // On the road wins over off it; then the nearest to halfway.
+      const cost = Math.abs(k / pts.length - 0.5) + (off < NEAR_CAFE_M * 0.8 ? 0 : 1 + off / 1000)
+      if (off < 1500 && cost < least) (least = cost), (best = { cafe, k, off })
+    }
+    if (!best) {
+      this.said = 'No cafe on the map near the middle of this road.'
+      return { ...d, coffee: null }
+    }
+    if (best.off < NEAR_CAFE_M * 0.8) return { ...d, coffee: best.cafe }
+    // Go by the cafe: between the stops on each side of it.
+    const stops = [...d.stops]
+    let k = 1
+    let at = 0
+    for (; k < stops.length - 1; k++) {
+      let near = Infinity
+      for (let i = at; i < pts.length; i += 5) {
+        const m = metersBetween(pts[i], stops[k])
+        if (m < near) (near = m), (at = i)
+      }
+      if (at > best.k) break
+    }
+    stops.splice(k, 0, best.cafe)
+    try {
+      const line = await this.lineFor(stops, d.home, signal, d.hills)
+      if (line && lengthM(line) < lengthM(d.line) + 6000) return { ...d, stops, line, coffee: best.cafe }
+    } catch (err) {
+      if (!(err instanceof RouteError)) throw err
+    }
+    this.said = 'No cafe on the map near the middle of this road.'
+    return { ...d, coffee: null }
+  }
+
+  /** A place by name: one on the land first, then the search. The last words go one by one until something is there. */
+  private async placeNamed(text: string, signal: AbortSignal, near?: Place): Promise<Stop> {
+    let words = text.split(/\s+/)
+    for (let tries = 0; tries < 3 && words.length; tries++) {
+      const q = words.join(' ')
+      const here = this.state.names.find((n) => n.name.toLowerCase() === q.toLowerCase())
+      if (here) return { lat: here.lat, lon: here.lon, name: here.name }
+      let found
+      try {
+        found = await findPlaces(q, signal)
+      } catch {
+        signal.throwIfAborted()
+        throw new RouteError('The search did not answer. Try again, or tap the land.')
+      }
+      const hit = near ? [...found].sort((a, b) => (metersBetween(a, near) < FAR_M ? 0 : 1) - (metersBetween(b, near) < FAR_M ? 0 : 1))[0] : found[0]
+      if (hit) return { lat: hit.lat, lon: hit.lon, name: hit.name }
+      words = words.slice(0, -1)
+    }
+    throw new RouteError(`Nothing found for ${text}. Check the name, or tap the land.`)
+  }
+
+  /**
+   * A ride in words. A whole one is made from new; one or two words change the ride on the page.
+   * `here`: finds where the rider is, only when they say so. False: the words are only the name of a place.
+   */
+  ask(text: string, here: () => Promise<Place>): Ask | false {
+    const a = readAsk(text)
+    const d = this.state.draft
+    if (a.place) return false
+    if (!a.bits.length) {
+      this.say('Say how far, how hilly and from where, like "flat 20 miles from Provo".')
+      return a
+    }
+    const named = async (name: string, signal: AbortSignal, near?: Place): Promise<Stop> => {
+      if (name !== 'here') return this.placeNamed(name, signal, near)
+      try {
+        return { ...(await here()), name: undefined }
+      } catch {
+        throw new RouteError('Your place did not come through. Allow it in the browser, or name a town.')
+      }
+    }
+    const start = d.stops[0]
+    if (!a.from && !start) {
+      this.say('Say where to start too, like "from Provo".')
+      return a
+    }
+    // From one place to another, or by way of some.
+    if (a.to || a.via.length) {
+      const { hills, coffee } = a
+      void this.change(async (signal) => {
+        const stops: Stop[] = [a.from ? await named(a.from, signal) : start]
+        for (const v of [...a.via, ...(a.to ? [a.to] : [])]) stops.push(await named(v, signal, stops[0]))
+        for (let i = 1; i < stops.length; i++) if (metersBetween(stops[i - 1], stops[i]) > FAR_M) throw new RouteError(`${stops[i].name ?? 'That'} is too far from ${stops[i - 1].name ?? 'the start'} for one ride.`)
+        if (!a.to) stops.push(stops[0])
+        const home: Home = a.to && a.shape === 'back' ? 'same' : a.to && a.shape === 'loop' ? 'other' : null
+        return this.withCoffee({ stops, home, loop: null, hills, name: null, line: await this.lineFor(stops, home, signal, hills) }, !!coffee, signal)
+      })
+      return a
+    }
+    const had = d.road ? { miles: d.loop?.miles ?? Math.round(miles(d.road.course.lengthM)), hills: d.hills ?? hillsOf(feetPerMile(d.road)) } : null
+    const closed = d.stops.length > 2 && metersBetween(start, d.stops[d.stops.length - 1]) < 50
+    if (a.from || !had) {
+      const from = a.from
+      void this.make(from ? (signal) => named(from, signal) : start, a.miles ?? d.loop?.miles ?? USUAL_MI, a.hills, !!a.coffee, 0)
+      return a
+    }
+    // A change to the ride on the page.
+    const only = !a.miles && !a.hills && a.nudges.every((n) => n === 'around')
+    if (only) {
+      if (a.nudges.length) this.flip()
+      else if (a.shape === 'back') this.setHome('same')
+      else if (a.shape === 'way') this.setHome(null)
+      else if (a.shape === 'loop' && !closed) this.setHome('other')
+      else if (a.coffee === false) this.push({ ...d, coffee: null })
+      else if (a.coffee) void this.change(async (signal) => this.withCoffee(d, true, signal))
+      return a
+    }
+    if (!closed && !d.loop && a.nudges.some((n) => n === 'shorter' || n === 'longer')) {
+      this.say('This road goes from one place to another. Drag its end to change how far it goes.')
+      return a
+    }
+    let far = a.miles ?? had.miles
+    let k = HILLS.indexOf(a.hills ?? had.hills)
+    let turn = 0
+    for (const n of a.nudges) {
+      if (n === 'shorter') far = Math.max(5, Math.round(far * 0.75))
+      else if (n === 'longer') far = Math.round(far * 1.3)
+      else if (n === 'another') turn = (d.loop?.turn ?? 0) + 1
+      else if (n === 'flatter') k === 0 ? (turn = (d.loop?.turn ?? 0) + 1) : k--
+      else if (n === 'hillier') k === 2 ? (turn = (d.loop?.turn ?? 0) + 1) : k++
+    }
+    if (!closed && !d.loop) {
+      // The same ends by flatter or hillier roads.
+      const hills = HILLS[k]
+      void this.change(async (signal) => this.withCoffee({ ...d, loop: null, hills, line: await this.lineFor(d.stops, d.home, signal, hills) }, a.coffee ?? !!d.coffee, signal))
+      return a
+    }
+    void this.make(start, far, HILLS[k], a.coffee ?? !!d.coffee, turn)
+    return a
   }
 
   /** The same road the other way round. */
