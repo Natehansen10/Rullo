@@ -16,6 +16,8 @@ type Layer = (typeof LAYERS)[number]
 export interface MapLine {
   /** 0 the biggest roads, 1 main roads, 2 the rest. */
   rank: 0 | 1 | 2
+  /** The map says dirt, gravel or worse. */
+  rough?: boolean
   points: Place[]
 }
 export interface MapName extends Place {
@@ -212,7 +214,7 @@ function pieces(t: TileId, bytes: Uint8Array, into: MapPieces): void {
       const cls = String(s.props.class ?? '')
       if ((name as Layer) === 'transportation') {
         const rank = BIG.has(cls) ? 0 : MAIN.has(cls) ? 1 : REST.has(cls) ? 2 : null
-        if (rank !== null && s.type === 2) for (const p of s.parts) into.roads.push({ rank, points: p.map(place) })
+        if (rank !== null && s.type === 2) for (const p of s.parts) into.roads.push({ rank, rough: s.props.surface === 'unpaved', points: p.map(place) })
       } else if (name === 'water') {
         if (cls === 'ocean') into.sea = true
         if (s.type === 3) into.water.push(s.parts.map((p) => p.map(place)))

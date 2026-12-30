@@ -9,6 +9,7 @@ import { hillsOf, type Hills } from './ask'
 import { around, metersBetween, tilesAlong, zoomFor, type Place } from './geo'
 import { loadGround, type Ground } from './heights'
 import { findRoad, RouteError } from './route'
+import { mapAround } from './tiles'
 
 /** Points along a planned road, meters apart. */
 export const STEP_M = 10
@@ -316,22 +317,22 @@ function waysFor(start: Place, meters: number, hills: Hills, ground: Ground): nu
 export const feetPerMile = (r: PlannedRoad): number => (r.course.ascentM * FEET_PER_METER) / (r.course.lengthM / METERS_PER_MILE)
 const ORDER: Hills[] = ['flat', 'rolling', 'hilly']
 
-/** Places up high, half this far away by road, the highest first and each another way. */
-function topsFor(start: Place, meters: number, ground: Ground): Place[] {
-  const w = around(start)
-  const tops: { p: Place; h: number }[] = []
-  for (let k = 0; k < 12; k++) {
-    let top: { p: Place; h: number } | null = null
-    // A road up a mountain winds: its end is a third to a quarter of the ride away.
-    for (const far of [0.2, 0.27, 0.34]) {
-      const a = (k / 12) * 2 * Math.PI
-      const p = w.from(Math.cos(a) * meters * far, Math.sin(a) * meters * far)
+/** The highest places paved roads reach, half this ride away, the highest first and each another way. */
+async function topsFor(start: Place, meters: number, ground: Ground, signal?: AbortSignal): Promise<Place[]> {
+  const { roads } = await mapAround(start, meters * 0.36, signal)
+  const tops = new Map<number, { p: Place; h: number }>()
+  for (const r of roads) {
+    if (r.rank === 0 || r.rough) continue
+    for (const p of r.points) {
+      // A road up a mountain winds: its end is a third to a sixth of the ride away.
+      const far = metersBetween(start, p) / meters
+      if (far < 0.15 || far > 0.36) continue
       const h = ground.at(p)
-      if (h > (top?.h ?? -Infinity)) top = { p, h }
+      const way = Math.floor(((Math.atan2((p.lon - start.lon) * Math.cos((start.lat * Math.PI) / 180), p.lat - start.lat) / Math.PI + 1) / 2) * 12)
+      if (h > (tops.get(way)?.h ?? -Infinity)) tops.set(way, { p, h })
     }
-    if (top) tops.push(top)
   }
-  return tops.sort((a, b) => b.h - a.h).map((t) => t.p)
+  return [...tops.values()].sort((a, b) => b.h - a.h).map((t) => t.p)
 }
 
 export interface Round {
@@ -387,7 +388,10 @@ export async function loopLike(start: Place, miles: number, hills: Hills, turnNo
   }
   // Paved roads into the mountains often end there: up one and back down.
   if (hills === 'hilly' && least >= 0.25) {
-    const tops = topsFor(start, want, ground)
+    const tops = await topsFor(start, want, ground, signal).catch(() => {
+      signal?.throwIfAborted()
+      return [] as Place[]
+    })
     for (let k = 0; k < Math.min(3, tops.length); k++) {
       const found = await find([start, tops[(k + turnNo) % tops.length]], false)
       if (!found) continue
