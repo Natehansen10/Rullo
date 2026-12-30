@@ -67,6 +67,14 @@ function mean(a: Float64Array, half: number): Float64Array {
   return out
 }
 
+/** The middle one of the heights around each point: a bridge or a tree in the data goes, a steep ramp stays. */
+function middle(a: Float64Array, half: number): Float64Array {
+  return a.map((_, i) => {
+    const v = a.slice(Math.max(0, i - half), i + half + 1).sort()
+    return v[v.length >> 1]
+  })
+}
+
 /** The hardest climb: the longest gain that never gives back more than about 40 feet. */
 export function bigClimb(e: ArrayLike<number>): Climb | null {
   let best: Climb | null = null
@@ -123,8 +131,9 @@ export async function groundRoad(line: Place[], signal?: AbortSignal): Promise<P
     if (!Number.isNaN(h)) known = h
     return known
   })
-  // The ground is not the road: cuts, bridges and trees put bumps in it. Evened over about 400 and 300 yards.
-  const e = mean(mean(raw, 18), 13)
+  // The ground is not the road: cuts, bridges and trees put bumps in it. The middle height over 150 yards,
+  // then evened over 200 twice. More evening shaves the steep ramps off; less, and the ground beside the road shows.
+  const e = mean(mean(middle(raw, 7), 9), 9)
   const most = MAX_GRADE * STEP_M
   for (let i = 1; i < e.length; i++) e[i] = Math.max(e[i - 1] - most, Math.min(e[i - 1] + most, e[i]))
   const rise = Float64Array.from(e, (_, i) => (e[Math.min(e.length - 1, i + 1)] - e[Math.max(0, i - 1)]) / ((Math.min(e.length - 1, i + 1) - Math.max(0, i - 1)) * STEP_M))
