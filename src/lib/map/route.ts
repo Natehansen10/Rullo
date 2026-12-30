@@ -5,12 +5,15 @@
  * docs/plan-a-ride.md says what to do if Rullo outgrows it.
  */
 import { withTimeout } from './fetching'
+import type { Hills } from './ask'
 import type { Place } from './geo'
 
 const SERVER = 'https://valhalla1.openstreetmap.de/route'
 /** The server asks apps to say who they are. This names the app, never the rider. */
 const APP = 'rullo'
 const GAP_MS = 1100
+/** How much the route finder likes a hill, 0 to 1. A road bike's hills are the point, unless the rider asked for flat. */
+const LIKES_HILLS = { flat: 0.1, rolling: 0.5, hilly: 0.9 }
 
 /** Something the rider can act on, in words for the page. */
 export class RouteError extends Error {
@@ -69,14 +72,14 @@ const pointsOf = (t: Trip | undefined): Place[] => {
   return out
 }
 
-/** The road through these places in order. The first answer is the best one; others follow when `others` asks for them. `onward`: never turn around at a stop. `shut`: also roads bikes may not take right now, such as a pass closed for the winter. */
-export function findRoad(stops: Place[], opts: { others?: number; onward?: boolean; shut?: boolean; signal?: AbortSignal } = {}): Promise<Place[][]> {
+/** The road through these places in order. The first answer is the best one; others follow when `others` asks for them. `onward`: never turn around at a stop. `shut`: also roads bikes may not take right now, such as a pass closed for the winter. `paved`: no trails. */
+export function findRoad(stops: Place[], opts: { others?: number; onward?: boolean; shut?: boolean; hills?: Hills | null; paved?: boolean; signal?: AbortSignal } = {}): Promise<Place[][]> {
   return turnTaken(opts.signal, async () => {
     const ask = {
       locations: stops.map((p, i) => ({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)), type: i === 0 || i === stops.length - 1 ? 'break' : opts.onward ? 'through' : 'via' })),
       costing: 'bicycle',
       // A road bike: paved, happy on roads, and hills are the point.
-      costing_options: { bicycle: { bicycle_type: 'Road', use_roads: 0.6, use_hills: 0.8, avoid_bad_surfaces: 0.7, use_ferry: 0, ...(opts.shut ? { ignore_access: true } : {}) } },
+      costing_options: { bicycle: { bicycle_type: 'Road', use_roads: 0.6, use_hills: opts.hills ? LIKES_HILLS[opts.hills] : 0.8, avoid_bad_surfaces: opts.paved ? 1 : 0.7, use_ferry: 0, ...(opts.shut ? { ignore_access: true } : {}) } },
       directions_type: 'none',
       ...(opts.others ? { alternates: opts.others } : {}),
     }

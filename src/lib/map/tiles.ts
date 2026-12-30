@@ -7,7 +7,7 @@
  * draws, so the app takes on no new dependency for it.
  */
 import { each, tile, withTimeout } from './fetching'
-import { boxAround, latOf, lonOf, tilesIn, zoomFor, type Place, type TileId } from './geo'
+import { boxAround, latOf, lonOf, tilesAlong, tilesIn, zoomFor, type Place, type TileId } from './geo'
 
 const SOURCE = 'https://tiles.openfreemap.org/planet'
 const LAYERS = ['transportation', 'water', 'place', 'mountain_peak'] as const
@@ -16,6 +16,8 @@ type Layer = (typeof LAYERS)[number]
 export interface MapLine {
   /** 0 the biggest roads, 1 main roads, 2 the rest. */
   rank: 0 | 1 | 2
+  /** The map says dirt, gravel or worse. */
+  rough?: boolean
   points: Place[]
 }
 export interface MapName extends Place {
@@ -212,7 +214,7 @@ function pieces(t: TileId, bytes: Uint8Array, into: MapPieces): void {
       const cls = String(s.props.class ?? '')
       if ((name as Layer) === 'transportation') {
         const rank = BIG.has(cls) ? 0 : MAIN.has(cls) ? 1 : REST.has(cls) ? 2 : null
-        if (rank !== null && s.type === 2) for (const p of s.parts) into.roads.push({ rank, points: p.map(place) })
+        if (rank !== null && s.type === 2) for (const p of s.parts) into.roads.push({ rank, rough: s.props.surface === 'unpaved', points: p.map(place) })
       } else if (name === 'water') {
         if (cls === 'ocean') into.sea = true
         if (s.type === 3) into.water.push(s.parts.map((p) => p.map(place)))
@@ -247,5 +249,38 @@ export async function mapAround(c: Place, halfM: number, signal?: AbortSignal): 
   })
   signal?.throwIfAborted()
   if (!good) throw new Error('The map is not answering.')
+  return out
+}
+
+/** Cafes are only on the map this close up. */
+const CAFE_ZOOM = 14
+/** At most this many pieces of map for one coffee. */
+const CAFE_TILES = 60
+
+/** The cafes on the map beside these places. Throws when the map is not answering. */
+export async function cafesAlong(points: Place[], signal?: AbortSignal): Promise<(Place & { name: string })[]> {
+  const url = await tilesUrl(signal)
+  const n = 2 ** CAFE_ZOOM
+  const out: (Place & { name: string })[] = []
+  let good = 0
+  const tiles = tilesAlong(points, CAFE_ZOOM, 120, 40).slice(0, CAFE_TILES)
+  await each(tiles, 6, async (t) => {
+    try {
+      const b = await tile(url.replace('{z}', String(t.z)).replace('{x}', String(t.x)).replace('{y}', String(t.y)), signal)
+      good++
+      if (!b) return
+      const poi = readTile(new Uint8Array(await b.arrayBuffer()), ['poi']).get('poi')
+      for (const s of poi?.shapes ?? []) {
+        const [x, y] = s.parts[0]?.[0] ?? [-1, -1]
+        const name = s.props['name:latin'] ?? s.props.name
+        if ((s.props.subclass !== 'cafe' && s.props.class !== 'cafe') || typeof name !== 'string' || !name || x < 0 || y < 0 || x >= poi!.extent || y >= poi!.extent) continue
+        out.push({ name, lon: lonOf((t.x + x / poi!.extent) / n), lat: latOf((t.y + y / poi!.extent) / n) })
+      }
+    } catch {
+      // One missing piece: fewer cafes to choose from.
+    }
+  })
+  signal?.throwIfAborted()
+  if (!good && tiles.length) throw new Error('The map is not answering.')
   return out
 }

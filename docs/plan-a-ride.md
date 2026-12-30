@@ -5,11 +5,23 @@ Dec 29, 2026. Nate asked for it, with two pages he liked as inspiration (a route
 ## What it does
 
 - `#/plan`, opened from Home, the ride setup, a workout's roads and Profile, Files.
-- Start: search a town, climb or address, tap the land, or Start where I am. A few famous roads are ready to open.
+- Start: say a ride (below), name a town, climb or address, tap the land, or Start where I am. A few famous roads are ready to open.
 - Then tap where to go, or take a loop of 10, 20, 30 or 50 miles from there. A loop is found by trying directions until one is near the length asked, so it can be some miles off. Another loop turns it another way.
 - Pull the road to send it over another pass. Drag a stop to move it. Undo, Out and back, Another way home, Turn around.
 - Miles, feet up, time at an easy pace, the big climb, and the profile colored by steepness. Point at the profile to move the dot on the land.
 - Save keeps it with the other courses. Ride it saves it and drops to the start line. GPX file downloads it for a bike computer.
+
+## A ride in words (Dec 30, 2026)
+
+Nate asked what Rullo could learn from the Fogline route planner and picked all four ideas, typed rides first, then the mockup "The sentence": the headline is what you type, then its words are the controls. No Fogline code was used: no license was found on it.
+
+- Type "Hilly 30 miles from Provo with coffee". Words light up as they are understood, in the colors of the hills. A town that is on the land gets its pin, and a dotted line shows about how far a loop that long gets (`REACH`).
+- `src/lib/map/ask.ts` reads the words with plain rules on the device. It takes out the length (miles, km, hours, "metric century"), hills, feet of climbing, coffee and shape first; what is left is the places. No AI, no cost, nothing sent to understand it.
+- Only a place's name goes to the search, and only on Enter. A word at a time is dropped from its end until something is found, three searches at most.
+- "Alpine to Sundance and back", "2 hours of rolling hills from Boulder" and "from here" work too. Only a name is a search, as before.
+- Flat is under 40 feet of climbing a mile, hilly over 95 (`hillsOf`). For a loop, the land itself says which directions are flat or steep, so the route finder is asked 7 times at most (`loopLike`). Loops keep to paved roads, and tracks straight up a mountain are passed over. Where no paved loop is hilly, a hilly ride goes up a road and back down it. If the best loop is not what was asked, the page says so.
+- Coffee: a cafe on the map beside the road, the nearest to halfway, or up to about a mile off it (`cafesAlong`). It is a pin and a word, for the GPX file on an outside ride.
+- With a road on the page, the underlined words open their choices, and the box at the top takes a place to add or a few words such as "flatter" or "a bit longer".
 
 ## Real mountains in the ride
 
@@ -46,6 +58,7 @@ Dec 29, 2026. Nate asked for it, with two pages he liked as inspiration (a route
 |---|---|
 | Page, styles | `src/components/PlanPage.tsx`, `src/styles/plan.css` |
 | The mountain | `src/world/planner.ts` (3D, lazy) |
+| The sentence, and reading it | `src/components/PlanWords.tsx`, `src/lib/map/ask.ts` |
 | The plan itself: stops, undo, loops | `src/lib/map/draft.ts`, `src/lib/map/plan.ts` |
 | Heights, map, search, route | `src/lib/map/heights.ts`, `tiles.ts`, `search.ts`, `route.ts` |
 | Land around a course | `src/lib/map/aroundCourse.ts` |

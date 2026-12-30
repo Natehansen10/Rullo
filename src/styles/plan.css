@@ -34,6 +34,8 @@
 .pl-land canvas { touch-action: none; cursor: crosshair; }
 .pl-marks { z-index: -2; overflow: hidden; pointer-events: none; }
 .pl-marks > * { position: absolute; top: 0; left: 0; opacity: 0; white-space: nowrap; transition: opacity 200ms; }
+.pl-marks.pl-ring path { opacity: 1; fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 9; }
+.pl-marks.pl-ring path:first-child { stroke: var(--pl-ink); stroke-width: 7; stroke-opacity: 0.45; stroke-dasharray: none; stroke-linejoin: round; }
 .pl-place { font-size: 13px; font-weight: 600; text-shadow: 0 0 6px var(--pl-ink), 0 0 2px var(--pl-ink); }
 .pl-place::before { content: ''; position: absolute; bottom: 0; left: 0; width: 1px; height: 18px; background: var(--ww-fg); }
 .pl-place span { position: absolute; bottom: 20px; left: 0; translate: -50% 0; }
@@ -81,16 +83,38 @@
 .pl-panel p { max-width: 400px; margin: 0; font-size: 18px; color: var(--ww-fg-muted); }
 .pl-panel .pl-note { font-size: 16px; font-weight: 600; color: var(--ww-fg); }
 /* The name grows with what is written: the hidden copy sets the size. */
-.pl-title { position: relative; }
+.pl-title { position: relative; max-width: 100%; margin-bottom: -10px; font-size: 18px; font-weight: 600; }
+.pl-title:hover { text-decoration: underline; text-underline-offset: 5px; }
 .pl-title span { visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pl-title textarea { position: absolute; inset: 0 -0.12em -0.12em 0; padding: 0; border: 0; border-radius: 6px; overflow: hidden; resize: none; font: inherit; letter-spacing: inherit; text-wrap: balance; overflow-wrap: anywhere; color: inherit; background: none; outline-offset: 6px; cursor: text; }
-.pl-row { max-width: 540px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pl-title textarea { position: absolute; inset: 0 -0.4em -0.12em 0; padding: 0; border: 0; border-radius: 6px; overflow: hidden; resize: none; font: inherit; letter-spacing: inherit; text-wrap: balance; overflow-wrap: anywhere; color: inherit; background: none; outline-offset: 6px; cursor: text; }
+.pl-row { max-width: 660px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pl-row .st-link { margin-left: 10px; }
 .pl-list { display: grid; width: 400px; margin-left: -12px; }
 .pl-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 12px; border-radius: 14px; text-align: left; }
 .pl-list button:hover { background: color-mix(in srgb, var(--ww-fg) 12%, transparent); }
 .pl-list b { font-weight: 600; }
 .pl-list i { font-size: 14px; color: var(--ww-fg-muted); }
+
+/* ---- The ride in one sentence ---- */
+.pl-panel :is(.pl-say, .pl-sentence) { max-width: 660px; text-wrap: wrap; }
+.pl-say { position: relative; width: 660px; min-height: 0.96em; }
+.pl-say > span { display: block; white-space: pre-wrap; overflow-wrap: break-word; }
+.pl-say > span:empty::before { content: ' '; }
+.pl-say i { font-style: italic; color: var(--ww-fg-muted); }
+.pl-say textarea { position: absolute; inset: 0; width: 100%; height: calc(100% + 0.16em); padding: 0; border: 0; overflow: hidden; resize: none; font: inherit; letter-spacing: inherit; text-wrap: wrap; overflow-wrap: break-word; color: transparent; caret-color: var(--ww-fg); background: none; outline: none; }
+.pl-say:focus-within::before { content: ''; position: absolute; inset: 0.1em auto 0 -20px; width: 3px; border-radius: 2px; background: var(--ww-fg); }
+.pl-word { color: var(--c, var(--ww-fg)); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 0.13em; text-decoration-color: color-mix(in srgb, var(--c, var(--ww-fg)) 55%, transparent); transition: color 250ms; }
+.pl-last { white-space: nowrap; }
+.pl-hill { color: var(--c); }
+.pl-choice { position: relative; display: inline-block; }
+.pl-choice > button { padding: 0; font: inherit; letter-spacing: inherit; line-height: inherit; }
+.pl-app .pl-choice > button:disabled { opacity: 1; }
+.pl-choice > button:is(:hover, [aria-expanded='true']) { text-decoration-color: currentColor; }
+.pl-pop { position: absolute; z-index: 5; bottom: calc(100% + 10px); left: -8px; display: flex; gap: 4px; padding: 5px; border-radius: 27px; font: 700 15px / 1 var(--ww-font-sans); letter-spacing: 0; background: var(--pl-ink); animation: pl-in 200ms var(--ww-ease); }
+.pl-pop button { height: 44px; padding: 0 16px; border-radius: 22px; white-space: nowrap; }
+.pl-pop button:hover { background: color-mix(in srgb, var(--ww-fg) 14%, var(--pl-ink)); }
+.pl-pop button[aria-pressed='true'] { background: var(--ww-fg); color: var(--pl-ink); }
+.pl-cup { border-color: var(--ww-steep-1); }
 
 /* ---- What the road comes to ---- */
 .pl-side { grid-row: 2; grid-column: 2; align-self: end; padding: 0 var(--pl-pad) 34px 0; text-align: right; }
@@ -136,6 +160,11 @@ a.pl-entry { display: inline-flex; align-items: center; align-self: flex-start; 
   .pl-panel h1 { font-size: 40px; }
   .pl-app[data-road] .pl-panel h1 { font-size: 30px; }
   .pl-panel p { font-size: 16px; }
+  .pl-say { width: 100%; }
+  .pl-word { text-decoration-thickness: 2px; }
+  .pl-pop { font-size: 14px; }
+  .pl-pop button { padding: 0 12px; }
+  .pl-say:focus-within::before { display: none; }
   .pl-list { width: calc(100% + 24px); }
   .pl-list button { padding: 8px 12px; }
   .pl-side { grid-row: 3; grid-column: 1; padding: 0 var(--pl-pad) 10px; text-align: left; }
@@ -147,13 +176,19 @@ a.pl-entry { display: inline-flex; align-items: center; align-self: flex-start; 
   .pl-zoom { display: none; }
   .pl-app .pg-cta, .pl-app .pg-ghost:not(.st-small) { min-width: 0; height: 52px; padding: 0 26px; }
   .pl-row .st-small { height: 40px; padding: 0 14px; }
+  /* The small ones stay on one line and slide. */
+  .pl-row:has(> .st-small:nth-child(4)) { width: calc(100% + 2 * var(--pl-pad)); max-width: none; margin-inline: calc(-1 * var(--pl-pad)); padding-inline: var(--pl-pad); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .pl-list button:nth-child(n + 5) { display: none; }
   .pl-veil {
     background:
       linear-gradient(color-mix(in srgb, var(--pl-ink) 50%, transparent), transparent 18%),
       linear-gradient(to top, var(--pl-ink) 12%, color-mix(in srgb, var(--pl-ink) 70%, transparent) 34%, transparent 58%);
   }
 }
+/* A low window keeps the headline and drops the last of the roads to try. */
+@media (max-height: 820px) { .pl-list button:nth-child(n + 5) { display: none; } }
+@media (max-height: 680px) { .pl-list button:nth-child(n + 3) { display: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .pl-panel > *, .pl-foot svg { animation: none; }
+  .pl-pop, .pl-panel > *, .pl-foot svg { animation: none; }
   .pl-top, .pl-panel, .pl-side, .pl-foot, .pl-veil, .pl-marks, .pl-marks > *, .pl-zoom, .pl-credits { transition: none; }
 }
