@@ -19,7 +19,7 @@ Nate asked what Rullo could learn from the Fogline route planner and picked all 
 - `src/lib/map/ask.ts` reads the words with plain rules on the device. It takes out the length (miles, km, hours, "metric century"), hills, feet of climbing, coffee and shape first; what is left is the places. No AI, no cost, nothing sent to understand it.
 - Only a place's name goes to the search, and only on Enter. A word at a time is dropped from its end until something is found, three searches at most.
 - "Alpine to Sundance and back", "2 hours of rolling hills from Boulder" and "from here" work too. Only a name is a search, as before.
-- Flat is under 40 feet of climbing a mile, hilly over 95 (`hillsOf`). For a loop, the land itself says which directions are flat or steep, so the route finder is asked 7 times at most (`loopLike`). Loops with tracks straight up a mountain are passed over. If the best loop is not what was asked, the page says so.
+- Flat is under 40 feet of climbing a mile, hilly over 95 (`hillsOf`). For a loop, the land itself says which directions are flat or steep, so the route finder is asked 7 times at most (`loopLike`). Loops keep to paved roads, and tracks straight up a mountain are passed over. Where no paved loop is hilly, a hilly ride goes up a road and back down it. If the best loop is not what was asked, the page says so.
 - Coffee: a cafe on the map beside the road, the nearest to halfway, or up to about a mile off it (`cafesAlong`). It is a pin and a word, for the GPX file on an outside ride.
 - With a road on the page, the underlined words open their choices, and the box at the top takes a place to add or a few words such as "flatter" or "a bit longer".
 

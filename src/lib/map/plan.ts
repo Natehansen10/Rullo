@@ -316,42 +316,85 @@ function waysFor(start: Place, meters: number, hills: Hills, ground: Ground): nu
 export const feetPerMile = (r: PlannedRoad): number => (r.course.ascentM * FEET_PER_METER) / (r.course.lengthM / METERS_PER_MILE)
 const ORDER: Hills[] = ['flat', 'rolling', 'hilly']
 
+/** Places up high, half this far away by road, the highest first and each another way. */
+function topsFor(start: Place, meters: number, ground: Ground): Place[] {
+  const w = around(start)
+  const tops: { p: Place; h: number }[] = []
+  for (let k = 0; k < 12; k++) {
+    let top: { p: Place; h: number } | null = null
+    // A road up a mountain winds: its end is a third to a quarter of the ride away.
+    for (const far of [0.2, 0.27, 0.34]) {
+      const a = (k / 12) * 2 * Math.PI
+      const p = w.from(Math.cos(a) * meters * far, Math.sin(a) * meters * far)
+      const h = ground.at(p)
+      if (h > (top?.h ?? -Infinity)) top = { p, h }
+    }
+    if (top) tops.push(top)
+  }
+  return tops.sort((a, b) => b.h - a.h).map((t) => t.p)
+}
+
+export interface Round {
+  stops: Place[]
+  line: Place[]
+  /** Up and back the same way, where no loop is hilly enough. */
+  back?: boolean
+}
+
 /** A loop of about this many miles that is flat, rolling or hilly, or the nearest there is to one. `turnNo`: 0 for the best, 1 for the next one. */
-export async function loopLike(start: Place, miles: number, hills: Hills, turnNo: number, ground: Ground, signal?: AbortSignal): Promise<{ stops: Place[]; line: Place[] }> {
+export async function loopLike(start: Place, miles: number, hills: Hills, turnNo: number, ground: Ground, signal?: AbortSignal): Promise<Round> {
   const want = miles * METERS_PER_MILE
   const ways = waysFor(start, want, hills, ground)
   if (!ways.length) return loopFrom(start, miles, turnNo, signal)
-  let best: { stops: Place[]; line: Place[] } | null = null
+  let best: Round | null = null
   let least = Infinity
   let asked = 0
+  /** Keeps the best one, and says how it did. */
+  const see = async (r: Round): Promise<{ off: number; good: boolean }> => {
+    const off = Math.abs(lengthM(r.line) / want - 1)
+    // Far off the length, the hills do not matter yet.
+    const road = off < 0.35 ? await groundRoad(r.line, signal) : null
+    const is = road && hillsOf(feetPerMile(road))
+    // A track straight up a mountain: hilly, and nothing to ride.
+    const wild = !!road && road.grade.filter((g) => Math.abs(g) > 0.12).length > road.grade.length * 0.02
+    const miss = is ? (wild ? 0.5 : 0) + off * 1.5 + Math.abs(ORDER.indexOf(is) - ORDER.indexOf(hills)) * 0.4 : 1.5 + off
+    if (miss < least) (least = miss), (best = r)
+    return { off, good: is === hills && off < 0.15 && !wild }
+  }
+  const find = async (stops: Place[], onward: boolean): Promise<Place[] | null> => {
+    asked++
+    try {
+      return trimSpurs((await findRoad(stops, { onward, hills, paved: true, signal }))[0])
+    } catch (err) {
+      if (!(err instanceof RouteError) || !err.noWay) throw err
+      return null
+    }
+  }
   // Seven questions at most: about eight seconds of the server's time.
-  for (let k = 0; k < ways.length && asked < 7; k++) {
+  const most = hills === 'hilly' ? 4 : 7
+  for (let k = 0; k < ways.length && asked < most && least >= 0.25; k++) {
     let stretch = 0.78
-    for (let tries = 0; tries < 3 && asked < 7; tries++) {
+    for (let tries = 0; tries < 3 && asked < most; tries++) {
       const stops = loopStops(start, want, ways[(k + turnNo * 2) % ways.length], stretch)
-      asked++
-      let line: Place[]
-      try {
-        line = trimSpurs((await findRoad(stops, { onward: true, hills, signal }))[0])
-      } catch (err) {
-        if (!(err instanceof RouteError) || !err.noWay) throw err
-        break
-      }
-      const got = lengthM(line)
-      const off = Math.abs(got / want - 1)
-      // Far off the length, the hills do not matter yet.
-      const road = off < 0.35 ? await groundRoad(line, signal) : null
-      const is = road && hillsOf(feetPerMile(road))
-      // A track straight up a mountain: hilly, and nothing to ride.
-      const wild = !!road && road.grade.filter((g) => Math.abs(g) > 0.12).length > road.grade.length * 0.02
-      const miss = is ? (wild ? 0.5 : 0) + off * 1.5 + Math.abs(ORDER.indexOf(is) - ORDER.indexOf(hills)) * 0.4 : 1.5 + off
-      if (miss < least) (least = miss), (best = { stops, line })
-      if (is === hills && off < 0.15 && !wild) return { stops, line }
+      const line = await find(stops, true)
+      if (!line) break
+      const { off, good } = await see({ stops, line })
+      if (good) return { stops, line }
       // The right length and the wrong hills: another way.
       if (off < 0.15) break
-      stretch *= Math.min(1.6, Math.max(0.55, want / Math.max(got, 1)))
+      stretch *= Math.min(1.6, Math.max(0.55, want / Math.max(lengthM(line), 1)))
     }
-    if (least < 0.25) break
+  }
+  // Paved roads into the mountains often end there: up one and back down.
+  if (hills === 'hilly' && least >= 0.25) {
+    const tops = topsFor(start, want, ground)
+    for (let k = 0; k < Math.min(3, tops.length); k++) {
+      const found = await find([start, tops[(k + turnNo) % tops.length]], false)
+      if (!found) continue
+      const out = evenly(found).slice(0, Math.ceil(want / 2 / STEP_M) + 1)
+      const r: Round = { stops: [start, out[out.length - 1]], line: [...out, ...out.slice(0, -1).reverse()], back: true }
+      if ((await see(r)).good) return r
+    }
   }
   return best ?? loopFrom(start, miles, turnNo, signal)
 }

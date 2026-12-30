@@ -6,7 +6,7 @@
 import { HILLS, hillsOf, readAsk, type Ask, type Hills, type Nudge } from './ask'
 import { metersBetween, type Place } from './geo'
 import { groundAround } from './heights'
-import { anotherWayHome, evenly, feetPerMile, groundRoad, lengthM, loopFrom, loopLike, roadThrough, type PlannedRoad } from './plan'
+import { anotherWayHome, evenly, feetPerMile, groundRoad, lengthM, loopFrom, loopLike, roadThrough, type PlannedRoad, type Round } from './plan'
 import { RouteError } from './route'
 import { findPlaces } from './search'
 import { cafesAlong, mapAround, type MapName } from './tiles'
@@ -239,7 +239,7 @@ class PlanStore {
       if (cup && !road?.points.some((p) => metersBetween(p, cup) < NEAR_CAFE_M)) d.coffee = null
       if (road && d.loop && d.hills && !this.said) {
         const is = hillsOf(feetPerMile(road))
-        if (is !== d.hills) this.said = `The ${d.hills === 'flat' ? 'flattest' : d.hills === 'hilly' ? 'hilliest' : 'closest'} loop Rullo found from there.`
+        if (is !== d.hills) this.said = `The ${d.hills === 'flat' ? 'flattest' : d.hills === 'hilly' ? 'hilliest' : 'closest'} ride Rullo found from there.`
       }
       const shut = this.shut
       const said = this.said
@@ -347,7 +347,7 @@ class PlanStore {
     return this.change(async (signal) => {
       const start = typeof from === 'function' ? await from(signal) : from
       const { area } = this.state
-      let got
+      let got: Round
       if (hills) {
         // The land near the start says which ways are flat before the route finder is asked.
         const wide = Math.min(140_000, miles * 1609 * 0.36)
@@ -355,8 +355,8 @@ class PlanStore {
         const ground = have ? area.ground : await groundAround(start, wide, 512, { signal })
         got = await loopLike(start, miles, hills, turn, ground, signal)
       } else got = await loopFrom(start, miles, turn, signal)
-      const stops: Stop[] = [start, ...got.stops.slice(1, -1), start]
-      return this.withCoffee({ stops, home: null, hills, loop: { miles, turn }, name: this.nameFor({ stops, home: null }), line: got.line }, coffee, signal)
+      const stops: Stop[] = got.back ? [start, got.stops[1]] : [start, ...got.stops.slice(1, -1), start]
+      return this.withCoffee({ stops, home: got.back ? 'same' : null, hills, loop: { miles, turn }, name: null, line: got.line }, coffee, signal)
     })
   }
 
