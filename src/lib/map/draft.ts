@@ -40,6 +40,8 @@ const FIRST_M = 20_000
 /** A place this far from the plan starts a new plan. */
 const FAR_M = 300_000
 const HISTORY = 40
+const NO_LAND = 'The land did not load. Check your connection and try again.'
+const NO_ROADS = 'The roads did not load. You can still search and plan.'
 /** A cafe this close to the road is on the way. */
 const NEAR_CAFE_M = 150
 /** Asked for by words with no length: this many miles. */
@@ -126,7 +128,9 @@ class PlanStore {
   async land(center: Place, halfM: number): Promise<void> {
     this.landJob?.abort()
     const job = (this.landJob = new AbortController())
-    this.set({ loading: 0, message: null })
+    // What was said about the road stays; only an older word about the land goes.
+    const keep = () => (this.state.message === NO_LAND || this.state.message === NO_ROADS ? null : this.state.message)
+    this.set({ loading: 0, message: keep() })
     try {
       const [ground, map] = await Promise.all([
         groundAround(center, halfM, 1024, { signal: job.signal, onProgress: (v) => job === this.landJob && this.set({ loading: v }) }),
@@ -143,12 +147,12 @@ class PlanStore {
       } catch {
         // It opens on the first place next time.
       }
-      this.set({ area: { center, halfM, ground, map }, loading: null, names: map?.names ?? [], message: map ? null : 'The roads did not load. You can still search and plan.' })
+      this.set({ area: { center, halfM, ground, map }, loading: null, names: map?.names ?? [], message: map ? keep() : NO_ROADS })
     } catch (err) {
       if (job !== this.landJob) return
       this.landJob = null
       console.error('Land:', err)
-      this.set({ loading: null, message: 'The land did not load. Check your connection and try again.' })
+      this.set({ loading: null, message: NO_LAND })
     }
   }
 
