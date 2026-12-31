@@ -24,15 +24,31 @@ Dec 29, 2026. He turned that down: "It's not smooth, it is hard to read". He lov
 
 ## The films
 
-Six loops of 30 frames a second in `src/landing/film/`, shot inside the riding world by day: 2560 x 1440, and a 864 x 1440 cut for a screen held upright (ghosts is only a tile: 1600 x 900, no cut). A film is fetched when it is near the screen or next in line, so the page opens with one, and shows its first frame until it can play. One button pauses them all. A browser that asks for less motion opens with them paused.
+Six loops of ten seconds in `src/landing/film/`, 30 frames a second, shot inside the riding world by day. Every frame is 16 pictures taken while the shutter is open, laid over each other, so what moves blurs as it does on film. Shot again on Dec 31, 2026 with the new rider and bike. The first one, which the page waits for, went from 9.6 MB to 2.6 MB.
+
+| File | For |
+| --- | --- |
+| `<name>.mp4` | Most screens: 1920 x 1080, AV1 |
+| `<name>-large.mp4` | A film that fills a window with more pixels across than that, on a quick connection: 2560 x 1440, AV1 |
+| `<name>-tall.mp4` | A place that is higher than wide, a phone mostly: 864 x 1440, AV1. Shot for it, not cut out of the wide one |
+| `...-h264.mp4` | A browser that cannot play AV1, at the size it was shot. That is Safari on devices older than the iPhone 15 Pro and the M3 |
+| `<name>.webp` | The film's own first frame, shown until it can play, so nothing jumps |
+
+`ghosts` is only a tile: 1600 x 900, no large or tall one. `src/landing/film.ts` picks the file.
+
+- **The page opens with one film.** The next one at the top is fetched when this one is half way, and those further down when they are near the screen.
+- **One button pauses them all.** A browser that asks for less motion opens with them paused.
+- **Nobody rides behind the words.** At the top of a phone the words end 43% of the way down, so in the tall films every face, raised hand and name tag is lower than that. The titles are two lines on every phone: a third line would push the buttons over a face. Look at 393 x 660 (a phone with the browser's bars showing) after changing a word or a camera. Further down the page the words are at the foot, and the same films are moved up in `landing.css`.
+- **The summit's wide film has no summit board** (`bare` in `films.json`): its letters stood behind the page's own. In the riding world the board is still there.
 
 To shoot them again, when the world's look changes:
 
-1. `npx vite --port 5199`, and a folder to work in. Playwright and ffmpeg must be installed.
-2. `node <repo>/scripts/landing/shoot.cjs <repo>/scripts/landing/films.json meadow 2560 1440 30 clip`, and the same for `climb`, `summit`, `friend` and `finish`; `ghosts` at 1920 1080. About a second a frame without a graphics card. Do not edit `src` while it runs.
-3. `<repo>/scripts/landing/pack.sh meadow 0.6` and so on. The number is where the rider is across the picture, for the tall cut: meadow 0.6, climb 0.64, summit 0.52, friend 0.7, finish 0.56, ghosts 0.5
+1. `npx vite --port 5199`, and a folder to work in. Playwright and ffmpeg (with libsvtav1) must be installed.
+2. `node <repo>/scripts/landing/shoot.cjs <repo>/scripts/landing/films.json meadow,climb,summit,friend,finish 2560 1440 30 clip`, the same names with `-tall` after them, and `ghosts` at `1600 900`. One to two seconds a frame on a laptop, about an hour in all. Do not edit `src` while it runs.
+3. The three pictures in "Start in three steps" come from the same script: `shoot.cjs <repo>/scripts/landing/steps.json all 1600 1200 30 still`.
+4. `node <repo>/scripts/landing/pack.cjs all` colors them, joins the last second to the first and writes every file above.
 
-The three pictures in "Start in three steps" (`film/step-*.webp`, 1600 x 1200) come from the same script: make a folder named `s`, run `shoot.cjs <repo>/scripts/landing/steps.json all 1600 1200 30 still`, then give each one the color filter in `pack.sh` (`G`, with `hqdn3d=3:3:3:3`) and save it as webp at quality 80.
+`films.json` says where the camera stands and what the riders do. A change to a wide shot does not change the tall one: each has its own.
 
 The hills and the sample ride's watts are in `src/landing/sample.json`.
 

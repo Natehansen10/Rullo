@@ -49,14 +49,7 @@ export function Hero({ children }: { children: ReactNode }) {
   const ride = useRef({ pos: 0, w: EASY_W })
 
   useEffect(() => {
-    const root = box.current!
-    const v = root.querySelectorAll('video')[at]
-    v.currentTime = 0
-    // The one after it is fetched when this one can already play.
-    const more = () => setAsked((n) => Math.max(n, Math.min(PARTS.length, at + 2)))
-    if (v.readyState >= 3) more()
-    else v.addEventListener('canplay', more, { once: true })
-    return () => v.removeEventListener('canplay', more)
+    box.current!.querySelectorAll('video')[at].currentTime = 0
   }, [at])
 
   useEffect(() => {
@@ -72,7 +65,8 @@ export function Hero({ children }: { children: ReactNode }) {
     const rest = setTimeout(() => films.forEach((v, i) => i !== at && v.pause()), 700)
     let frame = 0,
       last = performance.now(),
-      shown = 0
+      shown = 0,
+      next = false
     const r = ride.current
     const draw = (t: number) => {
       const dt = Math.min(0.1, Math.max(0, (t - last) / 1000))
@@ -85,6 +79,11 @@ export function Hero({ children }: { children: ReactNode }) {
         // With less motion asked for, the parts change only when the visitor rides or picks one.
         r.pos = (r.pos + (dt * (1 + (down ? push * 1.4 : 0))) / PART_S) % PARTS.length
         if (Math.floor(r.pos) !== at) setAt(Math.floor(r.pos))
+        // Half way through a film the one after it is fetched, so the page itself waits for one only.
+        if (!next && r.pos - at > 0.5) {
+          next = true
+          setAsked((n) => Math.max(n, Math.min(PARTS.length, at + 2)))
+        }
       }
       if (t - shown > 180) {
         shown = t
@@ -134,7 +133,7 @@ export function Hero({ children }: { children: ReactNode }) {
     <section className="ld-hero" ref={box} data-riding={down || undefined}>
       <div className="ld-film" aria-hidden="true">
         {PARTS.map((p, i) => {
-          const f = film(p.film, tall)
+          const f = film(p.film, tall, true)
           return <video key={p.film} src={i < asked || i === at ? f.src : undefined} poster={i < asked || i === at ? f.poster : undefined} data-on={i === at || undefined} muted loop playsInline preload="auto" />
         })}
       </div>

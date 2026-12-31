@@ -410,7 +410,7 @@ Nate turned down the scrolled ride (not smooth, hard to read) and picked "Hold t
 - **What is not built says "Coming later".**
 - **One primary: the Olive pill,** Create free account (cream on the last film). The demo ride is a pale pill beside it.
 - **Claims are facts.** No invented rider counts, reviews or quotes. The comparison says where Zwift wins, and says when its facts were checked.
-- Phone: films cropped tall, watts only, tiles in one column, the comparison's rows stack.
+- Phone: films shot tall, watts only, tiles in one column, the comparison's rows stack.
 - Less motion: the films wait for Play, nothing pulses, rises or draws itself.
 - **The demo's bar** (`.ww-demo`): a dark pill where the trainer's control stands on the ride, at the foot of every other page. Ease off and Push harder are its pedals.
 

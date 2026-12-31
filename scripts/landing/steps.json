@@ -1,5 +1,5 @@
 [
- {"n": "step-open", "m": 2300, "v": 9.6, "sec": 1, "shot": {"back": -6, "side": 1.2, "up": 1.5, "ahead": 40, "aside": -1, "over": -1.5, "fov": 50}, "sun": 78},
- {"n": "step-connect", "m": 860, "v": 9.6, "sec": 1, "shot": {"back": -1.75, "side": -1.5, "up": 0.7, "ahead": -0.25, "aside": 0.45, "over": 0.28, "fov": 50}, "sun": 150},
- {"n": "step-ride", "m": 1980, "v": 9.6, "sec": 1, "shot": {"back": -4.0, "side": -1.7, "up": 1.1, "ahead": -20, "aside": 12, "over": -1.6, "fov": 46}, "sun": 130}
+  {"n": "step-open", "m": 2300, "v": 9.6, "sun": 78, "shot": {"back": -6, "side": 1.2, "up": 1.5, "ahead": 40, "aside": -1, "over": -1.5, "fov": 50}},
+  {"n": "step-connect", "m": 860, "v": 9.6, "sun": 60, "shot": {"back": 0.95, "side": 1.25, "up": 0.5, "ahead": -0.1, "aside": 0, "over": 0.18, "fov": 46}},
+  {"n": "step-ride", "m": 1980, "v": 9.6, "back": 1, "sun": 104, "shot": {"back": -3.1, "side": -1, "up": 1.15, "ahead": -0.2, "aside": 0.1, "over": 0.62, "fov": 44}}
 ]

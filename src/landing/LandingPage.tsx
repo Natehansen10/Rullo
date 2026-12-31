@@ -113,7 +113,7 @@ export default function LandingPage() {
                 <Rise className="ld-wide">
                   <Builder />
                   <h3>Build your own workouts</h3>
-                  <p>Drag a block to make it harder or easier. Or pick one of the 35 that are ready to ride.</p>
+                  <p>Drag a block to make it harder or easier. Or pick one of the 67 that are ready to ride.</p>
                 </Rise>
                 <Rise>
                   <Phone />
@@ -268,7 +268,7 @@ export default function LandingPage() {
           </section>
 
           <section className="ld-end ww-on-picture">
-            <Film name="finish" />
+            <Film name="finish" full />
             <div className="ld-in">
               <h2>
                 Start

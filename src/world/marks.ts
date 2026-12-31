@@ -224,13 +224,14 @@ export function summit(path: Road, s: number, ground: Ground, mat: MakeMat): THR
     x.fillText(`${Math.round(path.height(s) * FT).toLocaleString('en-US')} ft`, w / 2, 400)
   })
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), mat({ map: face }, 'thing', 0.45))
-  sign.position.set(-8.4, 3.5, -14)
+  // Before the gate. Behind it a trunk would stand in front of the number all the way up.
+  sign.position.set(-8.4, 3.5, 4)
   sign.scale.setScalar(1.5)
   sign.rotation.y = 0.32
   sign.castShadow = true
   const back = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5).rotateY(Math.PI).translate(0, 0, -0.02), mat({ map: face }, 'thing', 0.45))
   sign.add(back)
-  const legs = new THREE.Mesh(mergeGeometries([bar([-10.2, -2, -13.5], [-10.2, 4.7, -13.5], 0.09, WOOD), bar([-6.6, -2, -14.7], [-6.6, 4.7, -14.7], 0.09, WOOD)]), solid)
+  const legs = new THREE.Mesh(mergeGeometries([bar([-10.2, -2, 4.5], [-10.2, 4.7, 4.5], 0.09, WOOD), bar([-6.6, -2, 3.3], [-6.6, 4.7, 3.3], 0.09, WOOD)]), solid)
   G.add(sign, legs)
   g.add(stand(G, q), crowd(path, ground, mat({ vertexColors: true }, 'people'), s - 1, s + 26, s + 6, 46, 6))
   return g

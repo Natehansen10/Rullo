@@ -74,6 +74,13 @@ About two minutes. It writes `road.bin`, `close.bin` and `measures.ts`; commit a
 
 **A shape needs a small picture for the editor** when it is picked by picture (hair, facial hair, helmets): the same script as the pictures, with `part-` names.
 
+**When the rider or a bike looks different,** these pictures still show the one before. All were shot with the new rider by Dec 31, 2026:
+
+- The riders on the Profile page: `scripts/riders` (`docs/profile.md`)
+- The landing page's films and its three step pictures: `scripts/landing` (`docs/landing-page.md`)
+- What a shared link shows: `scripts/share` (`docs/link-card.md`). These need new file names
+- The covers `start` and `finish`: `scripts/covers` (`docs/app-look.md`). On the other covers the rider is not in sight
+
 ## Checked
 
 On the fake trainer, in Edge on Nate's laptop, on the graphics card:

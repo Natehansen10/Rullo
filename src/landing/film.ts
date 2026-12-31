@@ -8,10 +8,17 @@ const files = import.meta.glob<string>('./film/*.{mp4,webp}', { eager: true, que
 
 export type FilmName = 'meadow' | 'climb' | 'summit' | 'friend' | 'finish' | 'ghosts'
 
-/** A film and its first frame. A screen held upright gets one cropped tall. */
-export function film(name: FilmName, tall = false) {
-  const cut = tall ? `${name}-tall` : name
-  return { src: files[`./film/${cut}.mp4`], poster: files[`./film/${cut}.webp`] }
+/** AV1 is less than half the size of the older H.264, which is for Safari on a device that cannot play it. */
+const av1 = document.createElement('video').canPlayType('video/mp4; codecs="av01.0.12M.10"') !== ''
+const net = (navigator as Navigator & { connection?: { saveData?: boolean; downlink?: number } }).connection
+/** A large window with more pixels across than an ordinary film has, and a connection that can bring them. */
+const sharp = innerWidth > 1000 && innerWidth * devicePixelRatio > 2000 && !net?.saveData && (net?.downlink ?? 10) > 4
+
+/** A film and its first frame. tall: for a place that is higher than wide, there is a cut shot for it. full: it fills the window from side to side. */
+export function film(name: FilmName, tall: boolean, full: boolean) {
+  const cut = tall && files[`./film/${name}-tall.webp`] ? `${name}-tall` : name
+  const src = av1 ? ((full && sharp && files[`./film/${cut}-large.mp4`]) || files[`./film/${cut}.mp4`]) : files[`./film/${cut}-h264.mp4`]
+  return { src, poster: files[`./film/${cut}.webp`] }
 }
 
 /** The picture on a card of "Start in three steps". */
