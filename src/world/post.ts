@@ -9,6 +9,8 @@ export class Post {
   readonly sun = new THREE.Vector3(0.5, 0.5, 0)
   shafts = 0
   bloom = 0.5
+  /** Which part of the picture this is: where it begins, and its size, as shares of the whole. A picture is a little darker toward its corners. */
+  readonly part = new THREE.Vector4(0, 0, 1, 1)
   private readonly full: THREE.WebGLRenderTarget
   private readonly small: THREE.WebGLRenderTarget[]
   private readonly quad: THREE.Mesh
@@ -43,7 +45,7 @@ export class Post {
       { t: { value: null }, sun: { value: this.sun } },
     )
     this.last = mat(
-      `varying vec2 vUv; uniform sampler2D t,b1,b2,rays; uniform float ex,bloom,shafts,time,sharp; uniform vec2 px;
+      `varying vec2 vUv; uniform sampler2D t,b1,b2,rays; uniform float ex,bloom,shafts,time,sharp; uniform vec2 px; uniform vec4 part;
       float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
       vec3 aces(vec3 v){ mat3 a=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); v=a*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(b*v,0.,1.); }
       vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
@@ -56,7 +58,7 @@ export class Post {
       void main(){ vec3 c=crisp();
         c+=(texture2D(b1,vUv).rgb*.6+texture2D(b2,vUv).rgb*.7)*bloom;
         if(shafts>0.) c+=texture2D(rays,vUv).rgb*shafts;
-        vec2 q=vUv-.5; c*=1.-dot(q,q)*.55; c=srgb(aces(c*ex/.6)); c+=(h(gl_FragCoord.xy+fract(time)*91.)-.5)*.012;
+        vec2 q=part.xy+vUv*part.zw-.5; c*=1.-dot(q,q)*.55; c=srgb(aces(c*ex/.6)); c+=(h(gl_FragCoord.xy+fract(time)*91.)-.5)*.012;
         gl_FragColor=vec4(c,1.); }`,
       {
         t: { value: null },
@@ -68,6 +70,7 @@ export class Post {
         time: { value: 0 },
         sharp: { value: 0 },
         px: { value: new THREE.Vector2() },
+        part: { value: this.part },
         rays: { value: null },
       },
     )

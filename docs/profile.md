@@ -7,24 +7,36 @@ Nate asked for a profile page where riders see and change their profile, with a 
 ### What was built
 
 - **`#/profile` is the rider's own page** (`src/components/RiderProfile.tsx`). The settings sections below keep their addresses; Your numbers moved to `#/profile/numbers`.
-- **The look** (`src/lib/riderLook.ts`): jersey, bike, picture, a line about you, where you ride. `ww.riderLook` and `ww.riderPhoto` are per rider, in backups, and synced.
+- **The look** (`src/lib/riderLook.ts`): the 3D rider and bike, the picture, a line about you, where you ride. `ww.riderLook` and `ww.riderPhoto` are per rider, in backups, and synced.
 - **Pickers** (`src/components/RiderPickers.tsx`) are controlled parts, used by any page that dresses a rider.
-- **The same jersey in the riding world** (`dress` in `src/world/rider.ts`), and on the friend you ride with.
+- **The same rider in the riding world**, and for the friend you ride with (`docs/rider-figure.md`).
 - **The road so far** (`src/lib/milestones.ts`): worked out from the saved rides each time, never stored. Deleting a ride can take a stone back.
 - **Totals and bests moved here from Home.** Each number is still in one place.
 
 ### Calls
 
 - **Edit profile has an address** (`#/profile/edit`), is the first card under Settings, and is a button on every settings section, which also links back to Profile (Dec 28, 2026).
-- **Nobody sees a profile but its rider**, and a friend in a shared ride, who gets the name, picture, jersey and bike. There are no public pages. The line and the place are never sent to a friend.
+- **Nobody sees a profile but its rider**, and a friend in a shared ride, who gets the name, the picture and how the rider and the bike look. There are no public pages. The line and the place are never sent to a friend.
 - **A photo is cut to a 192 px square in the browser** and kept under 24 KB. Its location and other hidden details are dropped. A photo that is no longer the picture is deleted.
-- **The hero is pictures, not live 3D:** one road, and the rider cut out as a patch laid over it, so a change of jersey loads 30 to 70 KB and the page needs no graphics card.
+- **The hero is pictures, not live 3D,** until the editor opens: one road, and the rider cut out as a patch laid over it, so another jersey loads 30 to 70 KB and the page needs no graphics card.
 - **Weeks in a row** run Sunday to Saturday, like the calendar. This week counts once you ride and does not break the run before that.
 - **Oliva is the jersey everyone had before**, so nobody's rider changed.
 
+### The rider, live in the editor, Dec 31, 2026
+
+The new rider (`docs/rider-figure.md`) can be changed in 17 more ways. That is far too many looks to have a picture of each.
+
+- **Edit profile has four tabs** (`RiderEditor.tsx`): Rider (hair, facial hair, face, nose, skin, eyes, build), Kit (jersey, design, helmet or cap, glasses, gloves, socks, shoes), Bike (color, wheels, tires) and About you (picture, name, line, place). It opens on Kit. The camera walks to what is being changed, and the helmet and glasses come off on the Rider tab.
+- **The rider is alive while it is open** (`LiveRider.tsx`, `src/world/studio.ts`). They ride, breathe and look at you; drag them, or press Turn. They come in exactly where the page's picture has them and go back there when it closes, so one fades into the other. The 3D code is only fetched for this.
+- **The page is still a picture.** Any jersey on any bike has one in `public/riders`. A rider who chose more than that is shot once in their own browser and kept there (`src/lib/riderPictures.ts`, the last 12). That picture is never sent anywhere.
+- **Their portrait is.** With "your rider" as the picture and a look of their own, a 192 px portrait is taken and kept where a photo would be, so it syncs, and a friend in a shared ride sees it.
+- **During a ride** the graphics card belongs to the ride. The editor works, the picture follows only the jersey and the color of the bike, and the rider on the road changes at once. The editor says so. The same where 3D cannot be drawn.
+
 ### Shooting the pictures again
 
-When the world or the rider changes: `npx vite --port 5199`, then `node scripts/riders/shoot.cjs /tmp/riders` (add `0/3`, `1/3`, `2/3` to split it), then `python3 scripts/riders/pack.py /tmp/riders`. Edit no file while it runs.
+When the world or the rider changes: `npx vite --port 5199`, then `node scripts/riders/shoot.cjs /tmp/riders` (add `0/3`, `1/3`, `2/3` to split it, or `0/1 day-verde,night-verde,face-verde` for some of them), then `python3 scripts/riders/pack.py /tmp/riders`. Edit no file while it runs. Then raise the number in `STORE` (`src/lib/riderPictures.ts`), so the pictures riders have of their own are taken again too.
+
+`SHOTS` in `src/world/studio.ts` says where the camera stands and which box is kept. `profile.css` lays that box back over the road: change both.
 
 ## Pass 1: layout, Nov 22, 2026
 

@@ -11,12 +11,16 @@ import { spruce, aspen, tuft, flowers, rock } from './plants'
 import type { RealGround } from '../lib/map/aroundCourse'
 import type { Daylight } from '../lib/daylight'
 import { Director } from './camera'
+import { Cyclist, makeBody } from './body'
 import { DETAILS, type Detail } from './detail'
+import type { Shapes } from './figure/load'
+import type { Dress } from './figure/look'
+import { coatName } from './figure/paint'
 import { GLSL_NOISE, GLSL_SKY } from './glsl'
-import { inkOf, lookGlsl, lookUniforms, NIGHT_SKY, PULSES, type Kind } from './looks'
+import { lookGlsl, NIGHT_SKY, PULSES, type Kind } from './looks'
 import { Post } from './post'
-import { Rider, type Dress } from './rider'
 import { finishLine, summit, tops, type Finish } from './marks'
+import { airy, makeUniforms, type Edits, type Uniforms } from './surface'
 import { Party } from './party'
 import { Friend, Tag, type FriendNow } from './friend'
 import { Ghosts, type GhostLook } from './ghosts'
@@ -42,11 +46,22 @@ const RIDE_SIDE = 1.35
 /** The trail of light: points it holds, and the most meters between two (so it bends with the road). About 15 miles. */
 const TRAIL_POINTS = 8192
 const TRAIL_STEP = 3
+/** How far each wave of light has got in a picture, meters. */
+const WAVES = [7, 26, 60, 115, 200, 330, 520, 800]
+
+/** The longest a ride waits for the faces of its riders, milliseconds, once all else is there. After that they come when they come: from behind nobody can tell. */
+const FACE_MS = 1500
 
 const MOONLIGHT = C(0.38, 0.66, 1.05)
 
-type Uniforms = ReturnType<typeof makeUniforms>
 type FarAttribute = 'position' | 'normal' | 'color'
+/** A shader as three.js keeps it. Its types leave out half of this. */
+interface Program {
+  cacheKey: string
+  program: WebGLProgram
+  /** The graphics card is done with it, for better or worse. */
+  isReady(): boolean
+}
 type Plant = 'spruce' | 'aspen' | 'rock'
 type TreeSet = 'spruceNear' | 'spruceFar' | 'spruceTiny' | 'aspenNear' | 'aspenFar' | 'aspenTiny' | 'rock'
 /** Trees further than this are a few triangles: they are a few pixels tall. */
@@ -80,16 +95,6 @@ interface Chunk {
   mesh: THREE.Mesh
   trees: Tree[]
 }
-/** Extra shader code for `mat`. */
-interface Edits {
-  vPars?: string
-  vert?: string
-  fPars?: string
-  color?: string
-  emit?: string
-  /** Its own uniforms. */
-  own?: Record<string, THREE.IUniform>
-}
 interface Materials {
   land: THREE.Material
   road: THREE.Material
@@ -104,27 +109,14 @@ interface Materials {
   people: THREE.Material
 }
 
-/** What every shader in the world shares: one sun, one sky, one haze. */
-const makeUniforms = () => ({
-  uSun: { value: new THREE.Vector3(0, 1, 0) },
-  uZenith: { value: C(0, 0, 0) },
-  uHorizon: { value: C(0, 0, 0) },
-  uGlow: { value: C(0, 0, 0) },
-  uCloud: { value: C(1, 1, 1) },
-  uShade: { value: C(1, 1, 1) },
-  uHaze: { value: 8000 },
-  uTime: { value: 0 },
-  /** 1: the clouds seen from above get their shape for every pixel. */
-  uFine: { value: 1 },
-  /** Where the rider is, meters along the road. */
-  uS: { value: 0 },
-  ...lookUniforms(),
-})
-
 export class World {
   readonly renderer: THREE.WebGLRenderer
   readonly post: Post
-  readonly rider: Rider
+  readonly rider: Cyclist
+  /** What the legs do: turns a minute, and power as a share of FTP (null: not known). Set before `frame`. */
+  work: { rpm: number; effort: number | null } = { rpm: 0, effort: null }
+  /** What a plain rider is painted with (see body.ts). */
+  private readonly plain: THREE.Material
   /** The tops of the climbs, meters along the road. */
   readonly tops: number[]
   readonly director = new Director()
@@ -145,7 +137,12 @@ export class World {
   private lastBeat = 0
   private beat = 0
   private readonly beats = Array.from({ length: PULSES }, () => ({ r: 0, a: 0 }))
-  private sunAz: number | null = null
+  /** Where the sun stands, as an angle on the map. Null until the first `fill`, which puts it ahead of the rider. */
+  sunAz: number | null = null
+  /** Somebody else's camera (studio.ts). Called in every picture, once the rider is in place: it moves the camera and sets its lens. */
+  eye: ((camera: THREE.PerspectiveCamera, rider: THREE.Group) => void) | null = null
+  /** How much of the road, and of the grass beside it, there is: meters behind the rider and ahead. */
+  reach: { road: [number, number]; grass: [number, number] } = { road: [120, 1000], grass: [20, 150] }
   readonly timer: GpuTimer
   private detail: Detail = DETAILS[0]
   private growing: { k: number; g: THREE.Group; more: Generator<void, void> } | null = null
@@ -155,7 +152,7 @@ export class World {
   private readonly land: Land
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(58, 1, 0.4, 19000)
-  private readonly U: Uniforms = makeUniforms()
+  readonly U: Uniforms = makeUniforms()
   private readonly sun = new THREE.DirectionalLight()
   private readonly hemi = new THREE.HemisphereLight()
   private readonly range: THREE.Mesh
@@ -208,6 +205,8 @@ export class World {
   private readonly ahead = newPoint()
   private readonly look = new THREE.Vector3()
   private lean = 0
+  /** How far the road turns just ahead, radians. */
+  private bend = 0
 
   // Scratch, so placing thousands of plants makes no garbage.
   private readonly M = new THREE.Matrix4()
@@ -216,7 +215,7 @@ export class World {
   private readonly S = new THREE.Vector3()
   private readonly UP = new THREE.Vector3(0, 1, 0)
 
-  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: Daylight = 'day', meet: { at: number; color: string; mine: string } | null = null, real: RealGround | null = null) {
+  constructor(canvas: HTMLCanvasElement, path: Road, readonly style: Daylight = 'day', meet: { at: number; color: string; mine: string } | null = null, real: RealGround | null = null, shapes: Shapes | null = null) {
     this.path = path
     this.land = makeLand(path, 0.9, real)
     this.tops = tops(path)
@@ -239,7 +238,7 @@ export class World {
     this.rain = rain(this.U, style === 'night')
     this.deck = cloud === null ? null : deck(this.U, style, path.e.reduce((a, b) => Math.max(a, b), -1e9) - cloud)
     this.party = new Party(this.U, path, style)
-    this.ghosts = new Ghosts(this.U, style, path)
+    this.ghosts = new Ghosts(this.U, style, path, shapes)
     this.scene.add(this.rain, this.party.group, this.ghosts.group, ...(this.deck ? [this.deck] : []))
     this.sky()
     this.range = this.mountains()
@@ -250,9 +249,7 @@ export class World {
     const spare = (k: FarAttribute) => (A[k] as THREE.BufferAttribute).clone()
     this.farSpare = { position: spare('position'), normal: spare('normal'), color: spare('color') }
     this.ribbon = this.trailMesh()
-    const skin = this.mat({ vertexColors: true }, { emit: `{ float rim=pow(1.-abs(normal.z),2.6); vec3 v=normalize(vRel); outgoingLight+=(uGlow*.34*smoothstep(-.1,.8,dot(v,uSun))+skyBase(vec3(0.,1.,0.))*.35)*rim*(.35+.65*max((vec4(normal,0.)*viewMatrix).y+.3,0.)); }` }, 'rider')
-    this.rider = new Rider(skin)
-    this.scene.add(this.rider.group)
+    this.plain = this.mat({ vertexColors: true }, { emit: `{ float rim=pow(1.-abs(normal.z),2.6); vec3 v=normalize(vRel); outgoingLight+=(uGlow*.34*smoothstep(-.1,.8,dot(v,uSun))+skyBase(vec3(0.,1.,0.))*.35)*rim*(.35+.65*max((vec4(normal,0.)*viewMatrix).y+.3,0.)); }` }, 'rider')
     const under = new THREE.Mesh(
       new THREE.PlaneGeometry(1.1, 2.3).rotateX(-Math.PI / 2).translate(0, 0.015, -0.08),
       new THREE.ShaderMaterial({
@@ -266,9 +263,10 @@ export class World {
       }),
     )
     under.renderOrder = 11
-    this.rider.group.add(under)
+    this.rider = new Cyclist(makeBody(this, shapes, this.plain), under)
+    this.scene.add(this.rider.group)
     if (meet) {
-      this.friend = new Friend(skin, under, path, meet.color)
+      this.friend = new Friend(new Cyclist(makeBody(this, shapes, this.plain), under.clone()), path, meet.color)
       this.me = new Tag(meet.mine)
       this.me.mesh.visible = false
       this.scene.add(this.friend.group, this.me.mesh)
@@ -293,6 +291,11 @@ export class World {
     this.spares.visible = false
     this.scene.add(this.spares)
     this.light()
+    // Their shaders take longest, so they get going while the land is still being made.
+    void this.compile(this.cyclists().map((c) => c.group))
+  }
+  private cyclists(): Cyclist[] {
+    return this.friend ? [this.rider, this.friend.cyclist] : [this.rider]
   }
 
   /** Sets the light from the weather's mood. The sun stands ahead of the rider where the ride begins, and stays there as the road turns. */
@@ -341,6 +344,7 @@ export class World {
   /** The end of a workout, wherever that is: the same send-off as the line. */
   cheer() {
     if (!this.director.calm) this.party.start(this.s + 3, this.U.uTime.value)
+    this.rider.do('cheer', 0.4)
     this.director.finish()
     this.shock()
   }
@@ -379,6 +383,16 @@ export class World {
   }
   private readonly color = new THREE.Color()
   private readonly tint = new THREE.Color()
+
+  /** For a picture at s: the light the rider laid on the way there, and the waves of it over the land, as after some minutes of riding. */
+  lay(s: number, watts: number, zone: THREE.Color) {
+    this.trail.n = 0
+    for (let m = Math.max(0, s - 320); m <= s; m += TRAIL_STEP) this.mark(m, watts, zone)
+    this.mark(s, watts, zone)
+    this.U.uZone.value.copy(this.zone)
+    this.lastBeat = 0
+    WAVES.forEach((r, i) => Object.assign(this.beats[i], { r, a: 1 }))
+  }
 
   /** Adds one point to the trail. When it is full, the older half goes. */
   private put(s: number, watts: number, zone: THREE.Color) {
@@ -448,43 +462,8 @@ export class World {
   }
 
   /** Lambert material with this world's haze, plus optional shader edits. */
-  private mat(
-    opts: THREE.MeshLambertMaterialParameters,
-    { vPars = '', vert = '', fPars = '', color = '', emit = '', own = {} }: Edits = {},
-    kind: Kind = 'thing',
-  ) {
-    const look = this.style,
-      flat = look === 'night'
-    if (flat) emit = ''
-    if (flat && kind === 'land') color = ''
-    const m = new THREE.MeshLambertMaterial(opts),
-      U = this.U
-    m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U, own)
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vRel; varying vec3 vW; varying float gTip; varying float gPick; uniform float uTime;\n${vPars}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\ngTip=position.y; gPick=0.;\n#ifdef USE_INSTANCING\n gPick=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);\n#endif\n${vert}`)
-        .replace(
-          '#include <project_vertex>',
-          `#include <project_vertex>\nvRel=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz; vW=vRel+cameraPosition;`,
-        )
-      s.fragmentShader = s.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>\nvarying vec3 vRel; varying vec3 vW; varying float gTip; varying float gPick; uniform float uTime;\n${GLSL_SKY}\n${GLSL_NOISE}\n${lookGlsl(look)}\n${fPars}`,
-        )
-        .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
-        .replace('#include <opaque_fragment>', `${emit}
-          { vec3 D=diffuseColor.rgb, L=vec3(0.), S=vec3(0.); float up=(vec4(normal,0.)*viewMatrix).y;
-            ${inkOf(look, kind)}
-            ${look === 'day' ? 'outgoingLight=haze(outgoingLight,vRel);' : ''}
-            outgoingLight=finish(outgoingLight,L,S,up,vRel,vW);
-            ${look === 'night' ? 'outgoingLight=haze(outgoingLight+totalEmissiveRadiance,vRel);' : ''}
-            outgoingLight=fogged(outgoingLight,normalize(vRel),length(vRel)); }
-          #include <opaque_fragment>`)
-    }
-    m.customProgramCacheKey = () => look + inkOf(look, kind) + vert + color + emit + vPars
-    return m
+  private mat(opts: THREE.MeshLambertMaterialParameters, edits?: Edits, kind?: Kind) {
+    return airy(new THREE.MeshLambertMaterial(opts), this, edits, kind)
   }
 
   private materials(): Materials {
@@ -1106,7 +1085,7 @@ export class World {
   /** Plants the verge ahead a little every frame. A whole piece at once made one frame in every few seconds late. */
   private plant() {
     const t0 = performance.now()
-    this.slide(this.grass, GRASS_SEG, 20, 150, null)
+    this.slide(this.grass, GRASS_SEG, ...this.reach.grass, null)
     const G = this.growing
     if (G && !this.wants(G.k)) this.growing = null
     while (performance.now() - t0 < GRASS_MS) {
@@ -1125,6 +1104,19 @@ export class World {
   }
   private missing: number[] = []
   private readonly wants = (k: number) => this.missing.includes(k)
+  /** Forgets the grass, so `fill` plants it as thick as the detail asks for now. */
+  mow() {
+    this.growing = null
+    for (const g of this.grass.values()) {
+      this.scene.remove(g)
+      g.traverse((o) => this.release(o))
+    }
+    this.grass.clear()
+  }
+  /** How high the land is there. */
+  ground(x: number, z: number): number {
+    return this.land.height(x, z, 4)
+  }
 
   /** Give back what one object holds on the graphics card, but never a shape or material that others still use. */
   private release(o: THREE.Object3D) {
@@ -1337,8 +1329,8 @@ export class World {
     let total = 0
     for (;;) {
       const a = this.updateChunks(24),
-        b = this.slide(this.segs, SEG, 120, 1000, this.buildSeg, 3),
-        c = this.slide(this.grass, GRASS_SEG, 20, 150, this.buildGrass, 1),
+        b = this.slide(this.segs, SEG, ...this.reach.road, this.buildSeg, 3),
+        c = this.slide(this.grass, GRASS_SEG, ...this.reach.grass, this.buildGrass, 1),
         d = this.updateFar(14) * 30 + this.updateRange(14) * 40,
         left = a + b + c * 3 + d
       total = Math.max(total, left)
@@ -1406,8 +1398,8 @@ export class World {
       eye.z -= P.dz * 150 * fall
       eye.y += 190 * fall
     }
-    const turn = P.dx * a.dz - P.dz * a.dx
-    this.lean = snap ? 0 : lerp(this.lean, clamp(turn * v * 0.06, -0.3, 0.3), 1 - Math.exp(-dt * 2))
+    this.bend = P.dx * a.dz - P.dz * a.dx
+    this.lean = snap ? 0 : lerp(this.lean, clamp(this.bend * v * 0.06, -0.3, 0.3), 1 - Math.exp(-dt * 2))
     this.camera.position.copy(eye)
     this.camera.position.y += Math.abs(sway) * 0.004
     const tip = this.lean * 0.2 * front
@@ -1423,6 +1415,7 @@ export class World {
       this.camera.updateProjectionMatrix()
     }
     this.seat(s)
+    this.eye?.(this.camera, this.rider.group)
   }
   private readonly look2 = new THREE.Vector3()
 
@@ -1445,7 +1438,7 @@ export class World {
     U.uTime.value = time
     U.uRider.value.set(this.cam.x, this.cam.y + 0.7, this.cam.z)
     U.uAhead.value.set(h.dx, (this.path.ele(s + 5) - this.path.ele(s)) / 5, h.dz).normalize()
-    this.rider.pose(phase, s, Math.min(1, Math.abs(v) / 4))
+    this.rider.ride({ dt, v, grade: this.gradeAt(s), drawn: (this.path.ele(s + 1) - this.path.ele(s - 1)) / 2, ahead: this.bend, lean: this.lean, ...this.work }, phase, s, Math.min(1, Math.abs(v) / 4), time)
     this.pulse(phase, dt)
     U.uS.value = s
     this.weather.step(h.y, this.gradeAt(s), Math.max(dt, 1e-4), this.director.calm)
@@ -1463,7 +1456,7 @@ export class World {
     U.uMistK.value.z += (this.mistBase() - U.uMistK.value.z) * (1 - Math.exp(-dt * 0.25))
     U.uZone.value.lerp(this.zone, 1 - Math.exp(-dt * 3))
     for (const m of this.marks) m.visible = m.children[0].position.distanceTo(this.camera.position) < 2500
-    this.slide(this.segs, SEG, 120, 1000, this.buildSeg, 1)
+    this.slide(this.segs, SEG, ...this.reach.road, this.buildSeg, 1)
     this.plant()
     this.updateChunks(2)
     if (!this.updateFar(1)) this.updateRange(1)
@@ -1475,10 +1468,11 @@ export class World {
       m.geometry = d < THIN_GRASS_M ? this.gTuft : this.gTuftFar
     }
     const c = this.camera.position,
-      e = this.here,
       dir = this.U.uSun.value,
-      tx = c.x + e.dx * 60,
-      tz = c.z + e.dz * 60,
+      // Shadows lie along the road ahead, or wherever somebody else's camera looks.
+      way = this.eye ? this.camera.getWorldDirection(this.S).setY(0).normalize() : this.S.set(this.here.dx, 0, this.here.dz),
+      tx = c.x + way.x * 60,
+      tz = c.z + way.z * 60,
       q = (170 / this.detail.shadow) * 8
     this.sun.target.position.set(Math.round(tx / q) * q, this.cam.y, Math.round(tz / q) * q)
     this.sun.position.copy(this.sun.target.position).addScaledVector(dir, 420)
@@ -1490,9 +1484,18 @@ export class World {
     const keep = this.post.shafts
     if (!on) this.post.shafts = 0
     this.timer.begin()
+    this.shade()
     this.post.render(this.scene, this.camera, time)
     this.timer.end()
     this.post.shafts = keep
+  }
+
+  /** Each rider's own shadow, once they and the camera are where this picture has them. */
+  private shade() {
+    const { renderer, camera, friend } = this,
+      sun = this.U.uSun.value
+    this.rider.shade(renderer, camera, sun)
+    if (friend?.group.visible) friend.cyclist.shade(renderer, camera, sun)
   }
 
   /** At night each turn of the pedals sends a wave of light over the land. One a turn, not one a leg: faster would flicker. */
@@ -1558,21 +1561,54 @@ export class World {
   /**
    * Gets every shader ready and every shape onto the graphics card, behind the loading screen. Without it the first
    * mile sign, summit or near tree stops the picture for up to a second, on Windows most of all.
+   * hurry: the faces of the riders may come later too. The first time, that paint alone can take a graphics card many seconds.
    */
-  async warm(): Promise<void> {
+  async warm(hurry = false): Promise<void> {
     // Where the browser compiles in the background, what is not in sight waits: the ride can start without it (see warmNext).
     const wait = this.renderer.extensions.has('KHR_parallel_shader_compile')
     const pack = this.unseen.filter((o) => o === this.ghosts.group)
     this.unseen = [...pack, ...(wait ? this.rare().filter((o) => !o.visible) : [])]
-    const now = this.scene.children.filter((o) => o !== this.ghosts.group && !this.unseen.includes(o))
-    await this.compile(now)
+    const now = () => this.scene.children.filter((o) => o !== this.ghosts.group && !this.unseen.includes(o))
+    const faces = hurry && wait ? this.faces() : null
+    await this.compile(now())
+    if (this.gone) return
+    if (!this.fits()) {
+      for (const c of this.cyclists()) if (c.sculpted) c.become(makeBody(this, null, this.plain))
+      await this.compile(now())
+      if (this.gone) return
+    }
     // One real picture of everything: the shadows have shaders of their own, and shapes are sent on first use.
-    const back = this.only(now)
+    const back = this.only(now())
     this.post.shafts = Math.max(this.post.shafts, 0.01)
+    this.shade()
     this.post.render(this.scene, this.camera, 0)
     this.sync()
     back()
     this.light()
+    if (faces) await Promise.race([faces, new Promise((r) => setTimeout(r, FACE_MS))])
+  }
+  /** Their faces are still being painted, which keeps the computer busy. */
+  painting = false
+  private async faces(): Promise<void> {
+    const riders = this.cyclists().flatMap((c) => c.figure ?? [])
+    const ready = this.compile(riders.map((f) => f.group))
+    this.painting = true
+    for (const f of riders) f.faceless = true
+    await ready
+    if (this.gone) return
+    this.painting = false
+    if (this.fits()) for (const f of riders) f.faceless = false
+  }
+  /** Whether this graphics card took the shaders of the sculpted riders, as far as they are done. */
+  private fits(close = false): boolean {
+    const gl = this.renderer.getContext()
+    const bad = (this.renderer.info.programs as Program[] | null)?.find((p) => p.cacheKey.includes(coatName(close)) && p.isReady() && !gl.getProgramParameter(p.program, gl.LINK_STATUS))
+    if (bad) console.error('This graphics card will not draw the rider as they should be:', gl.getProgramInfoLog(bad.program))
+    return !bad
+  }
+  /** The rider goes over to the paint for close by as soon as it is ready. The first time that takes many seconds. False: they never will. */
+  async closeUp(): Promise<boolean> {
+    return (await this.rider.figure?.repaint((o) => this.compile([o]).then(() => !this.gone && this.fits(true)))) ?? false
   }
   /** What comes and goes. Not yet made ready, one entry each. */
   private unseen: THREE.Object3D[] = []
@@ -1580,11 +1616,16 @@ export class World {
   private rare(): THREE.Object3D[] {
     return [this.spares, this.rain, this.party.group, ...(this.deck ? [this.deck] : []), ...this.marks]
   }
+  /** Resolves when all of these have their shaders, or the world is gone. three.js can wait too, but not be called off. */
   private async compile(list: THREE.Object3D[]): Promise<void> {
     this.post.aim()
-    const ready = list.map((o) => this.renderer.compileAsync(o, this.camera, this.scene))
+    const paints = list.flatMap((o) => [...this.renderer.compile(o, this.camera, this.scene)])
     this.renderer.setRenderTarget(null)
-    await Promise.all(ready)
+    const waits = (m: THREE.Material) => {
+      const { programs } = this.renderer.properties.get(m) as { programs?: Map<string, Program> }
+      return [...(programs?.values() ?? [])].some((p) => !p.isReady())
+    }
+    while (!this.gone && paints.some(waits)) await new Promise((r) => setTimeout(r, 10))
   }
   /** Shows these and all that is in them, wherever the camera looks, and hides the rest. Returns the way back. */
   private only(list: THREE.Object3D[]): () => void {
@@ -1631,10 +1672,13 @@ export class World {
     if (looks.length) this.unseen.unshift(this.ghosts.group)
   }
   /** Before `frame`: where the friend is, and whether the two wait at the line. */
-  together(f: FriendNow | null, me: number, waiting: boolean, mine: string, dt: number) {
+  together(f: FriendNow | null, waiting: boolean, mine: string, s: number, v: number, dt: number, time: number) {
     if (!this.friend || !this.me) return
     this.director.atLine = waiting
-    this.friend.step(f, me, this.lean, Math.abs(Math.sin(this.director.view.turn)), waiting, dt)
+    if (this.friend.step(f, s, v, this.lean, Math.abs(Math.sin(this.director.view.turn)), waiting, dt, time)) {
+      this.rider.do('wave', 0.3)
+      this.friend.cyclist.do('wave', 1.1)
+    }
     this.me.mesh.visible = waiting && !this.director.calm
     if (!waiting) return
     this.me.say('You', mine)
@@ -1644,13 +1688,13 @@ export class World {
   /** What each of them wears. Can change at any time. */
   dress(mine: Dress, friend: Dress | null) {
     this.rider.dress(mine)
-    if (friend) this.friend?.dress(friend)
+    if (friend) this.friend?.cyclist.dress(friend)
   }
   private readonly friend: Friend | null = null
   private readonly me: Tag | null = null
   /** Where each of them is, meters along the road, or null, and its cadence. Call before `frame`. */
-  pack(places: readonly (number | null)[], cadences: readonly number[], me: number, dt: number) {
-    this.ghosts.step(places, cadences, me, dt, this.camera)
+  pack(places: readonly (number | null)[], cadences: readonly number[], me: number, dt: number, time: number) {
+    this.ghosts.step(places, cadences, me, dt, time, this.camera)
   }
   private gone = false
 
@@ -1671,6 +1715,7 @@ export class World {
   /** Gives the graphics card everything back. The world cannot be used after this. */
   dispose() {
     this.gone = true
+    this.rider.dispose()
     this.ghosts.dispose()
     this.friend?.dispose()
     this.me?.dispose()
@@ -1678,6 +1723,7 @@ export class World {
     this.shared.forEach((g) => g.dispose())
     this.sun.shadow.dispose()
     Object.values(this.mats).forEach((m: THREE.Material) => m.dispose())
+    this.plain.dispose()
     this.post.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()

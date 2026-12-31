@@ -171,7 +171,11 @@ const NIGHT_GLSL = `
 vec3 finish(vec3 c, vec3 L, vec3 S, float up, vec3 rel, vec3 w){
   float d=distance(w,uRider), eye=length(rel);
   vec3 moon=vec3(.10,.19,.34);
+#ifdef OWN_LIGHT /* the rider: S is lit already (figure/shaders/night.glsl) */
+  vec3 o=S+c*.1;
+#else
   vec3 o=S*(.35+.9*max(up,0.))+c*.12;
+#endif
   float line=L.x, big=L.y, face=L.z;
   float fade=exp(-eye/5200.);
   o+=moon*(line*.32+big*.75)*fade;
@@ -182,7 +186,11 @@ vec3 finish(vec3 c, vec3 L, vec3 S, float up, vec3 rel, vec3 w){
     float fall=a/(1.+r*.006);
     glow+=fall*(ring*2.4+wake*.7); wash+=fall*(ring*.95+wake*.03);
   }
+#ifdef OWN_LIGHT /* a wave of light brings out the rider's own colors, and never lays a veil over them */
+  o+=uZone*(S*1.1+.0015)*min(1.,wash*.8+glow*.12)*(.6+.4*max(up,0.));
+#else
   o+=uZone*(glow*(line*1.1+big*2.+face*.5)+wash*.55*(.35+.65*max(up,0.))*(L.z<.0?0.:1.));
+#endif
   /* The lamp on the bars. */
   vec3 to=w-uRider; float ah=clamp(dot(to,uAhead),-1.,400.), side=length(to-uAhead*ah); float cone=(1.-smoothstep(.05,.34,side/max(ah,.1)))*smoothstep(1.2,5.,ah)*exp(-ah/26.);
   o+=vec3(1.,.86,.66)*cone*(c*2.6+.012);

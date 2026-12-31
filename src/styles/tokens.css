@@ -120,6 +120,31 @@
   --ww-kit-bianco-helmet: #efe8da;
   --ww-bike-crema: #eee7d4;
   --ww-bike-nero: #232325;
+  /* The 3D rider and what goes with any jersey (Dec 31, 2026): plain socks, shoes and gloves, glasses, skin, hair and eyes. */
+  --ww-gear-white: #ece8de;
+  --ww-gear-black: #161618;
+  --ww-lens-blue: #1c4f6b;
+  --ww-lens-amber: #9a4a12;
+  --ww-lens-rose: #7d2440;
+  --ww-lens-green: #1f5a3c;
+  --ww-lens-smoke: #15171a;
+  --ww-skin-1: #e6bfa3;
+  --ww-skin-2: #cfa184;
+  --ww-skin-3: #b5825f;
+  --ww-skin-4: #8f5d3f;
+  --ww-skin-5: #6a4129;
+  --ww-skin-6: #432a1c;
+  --ww-hair-black: #100d0c;
+  --ww-hair-dark: #2c1c12;
+  --ww-hair-brown: #543722;
+  --ww-hair-blond: #77603f;
+  --ww-hair-red: #5c2913;
+  --ww-hair-gray: #74706a;
+  --ww-eyes-brown: #4a2f1a;
+  --ww-eyes-hazel: #5f4b2a;
+  --ww-eyes-green: #53614a;
+  --ww-eyes-blue: #4b6880;
+  --ww-eyes-gray: #6a7276;
 
   /* The milestone stones on the Profile page: the stone, one still ahead, the ink on it, and a cap for each kind. */
   --ww-stone: #ece4d2;

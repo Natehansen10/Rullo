@@ -6,7 +6,7 @@
  *   code. The code is in the link the host sends, and it is the only key: no
  *   account is needed, and nothing sent here is stored anywhere.
  * - Sent: a first name, the plan (course, start, workout), place, speed, power,
- *   cadence and FTP, and the rider's jersey, bike and picture. A photo is sent
+ *   cadence and FTP, and how the rider looks (their 3D rider and picture). A photo is sent
  *   once, when the friend asks for it. Never heart rate, weight, email, the
  *   rider's about line or place, or the ride itself.
  * - The ride never waits on it. No connection means riding on alone.
@@ -14,7 +14,7 @@
  */
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { account, accountsSetUp } from './account'
-import { cleanOutfit, cleanPhoto, savedLook, type Outfit } from './riderLook'
+import { cleanOutfit, cleanPhoto, hasOwnFace, outfitKey, savedLook, smallOutfit, type Outfit } from './riderLook'
 import type { Pace } from './sideBySide'
 
 export const TOGETHER_COUNTDOWN_MS = 3000
@@ -91,11 +91,13 @@ function readPlan(v: unknown): Plan | null {
   return { courseId: id(p.courseId), startMi: num(p.startMi, 0, 500), workoutId: id(p.workoutId) }
 }
 
-function readFriend(m: Record<string, unknown>, from: string, at: number, photo: string | null): Friend {
+function readFriend(m: Record<string, unknown>, from: string, at: number, was: Friend | null): Friend {
   const outfit = cleanOutfit(m.outfit)
+  // A photo lasts as long as it is their picture. A portrait only as long as they look like that.
+  const same = was && was.outfit.pic === outfit.pic && (outfit.pic === 'photo' || outfitKey(was.outfit) === outfitKey(outfit))
   return {
     outfit,
-    photo: outfit.pic === 'photo' ? photo : null,
+    photo: same && hasOwnFace(outfit) ? was.photo : null,
     id: from,
     name: cleanName(m.name) || 'Friend',
     at,
@@ -273,8 +275,8 @@ class Together {
         v: 1,
         from: this.me,
         name: this.name,
-        outfit: { kit: look.kit, bike: look.bike, pic: look.pic },
-        ...(friend?.outfit.pic === 'photo' && !friend.photo && !lost ? { wantPhoto: true } : {}),
+        outfit: smallOutfit(look),
+        ...(friend && hasOwnFace(friend.outfit) && !friend.photo && !lost ? { wantPhoto: true } : {}),
         ...(this.mine ?? { phase: 'lobby' }),
         // The plan, who has the second place, and the start come from the host only.
         // The start is sent as time left, so two clocks that disagree do not matter.
@@ -304,7 +306,7 @@ class Together {
       return
     }
     const now = Date.now()
-    const p: Partial<TogetherState> = { friend: readFriend(m, from, now, friend?.id === from ? friend.photo : null), lost: false }
+    const p: Partial<TogetherState> = { friend: readFriend(m, from, now, friend?.id === from ? friend : null), lost: false }
     if (!host) {
       // The same plan again is the same object, so nothing is set up twice.
       p.plan = JSON.stringify(said) === JSON.stringify(this.state.plan) ? this.state.plan : said
@@ -320,7 +322,7 @@ class Together {
   private photoSentAt = 0
   private sendPhoto(): void {
     const { look, photo } = savedLook()
-    if (!this.channel || this.state.status !== 'open' || look.pic !== 'photo' || !photo || Date.now() - this.photoSentAt < PHOTO_EVERY_MS) return
+    if (!this.channel || this.state.status !== 'open' || !hasOwnFace(look) || !photo || Date.now() - this.photoSentAt < PHOTO_EVERY_MS) return
     this.photoSentAt = Date.now()
     void this.channel.send({ type: 'broadcast', event: PHOTO_EVENT, payload: { v: 1, from: this.me, photo } })
   }

@@ -36,7 +36,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 - **A lane each,** so nobody rides through anybody. They fade out before the camera would go through them, and thin out low on the screen, where the numbers are.
 - **Rides that started from the same place count.** That is the board's rule too: a ride that starts halfway round meets only rides that passed there.
 - **They can be turned off** in View settings (`ww.ghosts`, per rider and in a backup). The board stays.
-- **They cost little.** A third of the rider's triangles, no shadows, and nothing further off than about 750 yards. Their shaders are made ready in the background, and they appear when that is done.
+- **They cost little.** No shadows, and nothing further off than about 750 yards. Their shaders are made ready in the background, and they appear when that is done.
 
 **Loading** (measured in software, where everything is slow; only the change means something): the world is ready in about a quarter less time by day and a sixth less at night. The rider's shape takes half as long to build, the plants share one shader by day, and what cannot be seen yet (rain, clouds, the finish, spare plants) is made ready one piece at a time after the ride screen opens. That last part needs a browser that prepares shaders side by side, which Chrome does; elsewhere everything is still done up front. The 3D code is also fetched while the rider is on another page. P shows the loading time.
 
@@ -99,7 +99,8 @@ The rest of this file is the first world, as built on Dec 22. Where the two diff
 | The screen: numbers, timeline, board, buttons | `src/components/RideWorld.tsx`, `src/styles/world.css` |
 | World or Numbers, whether this computer can draw it | `src/lib/rideView.ts` (`ww.rideView`, per rider and in a backup) |
 | Day or night | `src/lib/daylight.ts` (`ww.worldLight`, per rider and in a backup) |
-| The rider and bike, the camera, the summit | `src/world/rider.ts`, `camera.ts`, `marks.ts` |
+| The rider and bike (`docs/rider-figure.md`) | `src/world/body.ts`, `figure/`; `rider.ts` is the plain one that stands in |
+| The camera, the summit | `src/world/camera.ts`, `marks.ts` |
 | The two looks, bloom and tone | `src/world/looks.ts`, `post.ts` |
 | Past rides on this course, and their ghosts | `src/lib/chase.ts`, `src/world/ghosts.ts` |
 | The road from a course | `src/world/path.ts` |

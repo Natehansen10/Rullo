@@ -4,9 +4,10 @@
  * message said to the inch, so a slow connection never makes them jump.
  */
 import * as THREE from 'three'
+import type { Cyclist } from './body'
+import { Crank } from './figure/habits'
 import { clamp } from './noise'
 import { newPoint, type Road } from './path'
-import { Rider, type Dress } from './rider'
 
 /** What the world is told about the friend. */
 export interface FriendNow {
@@ -94,40 +95,41 @@ export class Tag {
   }
 }
 
+/** Level with the rider, meters either way: near enough to wave. */
+const LEVEL_M = 2.5
+/** How hard they look to work, as a share of FTP. Theirs is not sent, so nobody here knows how hard it is for them. */
+const EASY = 0.5
+
 export class Friend {
   readonly group = new THREE.Group()
-  private readonly rider: Rider
   private readonly tag: Tag
+  private readonly crank = new Crank()
   /** Meters ahead of the rider. */
   private rel = -COME_M
-  private phase = 2.2
   /** Drawn at least once: a friend who is already there when the world opens is simply there. */
   private met = false
+  private greeted = false
   private rpm = 0
   private readonly q = newPoint()
 
   constructor(
-    material: THREE.Material,
-    shade: THREE.Mesh,
+    readonly cyclist: Cyclist,
     private readonly path: Road,
     color: string,
   ) {
-    this.rider = new Rider(material)
-    this.rider.group.add(new THREE.Mesh(shade.geometry, shade.material))
     this.tag = new Tag(color)
-    this.group.add(this.rider.group, this.tag.mesh)
+    this.group.add(cyclist.group, this.tag.mesh)
     this.group.visible = false
   }
 
-  dress(d: Dress): void {
-    this.rider.dress(d)
-  }
-
-  /** me: the rider's place. lean: how the rider leans. aside: 0 with the camera behind, 1 at the rider's side, where the friend would be hidden. */
-  step(f: FriendNow | null, me: number, lean: number, aside: number, waiting: boolean, dt: number): void {
+  /**
+   * me: the rider's place. v: how fast they go. lean: how the rider leans. aside: 0 with the camera behind, 1 at the
+   * rider's side, where the friend would be hidden. True once, when they have just come level: time to wave.
+   */
+  step(f: FriendNow | null, me: number, v: number, lean: number, aside: number, waiting: boolean, dt: number, time: number): boolean {
     const want = !f?.here ? -GO_M : f.beside ? (waiting ? 0 : 0.5 + 1.8 * aside) : f.place - me
     if (!this.group.visible) {
-      if (!f?.here || want < -200 || want > 400) return
+      if (!f?.here || want < -200 || want > 400) return false
       this.group.visible = true
       this.rel = f.beside && this.met ? -COME_M : want
     }
@@ -136,26 +138,33 @@ export class Friend {
     const before = this.rel
     this.rel += clamp((want - this.rel) * (1 - Math.exp(-dt * 1.3)), -14 * dt, (f?.beside ? 6 : 20) * dt)
     if (!f?.here && this.rel < 1 - GO_M) {
-      this.group.visible = false
-      return
+      this.group.visible = this.greeted = false
+      return false
     }
     // Rolling up to the line they pedal, whatever the trainer says yet.
     const rolling = Math.abs(this.rel - before) > 0.4 * dt
-    this.rpm += ((waiting ? (rolling ? 70 : 0) : (f?.rpm ?? 0)) - this.rpm) * (1 - Math.exp(-dt * 3))
-    this.phase += (dt * this.rpm * Math.PI * 2) / 60
+    const rpm = waiting ? (rolling ? 70 : 0) : (f?.rpm ?? 0)
+    this.rpm += (rpm - this.rpm) * (1 - Math.exp(-dt * 3))
     const s = me + this.rel
     const q = this.path.at(s, this.q)
     const x = q.x - q.dz * LANE
     const z = q.z + q.dx * LANE
-    const g = this.rider.group
+    const slope = (this.path.ele(s + 1) - this.path.ele(s - 1)) / 2
+    const g = this.cyclist.group
     g.position.set(x, q.y + 0.05, z)
-    g.rotation.set(Math.atan((this.path.ele(s + 1) - this.path.ele(s - 1)) / 2), Math.atan2(-q.dx, -q.dz), -lean, 'YXZ')
-    this.rider.pose(this.phase, s, clamp(this.rpm / 60, 0, 1))
+    g.rotation.set(Math.atan(slope), Math.atan2(-q.dx, -q.dz), -lean, 'YXZ')
+    const fast = dt > 0 ? Math.max(0, v + (this.rel - before) / dt) : v
+    const grade = (this.path.height(s + 45) - this.path.height(s - 10)) / 55
+    this.cyclist.ride({ dt, v: fast, grade, drawn: slope, ahead: 0, lean, rpm, effort: EASY }, this.crank.step(dt, rpm, this.cyclist.hold), s, clamp(this.rpm / 60, 0, 1), time)
     this.tag.mesh.position.set(x, q.y + 1.78, z)
     if (f) this.tag.say(f.name, f.fact)
+    if (!f?.beside || this.greeted || Math.abs(this.rel) > LEVEL_M) return false
+    this.greeted = true
+    return true
   }
 
   dispose(): void {
     this.tag.dispose()
+    this.cyclist.dispose()
   }
 }

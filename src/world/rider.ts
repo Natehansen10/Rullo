@@ -1,26 +1,18 @@
 /**
- * The rider and the bike, made from shapes in code like everything else here.
+ * The plain rider and bike, made from a few round shapes in code. They ride when the sculpted ones (figure/) cannot be drawn.
  * Local space: x right, y up, -z forward, meters, the rear wheel's contact near the origin.
  * The legs follow the crank with two-bone IK, so the feet turn at the rider's real cadence.
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { Dress } from './figure/look'
 import { clamp, lerp } from './noise'
 
 type V3 = readonly [number, number, number]
 type Paint = (x: number, y: number, z: number, d: Dyes) => V3
 
-/** The colors a rider can pick, as CSS colors. The world is told them; the choices are src/lib/riderLook.ts. */
-export interface Dress {
-  jersey: string
-  /** The bands on the jersey. */
-  trim: string
-  /** Down the middle of the helmet. */
-  stripe: string
-  helmet: string
-  bike: string
-}
-type Dyes = Record<keyof Dress, V3>
+/** What this rider can wear of all a rider can pick (figure/look.ts). */
+type Dyes = Record<'jersey' | 'trim' | 'stripe' | 'helmet' | 'bike', V3>
 
 /** A rounded cone from a to b. `k`: how softly it joins what came before. */
 interface Blob {
@@ -388,7 +380,7 @@ interface Clothes {
 const wardrobe = new Map<string, Clothes>()
 const color = new THREE.Color()
 function clothes(fineness: number, dress: Dress | null): Clothes {
-  const key = `${fineness} ${dress ? Object.values(dress).join() : ''}`
+  const key = `${fineness} ${dress ? [dress.jersey, dress.trim, dress.stripe, dress.helmet, dress.bike].join() : ''}`
   const worn = wardrobe.get(key)
   if (worn) return worn
   const dye = (css: string): V3 => color.set(css).toArray() as unknown as V3
