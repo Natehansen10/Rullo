@@ -7,7 +7,7 @@ import { HILLS, hillsOf, readAsk, type Ask, type Hills, type Nudge } from './ask
 import { metersBetween, type Place } from './geo'
 import { groundAround } from './heights'
 import { anotherWayHome, evenly, feetPerMile, groundRoad, lengthM, loopFrom, loopLike, roadThrough, type PlannedRoad, type Round } from './plan'
-import { RouteError } from './route'
+import { RouteError, waitMs } from './route'
 import { findPlaces } from './search'
 import { cafesAlong, mapAround, type MapName } from './tiles'
 import type { PlannerArea } from '../../world/planner'
@@ -31,6 +31,8 @@ export interface Draft {
   /** As the route finder gave it, there and back. Null until there are two stops. */
   line: Place[] | null
   road: PlannedRoad | null
+  /** Pulled into shape by hand: the land stays where the rider has it. */
+  pulled?: boolean
 }
 const EMPTY: Draft = { stops: [], home: null, loop: null, name: null, line: null, road: null }
 
@@ -41,6 +43,7 @@ const FIRST_M = 20_000
 const FAR_M = 300_000
 const HISTORY = 40
 const NO_LAND = 'The land did not load. Check your connection and try again.'
+const SHUT = 'Uses a road that is closed to bikes right now. Indoors it is open.'
 const NO_ROADS = 'The roads did not load. You can still search and plan.'
 /** A cafe this close to the road is on the way. */
 const NEAR_CAFE_M = 150
@@ -62,6 +65,30 @@ export interface PlanState {
   /** Something went wrong, in words for the rider. */
   message: string | null
   names: MapName[]
+  /** The road is being pulled. `live` is what it would be, or null before the first answer; `stuck`: no road goes to the hand. */
+  pull: { live: Draft | null; stuck: boolean } | null
+}
+
+export interface Held {
+  kind: 'stop' | 'road'
+  /** Which stop, or how far along the road in its points. */
+  index: number
+}
+/** One pull, from picking the road up to letting it go. */
+interface Pull {
+  base: Draft
+  held: Held
+  /** Where the hand is, and the last place asked about. */
+  want: Place
+  asked: Place | null
+  got: { at: Place; draft: Draft; shut: boolean } | null
+  error: RouteError | null
+  /** Let go: the next answer for that place is the road. */
+  dropped: boolean
+  /** The server gave no answer: nothing more is asked until the hand lets go. */
+  quiet: boolean
+  running: boolean
+  job: AbortController
 }
 
 /** The stops where the road really passes, so a pin never stands in a field beside it. The first and last stay at its ends. */
@@ -86,7 +113,7 @@ function onRoad(stops: Stop[], road: Place[]): Stop[] {
 
 class PlanStore {
   private history: Draft[] = [EMPTY]
-  private state: PlanState = { draft: EMPTY, canUndo: false, busy: false, loading: null, area: null, message: null, names: [] }
+  private state: PlanState = { draft: EMPTY, canUndo: false, busy: false, loading: null, area: null, message: null, names: [], pull: null }
   private readonly listeners = new Set<() => void>()
   /** The road being worked out goes where bikes may not go outside right now. */
   private shut = false
@@ -94,6 +121,7 @@ class PlanStore {
   private said: string | null = null
   private job: AbortController | null = null
   private landJob: AbortController | null = null
+  private pulling: Pull | null = null
   /** Set when a road on the page was saved, so it is saved once. */
   readonly saved = new WeakMap<PlannedRoad, string>()
 
@@ -192,7 +220,7 @@ class PlanStore {
 
   private push(d: Draft) {
     this.history = [...this.history, d].slice(-HISTORY)
-    this.set({ busy: false, message: null })
+    this.set({ busy: false, message: null, pull: null })
   }
 
   /** What a place is called: its own name, or the town it is in. */
@@ -223,28 +251,41 @@ class PlanStore {
     return `${a} to ${b}${d.home === 'same' ? ' and back' : ''}`
   }
 
+  /** Everything the page shows of a plan, from its line. */
+  private async whole(d: Omit<Draft, 'road'>, signal: AbortSignal): Promise<Draft> {
+    const road = d.line ? await groundRoad(d.line, signal) : null
+    const stops = road ? onRoad(d.stops, road.points) : d.stops
+    const cup = d.coffee
+    const coffee = cup && !road?.points.some((p) => metersBetween(p, cup) < NEAR_CAFE_M) ? null : cup
+    return { ...d, stops, coffee, name: d.name ?? (road ? this.nameFor({ ...d, stops }) : null), road }
+  }
+  /** Drops whatever is being worked out. */
+  private halt() {
+    this.job?.abort()
+    this.job = null
+    this.pulling?.job.abort()
+    this.pulling = null
+  }
+
   /** One change to the plan, worked out and then shown. A newer change takes the place of one still being worked out. */
   private async change(work: (signal: AbortSignal) => Promise<Omit<Draft, 'road'>>): Promise<void> {
-    this.job?.abort()
+    this.halt()
     const job = (this.job = new AbortController())
-    this.set({ busy: true, message: null })
+    this.set({ busy: true, message: null, pull: null })
     this.shut = false
     this.said = null
     try {
-      const d = await work(job.signal)
-      const road = d.line ? await groundRoad(d.line, job.signal) : null
+      const d = await this.whole({ ...(await work(job.signal)), pulled: false }, job.signal)
       if (job !== this.job) return
-      if (road) d.stops = onRoad(d.stops, road.points)
-      const cup = d.coffee
-      if (cup && !road?.points.some((p) => metersBetween(p, cup) < NEAR_CAFE_M)) d.coffee = null
+      const { road } = d
       if (road && d.loop && d.hills && !this.said) {
         const is = hillsOf(feetPerMile(road))
         if (is !== d.hills) this.said = `The ${d.hills === 'flat' ? 'flattest' : d.hills === 'hilly' ? 'hilliest' : 'closest'} ride Rullo found from there.`
       }
       const shut = this.shut
       const said = this.said
-      this.push({ ...d, name: d.name ?? (road ? this.nameFor(d) : null), road })
-      if (shut) this.say('Uses a road that is closed to bikes right now. Indoors it is open.')
+      this.push(d)
+      if (shut) this.say(SHUT)
       else if (said) this.say(said)
       if (road) this.around(road.points.filter((_, i) => i % 50 === 0), 1.18)
     } catch (err) {
@@ -272,7 +313,7 @@ class PlanStore {
       return this.add(p)
     }
     if (!last) {
-      this.job?.abort()
+      this.halt()
       this.push({ ...EMPTY, stops: [p] })
       return this.around([p], 1)
     }
@@ -281,45 +322,130 @@ class PlanStore {
     void this.change(async (signal) => ({ stops, home: null, loop: null, name: null, line: await this.lineFor(stops, null, signal) }))
   }
 
-  /** A stop moved, or the road pulled over to a new place. `at`: how far along the road it was picked up, in its points. */
-  move(held: { kind: 'stop' | 'road'; index: number }, p: Place) {
-    const d = this.state.draft
+  /** The stops with one of them moved, or with a new one where the road was pulled to. */
+  private moved(d: Draft, held: Held, p: Place): { stops: Stop[]; home: Home } | null {
     let stops = [...d.stops]
-    let home = d.home
     if (held.kind === 'stop') {
-      if (!stops[held.index]) return
+      if (!stops[held.index]) return null
       const closed = stops.length > 2 && metersBetween(stops[0], stops[stops.length - 1]) < 1
       stops[held.index] = p
       if (closed && (held.index === 0 || held.index === stops.length - 1)) stops[0] = stops[stops.length - 1] = p
-      if (stops.length === 1) {
-        this.job?.abort()
-        return this.push({ ...EMPTY, stops })
-      }
-    } else {
-      if (!d.road) return
-      const pts = d.road.points
-      // Which stops lie before the place it was picked up at.
-      let after = 0
-      let from = 0
-      for (let k = 1; k < stops.length; k++) {
-        let near = Infinity
-        let at = from
-        for (let i = from; i < pts.length; i++) {
-          const m = metersBetween(pts[i], stops[k])
-          if (m < near - 1) (near = m), (at = i)
-          if (near < 60 && m > near + 400) break
-        }
-        if (at > held.index) break
-        after = k
-        from = at
-      }
-      if (home && after === stops.length - 1) {
-        // Pulled on the way home: the way home is now the rider's own.
-        stops = [...stops, p, { ...stops[0] }]
-        home = null
-      } else stops.splice(after + 1, 0, p)
+      return { stops, home: d.home }
     }
-    void this.change(async (signal) => ({ stops, home, hills: d.hills, coffee: d.coffee, loop: null, name: d.loop ? d.name : null, line: await this.lineFor(stops, home, signal, d.hills) }))
+    if (!d.road) return null
+    const pts = d.road.points
+    // Which stops lie before the place it was picked up at.
+    let after = 0
+    let from = 0
+    for (let k = 1; k < stops.length; k++) {
+      let near = Infinity
+      let at = from
+      for (let i = from; i < pts.length; i++) {
+        const m = metersBetween(pts[i], stops[k])
+        if (m < near - 1) (near = m), (at = i)
+        if (near < 60 && m > near + 400) break
+      }
+      if (at > held.index) break
+      after = k
+      from = at
+    }
+    // Pulled on the way home: the way home is now the rider's own.
+    if (d.home && after === stops.length - 1) return { stops: [...stops, p, { ...stops[0] }], home: null }
+    stops = [...stops.slice(0, after + 1), p, ...stops.slice(after + 1)]
+    return { stops, home: d.home }
+  }
+
+  /** The hand moved with a stop or the road in it. The road follows as fast as the route finder may be asked. */
+  pull(held: Held, p: Place): void {
+    const base = this.state.draft
+    if (!base.road) return
+    if (!this.pulling) {
+      this.halt()
+      this.pulling = { base, held, want: p, asked: null, got: null, error: null, dropped: false, quiet: false, running: false, job: new AbortController() }
+      this.set({ busy: false, message: null, pull: { live: null, stuck: false } })
+    }
+    this.pulling.want = p
+    void this.follow(this.pulling)
+  }
+
+  /** The hand let go. Null: off the land, so the road springs back. */
+  drop(held: Held, p: Place | null): void {
+    const d = this.state.draft
+    if (!p) {
+      if (!this.pulling) return
+      this.halt()
+      return this.set({ busy: false, pull: null })
+    }
+    if (!d.road) {
+      const next = this.moved(d, held, p)
+      if (!next) return
+      this.halt()
+      return this.push({ ...EMPTY, stops: next.stops })
+    }
+    this.pull(held, p)
+    const q = this.pulling
+    if (!q) return
+    q.dropped = true
+    this.set({ busy: true })
+    // An answer about somewhere else is no use any more.
+    if (q.running && q.asked && !this.near(q.asked, p)) q.job.abort()
+    void this.follow(q)
+  }
+
+  /** Too close together to ask about both. */
+  private near(a: Place, b: Place): boolean {
+    return metersBetween(a, b) < Math.max(25, (this.state.area?.halfM ?? 0) * 0.004)
+  }
+
+  /** Asks about where the hand is, one question at a time, until there is nothing new to ask. */
+  private async follow(q: Pull): Promise<void> {
+    if (q.running || (q.quiet && !q.dropped)) return
+    q.running = true
+    while (q === this.pulling && !(q.asked && this.near(q.asked, q.want))) {
+      if (q.job.signal.aborted) q.job = new AbortController()
+      const { signal } = q.job
+      try {
+        // Wait first, then ask: by then the hand has moved on.
+        const wait = waitMs()
+        if (wait) await new Promise((r) => setTimeout(r, wait))
+        if (q !== this.pulling) return
+        const at = (q.asked = q.want)
+        const { base } = q
+        const next = this.moved(base, q.held, at)
+        if (!next) break
+        this.shut = false
+        const line = await this.lineFor(next.stops, next.home, signal, base.hills)
+        const shut = this.shut
+        const draft = await this.whole({ ...next, hills: base.hills, coffee: base.coffee, loop: null, name: base.loop ? base.name : null, line, pulled: true }, signal)
+        if (q !== this.pulling) return
+        q.got = { at, draft, shut }
+        q.error = null
+        this.set({ pull: { live: draft, stuck: false } })
+      } catch (err) {
+        if (q !== this.pulling) return
+        // Let go somewhere else while this was on its way.
+        if (signal.aborted) {
+          q.asked = null
+          continue
+        }
+        if (!(err instanceof RouteError)) console.error('Pull:', err)
+        q.got = null
+        q.error = err instanceof RouteError ? err : new RouteError('That did not work. Try again.')
+        this.set({ pull: { live: null, stuck: true } })
+        if (!q.error.noWay && !q.dropped) {
+          q.quiet = true
+          break
+        }
+      }
+    }
+    q.running = false
+    if (q !== this.pulling || !q.dropped) return
+    const { got, error } = q
+    this.pulling = null
+    if (!got) return this.set({ busy: false, pull: null, message: error?.message ?? null })
+    this.push(got.draft)
+    if (got.shut) this.say(SHUT)
+    if (got.draft.road) this.around(got.draft.road.points.filter((_, i) => i % 50 === 0), 1.18)
   }
 
   setHome(home: Home) {
@@ -541,23 +667,20 @@ class PlanStore {
 
   /** Straight to a known ride. */
   take(stops: Stop[], name: string, home: Home = null) {
-    this.job?.abort()
+    this.halt()
     this.around(stops, 1.35)
     void this.change(async (signal) => ({ stops, home, loop: null, name, line: await this.lineFor(stops, home, signal) }))
   }
 
-
   undo() {
-    this.job?.abort()
-    this.job = null
+    this.halt()
     if (this.history.length > 1) this.history = this.history.slice(0, -1)
-    this.set({ busy: false, message: null })
+    this.set({ busy: false, message: null, pull: null })
   }
   clear() {
-    this.job?.abort()
-    this.job = null
+    this.halt()
     this.history = [EMPTY]
-    this.set({ busy: false, message: null })
+    this.set({ busy: false, message: null, pull: null })
   }
   rename(name: string) {
     const d = this.state.draft

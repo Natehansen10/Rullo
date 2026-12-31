@@ -7,7 +7,7 @@ Dec 29, 2026. Nate asked for it, with two pages he liked as inspiration (a route
 - `#/plan`, opened from Home, the ride setup, a workout's roads and Profile, Files.
 - Start: say a ride (below), name a town, climb or address, tap the land, or Start where I am. A few famous roads are ready to open.
 - Then tap where to go, or take a loop of 10, 20, 30 or 50 miles from there. A loop is found by trying directions until one is near the length asked, so it can be some miles off. Another loop turns it another way.
-- Pull the road to send it over another pass. Drag a stop to move it. Undo, Out and back, Another way home, Turn around.
+- Pull the road to send it over another pass, or drag a stop to move it. The road, the sentence, the numbers and the profile follow the hand (see "Pulling the road"). Undo, Out and back, Another way home, Turn around.
 - Miles, feet up, time at an easy pace, the big climb, and the profile colored by steepness. Point at the profile to move the dot on the land.
 - Save keeps it with the other courses. Ride it saves it and drops to the start line. GPX file downloads it for a bike computer.
 
@@ -19,9 +19,17 @@ Nate asked what Rullo could learn from the Fogline route planner and picked all 
 - `src/lib/map/ask.ts` reads the words with plain rules on the device. It takes out the length (miles, km, hours, "metric century"), hills, feet of climbing, coffee and shape first; what is left is the places. No AI, no cost, nothing sent to understand it.
 - Only a place's name goes to the search, and only on Enter. A word at a time is dropped from its end until something is found, three searches at most.
 - "Alpine to Sundance and back", "2 hours of rolling hills from Boulder" and "from here" work too. Only a name is a search, as before.
-- Flat is under 40 feet of climbing a mile, hilly over 95 (`hillsOf`). For a loop, the land itself says which directions are flat or steep, so the route finder is asked 7 times at most (`loopLike`). Loops keep to paved roads, and tracks straight up a mountain are passed over. Where no paved loop is hilly, a hilly ride goes up a road and back down it. If the best loop is not what was asked, the page says so.
+- Flat is under 40 feet of climbing a mile, hilly over 95 (`hillsOf`). For a loop, the land itself says which directions are flat or steep, so the route finder is asked 7 times at most (`loopLike`). Loops keep to paved roads, and tracks straight up a mountain are passed over. Where no paved loop is hilly, a hilly ride goes up to the highest paved road within reach and back down (`topsFor`). If the best loop is not what was asked, the page says so.
 - Coffee: a cafe on the map beside the road, the nearest to halfway, or up to about a mile off it (`cafesAlong`). It is a pin and a word, for the GPX file on an outside ride.
 - With a road on the page, the underlined words open their choices, and the box at the top takes a place to add or a few words such as "flatter" or "a bit longer".
+
+## Pulling the road (Dec 31, 2026)
+
+- While the hand moves, `planStore.pull` asks the route finder about where the hand is now, one question at a time and never more than one a second (`waitMs`). Places passed on the way are never asked about, and holding still asks nothing.
+- `PlanState.pull.live` is what the road would be. The page shows it in place of the plan: the ribbon, the sentence, the numbers and the profile, with the old profile dotted. A label at the hand has the miles, the feet up and the difference.
+- Letting go keeps the last answer when it is for that place, so nothing is asked twice. One pull is one step for Undo. Let go off the land, or with a second finger down, and the road springs back.
+- The land and the eye never move during a pull or after it, unless the new road leaves the table.
+- No road to the hand: the old road shows and the label says so. No answer from the server: it is left alone until the hand lets go.
 
 ## Real mountains in the ride
 

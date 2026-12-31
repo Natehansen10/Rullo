@@ -56,7 +56,10 @@ const steep = (g: number) => (g < 0.03 ? 0 : g < 0.06 ? 1 : g < 0.09 ? 2 : 3)
 export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () => void }) {
   const plan = useSyncExternalStore(planStore.subscribe, planStore.get)
   const { draft, area } = plan
-  const { road, stops } = draft
+  // While the road is pulled, the page shows what it would be.
+  const shown = plan.pull?.live ?? draft
+  const { road, stops, coffee } = shown
+  const pulling = !!plan.pull
   const light = useDaylight()
   const lightRef = useRef(light)
   lightRef.current = light
@@ -75,12 +78,12 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
   const dot = useRef({ f: 0, play: false, held: false, at: 0 })
   const pull = useRef<Place | null>(null)
   const marks = useRef<HTMLDivElement>(null)
+  const hand = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const ring = useRef<SVGSVGElement>(null)
   const roadRef = useRef(road)
   roadRef.current = road
   const labels = useMemo(() => pickNames(plan.names, area?.center ?? null, area?.halfM ?? 1, stops), [plan.names, area, stops])
-  const { coffee } = draft
   // ---- The ride in words ----
   const [text, setText] = useState('')
   const [found, setFound] = useState<Found[] | null>(null)
@@ -182,8 +185,19 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
           const put1 = (el: Element | undefined, p: Place | null | undefined) => put(el, p ? at(p) : [0, 0, true], p && up ? 1 : 0)
           put1(kids[names.length + pins.length], named)
           put1(kids[names.length + pins.length + 1], cup)
-          const here = kids[names.length + pins.length + 2]
-          if (pull.current) put(here, at(pull.current), 1)
+          const here = hand.current ?? undefined
+          if (pull.current) {
+            const v = at(pull.current)
+            put(here, v, 1)
+            const tag = here?.firstElementChild
+            if (tag instanceof HTMLElement) {
+              const { offsetWidth: w, offsetHeight: h } = tag
+              const right = v[0] + 34 + w < window.innerWidth - 12
+              // Beside the hand where there is room, else above it, and inside the window.
+              const [x, y] = !narrow && right ? [34, -38] : !narrow ? [-34 - w, -38] : [Math.max(12, Math.min(window.innerWidth - w - 12, v[0] - w / 2)) - v[0], -h - 40]
+              tag.style.transform = `translate(${x.toFixed(1)}px,${y}px)`
+            }
+          }
           else if (r) {
             const k = Math.min(r.points.length - 1, Math.round(d.f * (r.points.length - 1)))
             const v = at(r.points[k], r.e[k])
@@ -208,7 +222,8 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
             drag: (held: Held, p, done) => {
               const ok = Number.isFinite(p.lat)
               pull.current = done || !ok ? null : p
-              if (done && ok) planStore.move(held, p)
+              if (done) planStore.drop(held, ok ? p : null)
+              else if (ok) planStore.pull(held, p)
               follow()
             },
             beyond: (way, at) => planStore.resize(way, at),
@@ -251,10 +266,15 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
     const l = land.current
     if (!l) return
     l.setStops(stops)
-    l.setRoad(road)
+    const still = !!shown.pulled || !!planStore.get().pull
+    l.setRoad(road, !still)
     // The numbers and the profile take the foot of the page, so the land moves up.
     fitted.current()
-    if (road) {
+    if (road && still) {
+      // Pulled by hand: the land and the eye stay where they are.
+      dot.current = { f: 0, play: false, held: false, at: 0 }
+      l.run(false)
+    } else if (road) {
       l.frameRoad()
       dot.current = { f: 0, play: !prefersLessMotion(), held: false, at: performance.now() }
       l.run(true)
@@ -314,7 +334,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
     const towns = [...new Set(plan.names.filter((n) => n.kind === 'town').sort((a, b) => a.rank - b.rank).map((n) => n.name))]
     return towns.length ? [`Flat 20 miles from ${towns[0]}`, `Hilly 30 miles from ${towns[1] ?? towns[0]} with coffee`] : []
   }, [plan.names])
-  const busy = plan.busy || saving
+  const busy = plan.busy || saving || pulling
   const says = plan.message ?? note
   const stepKey = road ? 'road' : stops.length ? 'to' : 'from'
 
@@ -338,9 +358,13 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
         ))}
         <div className="pl-pin">{typed && <b>{typed.name}</b>}</div>
         <div className="pl-pin pl-cup">{coffee && <b>{coffee.name ?? 'Coffee'}</b>}</div>
-        <div className="pl-dot" />
       </div>
       <div className="pl-veil" aria-hidden />
+      <div className="pl-marks pl-top-mark" aria-hidden>
+        <div ref={hand} className="pl-dot">
+          {pulling && <Hand was={draft.road} now={plan.pull?.live?.road ?? null} stuck={!!plan.pull?.stuck} />}
+        </div>
+      </div>
 
       <header className="pl-top">
         <a href={href('home')} className="flex items-center no-underline">
@@ -357,7 +381,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
         {road && draft.name ? (
           <>
             <Title key={draft.name} name={draft.name} />
-            <Sentence draft={draft} busy={busy} />
+            <Sentence draft={shown} busy={busy} />
             <div className="pl-row" aria-busy={busy}>
               <button type="button" className="pg-ghost st-small" onClick={() => planStore.undo()}>
                 Undo
@@ -474,7 +498,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
         )}
         {(says || busy || plan.loading !== null) && (
           <p className="pl-note" role="status">
-            {says ?? (plan.busy ? 'Finding the road' : saving ? 'Saving' : `Bringing the land ${Math.round((plan.loading ?? 0) * 100)}%`)}
+            {says ?? (pulling && !plan.busy && plan.pull?.live ? 'Let go to keep this road' : plan.busy || pulling ? 'Finding the road' : saving ? 'Saving' : `Bringing the land ${Math.round((plan.loading ?? 0) * 100)}%`)}
           </p>
         )}
       </section>
@@ -491,6 +515,8 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
       {road && (
         <Foot
           road={road}
+          was={plan.pull?.live ? draft.road : null}
+          still={pulling || !!shown.pulled}
           headRef={head}
           onHold={(f) => {
             const d = dot.current
@@ -723,22 +749,44 @@ function Numbers({ road, s }: { road: PlannedRoad; s: RideSnapshot }) {
   )
 }
 
-/** The road from the side, in the colors of its hills. Point along it to move the dot on the land. */
-function Foot({ road, headRef, onHold }: { road: PlannedRoad; headRef: React.RefObject<HTMLDivElement>; onHold: (f: number | null) => void }) {
-  const parts = useMemo(() => {
-    const { e, grade } = road
-    const n = Math.min(e.length, 500)
+/** Beside the hand that pulls the road: what the ride comes to, and how much that changes it. */
+function Hand({ was, now, stuck }: { was: PlannedRoad | null; now: PlannedRoad | null; stuck: boolean }) {
+  if (!was) return null
+  const { lengthM, ascentM } = (now ?? was).course
+  const far = Number((miles(lengthM) - miles(was.course.lengthM)).toFixed(1))
+  const up = Math.round(feet(ascentM) - feet(was.course.ascentM))
+  const by = (n: number, unit: string) => `${Math.abs(n).toLocaleString()} ${unit} ${n < 0 ? 'less' : 'more'}`
+  return (
+    <p className="pl-hand">
+      <b>
+        {miles(lengthM).toFixed(1)} miles, {Math.round(feet(ascentM)).toLocaleString()} ft
+      </b>
+      {stuck ? 'No road to there' : now ? (Math.sign(far) === Math.sign(up) ? `${Math.abs(far)} miles and ${by(up, 'ft')}` : `${by(far, 'miles')}, ${by(up, 'ft')}`) : 'Pull the road'}
+    </p>
+  )
+}
+
+/** The road from the side, in the colors of its hills. Point along it to move the dot on the land. `was`: the road before it was pulled, dotted. */
+function Foot({ road, was, still, headRef, onHold }: { road: PlannedRoad; was: PlannedRoad | null; still: boolean; headRef: React.RefObject<HTMLDivElement>; onHold: (f: number | null) => void }) {
+  const { parts, old } = useMemo(() => {
     let lo = Infinity
     let hi = -Infinity
-    for (const v of e) {
-      lo = Math.min(lo, v)
-      hi = Math.max(hi, v)
+    for (const v of [road.e, was?.e ?? []]) {
+      for (const h of v) {
+        lo = Math.min(lo, h)
+        hi = Math.max(hi, h)
+      }
     }
     hi = Math.max(hi, lo + 90)
-    const pts = Array.from({ length: n }, (_, i) => {
-      const k = Math.round((i / (n - 1)) * (e.length - 1))
-      return { x: ((i / (n - 1)) * 1000).toFixed(1), y: (92 - ((e[k] - lo) / (hi - lo)) * 84).toFixed(1), c: steep(grade[k]) }
-    })
+    const shape = ({ e, grade }: PlannedRoad) => {
+      const n = Math.min(e.length, 500)
+      return Array.from({ length: n }, (_, i) => {
+        const k = Math.round((i / (n - 1)) * (e.length - 1))
+        return { x: ((i / (n - 1)) * 1000).toFixed(1), y: (92 - ((e[k] - lo) / (hi - lo)) * 84).toFixed(1), c: steep(grade[k]) }
+      })
+    }
+    const pts = shape(road)
+    const n = pts.length
     const out: { c: number; line: string; fill: string }[] = []
     for (let i = 0; i < n - 1; ) {
       let j = i + 1
@@ -747,21 +795,22 @@ function Foot({ road, headRef, onHold }: { road: PlannedRoad; headRef: React.Ref
       out.push({ c: pts[i].c, line: `M${line}`, fill: `M${pts[i].x} 100L${line}L${pts[j].x} 100Z` })
       i = j
     }
-    return out
-  }, [road])
+    return { parts: out, old: was && `M${shape(was).map((p) => `${p.x} ${p.y}`).join('L')}` }
+  }, [road, was])
   const hold = (e: ReactPointerEvent) => {
     const b = e.currentTarget.getBoundingClientRect()
     onHold(Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)))
   }
   return (
     <div className="pl-foot" onPointerMove={hold} onPointerDown={hold} onPointerLeave={() => onHold(null)}>
-      <svg key={parts.length + parts[0]?.line} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden>
+      <svg key={still ? 'still' : parts.length + parts[0]?.line} data-still={still || undefined} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden>
         {parts.map((p, i) => (
           <path key={i} d={p.fill} fill={`var(--ww-steep-${p.c})`} opacity=".34" />
         ))}
         {parts.map((p, i) => (
           <path key={`l${i}`} d={p.line} fill="none" stroke={`var(--ww-steep-${p.c})`} strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         ))}
+        {old && <path className="pl-old" d={old} />}
       </svg>
       <input type="range" min={0} max={1000} defaultValue={0} aria-label="Place along the road" onChange={(e) => onHold(Number(e.target.value) / 1000)} onBlur={() => onHold(null)} />
       <div ref={headRef} className="pl-head" aria-hidden>

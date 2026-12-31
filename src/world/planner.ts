@@ -491,7 +491,7 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
       busy = true
     } else ring.w = reach.on
     const rest = now - touched
-    if (!calm && !falling && hasLand && rest > TURN_FROM_MS && rest < TURN_UNTIL_MS) {
+    if (!calm && !falling && hasLand && !fingers.size && rest > TURN_FROM_MS && rest < TURN_UNTIL_MS) {
       want.turn += dt * 0.042
       busy = true
     } else if (!calm && rest < TURN_FROM_MS && hasLand) again(TURN_FROM_MS - rest + 30)
@@ -613,7 +613,11 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
     if (fingers.size === 1) {
       moved = 0
       held = e.button === 0 && !e.shiftKey ? pickUp(e.clientX, e.clientY, e.pointerType !== 'mouse') : null
-    } else held = null
+    } else {
+      // A second finger turns the land: what was held goes back.
+      if (held && moved >= TAP_PX) on.drag(held, { lat: NaN, lon: NaN }, true)
+      held = null
+    }
     touch()
   })
   canvas.addEventListener('pointermove', (e) => {
@@ -692,10 +696,11 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
 
   return {
     setArea,
-    setRoad(r: PlannedRoad | null) {
+    /** `grow`: the road is drawn from its start. */
+    setRoad(r: PlannedRoad | null, grow = true) {
       road = r
       placeRoad()
-      go.value = calm || !r ? 1 : 0
+      go.value = calm || !r || !grow ? 1 : 0
       touch()
     },
     /** Lights up the land within this many meters of a place. Null: none of it. */
