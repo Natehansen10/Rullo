@@ -9,14 +9,15 @@
  *
  * It only reads the ride. Nothing here can reach the trainer.
  */
+import { breathe } from '../lib/breathe'
 import type { Course } from '../lib/course'
 import { landInTime } from '../lib/map/aroundCourse'
 import { Crank } from './figure/habits'
-import { roadShapes, type Shapes } from './figure/load'
+import { bring, roadShapes, type Shapes } from './figure/load'
 import type { Dress } from './figure/look'
 import type { FriendNow } from './friend'
 import type { GhostLook } from './ghosts'
-import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, rememberDetail, rememberedDetail } from './detail'
+import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, plainer, rememberDetail, rememberedDetail } from './detail'
 import { Follower } from './follow'
 import { makeRoad, type Road } from './path'
 import * as THREE from 'three'
@@ -77,6 +78,9 @@ export interface StageEvents {
   /** Even the coarsest picture is slow on this computer. Once per page. */
   slow(): void
 }
+
+/** Brings what a ride needs while the rider is still on another page. Nothing is started. */
+export const ahead = (): void => bring('road')
 
 /** The rider's shapes, asked for twice at most, or null when they are not here in time. */
 async function riderInTime(): Promise<Shapes | null> {
@@ -303,9 +307,11 @@ class Stage {
       canvas.addEventListener('webglcontextlost', this.lost)
       this.canvas = canvas
       // Asked for when the road was picked. Not here yet: a moment more, then the land is made up. The ride goes on meanwhile.
-      const [real, shapes] = await Promise.all([landInTime(course, LAND_WAIT_MS), riderInTime()])
+      const coming = Promise.all([landInTime(course, LAND_WAIT_MS), riderInTime()])
+      const way = makeRoad(course)
+      const [real, shapes] = await coming
       if (job !== this.job || !this.host) return
-      this.road = makeRoad(course)
+      this.road = way
       this.course = course
       this.met = this.meet
       this.world = new World(canvas, this.road, this.light, this.meet && { at: this.road.fromRide(this.meet.startM), color: this.meet.color, mine: this.meet.mine }, real, shapes)
@@ -335,10 +341,11 @@ class Stage {
     this.events?.progress(0)
     try {
       const s = road.fromRide(rideM)
-      const done = await world.fill(s, (p) => {
+      const go = (p: number) => {
         if (job === this.job) this.events?.progress(p * 0.9)
         return job === this.job
-      })
+      }
+      const done = await world.fill(s, go, true)
       if (!done || job !== this.job) return
       if (!this.warmed) {
         await world.warm(true)
@@ -364,25 +371,24 @@ class Stage {
     }
   }
 
-  /** Draws real frames behind the loading screen and picks the most detail this computer has time for. */
+  /** Draws real frames behind the loading screen and picks the most detail this computer has time for. From how slow one level is it works out which one to try next. */
   private async tune(world: World, s: number, go: () => boolean): Promise<void> {
     if (this.tuned) return
     for (;;) {
-      const ms: number[] = []
-      // The first ones are slow: the card wakes up, and new sizes are set up.
-      for (let i = 0; i < 6; i++) {
+      let cost = Infinity
+      for (let i = 0; i < 4; i++) {
         const t0 = performance.now()
         world.frame(s, 0, 0, i / 60, 0)
         world.sync()
-        ms.push(performance.now() - t0)
-        if (i > 1 && ms[i] > 150) break
-        await new Promise((r) => setTimeout(r))
+        // The first one is slow: the card wakes up, and new sizes are set up.
+        if (i > 0) cost = Math.min(cost, performance.now() - t0)
+        await breathe()
         if (!go()) return
+        // Far too slow is plain to see at once.
+        if (cost > FRAME_BUDGET_MS * 3 && cost < Infinity) break
       }
-      const cost = Math.min(...ms.slice(1))
       if (cost <= FRAME_BUDGET_MS || this.level >= LAST_DETAIL) break
-      // Far too slow: no need to try every level on the way down.
-      this.level = Math.min(LAST_DETAIL, this.level + (cost > FRAME_BUDGET_MS * 3 ? 2 : 1))
+      this.level = plainer(this.level, cost, world.window)
       world.setDetail(DETAILS[this.level])
     }
     this.tuned = true

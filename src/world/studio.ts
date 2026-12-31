@@ -9,13 +9,14 @@
  */
 import * as THREE from 'three'
 import { buildCourse } from '../lib/course'
+import { breathe } from '../lib/breathe'
 import type { Daylight } from '../lib/daylight'
 import { parseGpx } from '../lib/gpx'
 import { dressOf, type Outfit } from '../lib/riderLook'
 import { prefersLessMotion } from '../lib/rideView'
 import { DETAILS, type Detail } from './detail'
 import type { Figure } from './figure/figure'
-import { closeShapes, roadShapes } from './figure/load'
+import { bring, closeShapes, once, roadShapes } from './figure/load'
 import { clamp, lerp } from './noise'
 import { makeRoad, newPoint, type Road } from './path'
 import { World } from './world'
@@ -54,8 +55,8 @@ const BUDGET_MS = 42
 /** Under this many frames a second for this long, the picture gets plainer. */
 const SLOW_FPS = 26
 const SLOW_S = 1.5
-/** Once they can be shown, they wait this long for the paint for close by. */
-const SOON_MS = 700
+/** Once they can be shown, they wait this long for the paint for close by. It is here at once, or it takes the graphics card many seconds (see `fine`): there is little in between. */
+const SOON_MS = 250
 
 /** A place on or around the rider, meters: to their right, up, and behind them. */
 type P3 = [number, number, number]
@@ -128,20 +129,16 @@ const KEYS = ['turn', 'rise', 'far', 'x', 'y', 'z', 'toX', 'toY', 'toZ', 'lens',
 type Place = Record<(typeof KEYS)[number], number>
 const nowhere = () => Object.fromEntries(KEYS.map((k) => [k, 0])) as Place
 
-const files: { course?: Promise<Road> } = {}
-/** All of it that has to be fetched. Can be asked for early. */
-export function fetchStudio(): Promise<[Awaited<ReturnType<typeof roadShapes>>, Awaited<ReturnType<typeof closeShapes>>, Road]> {
-  files.course ??= fetch(`${import.meta.env.BASE_URL}courses/${COURSE}.gpx`)
-    .then((r) => {
-      if (!r.ok) throw new Error(`The road did not load (${r.status}).`)
-      return r.text()
-    })
-    .then((gpx) => makeRoad(buildCourse(parseGpx(gpx).points, { id: COURSE, name: COURSE, source: 'builtin' })))
-    .catch((err: unknown) => {
-      delete files.course
-      throw err
-    })
-  return Promise.all([roadShapes(), closeShapes(), files.course])
+const course = once(async () => {
+  const r = await fetch(`${import.meta.env.BASE_URL}courses/${COURSE}.gpx`)
+  if (!r.ok) throw new Error(`The road did not load (${r.status}).`)
+  return r.text()
+})
+const place = once(async () => makeRoad(buildCourse(parseGpx(await course()).points, { id: COURSE, name: COURSE, source: 'builtin' })))
+/** Brings all it has to fetch, for somebody who may open it. Nothing is started. */
+export function ahead(): void {
+  bring('road', 'close')
+  void course().catch(() => {})
 }
 
 const front = new THREE.Vector3()
@@ -201,15 +198,17 @@ export class Studio {
   static async open(light: Daylight, wanted: () => boolean = () => true): Promise<Studio | null> {
     let world: World | null = null
     try {
-      const [shapes, close, road] = await fetchStudio()
+      ahead()
+      const [shapes, road] = await Promise.all([roadShapes(), place()])
       if (!wanted()) return null
       const canvas = document.createElement('canvas')
       world = new World(canvas, road, light, null, null, shapes)
       const { figure } = world.rider
       if (!figure) throw new Error('The rider could not be made.')
-      figure.refine(close)
       const studio = new Studio(world, figure, road, canvas)
       if (await studio.set(wanted)) {
+        // By far the largest file. The land is made while it is on its way.
+        figure.refine(await closeShapes())
         await world.warm()
         if (!world.rider.figure) throw new Error('This graphics card will not draw the rider.')
         if (wanted()) return studio
@@ -292,17 +291,17 @@ export class Studio {
   private async pick(): Promise<void> {
     const { world } = this
     for (;;) {
-      const ms: number[] = []
-      for (let i = 0; i < 5; i++) {
+      let cost = Infinity
+      for (let i = 0; i < 4; i++) {
         const t0 = performance.now()
         this.draw(0)
         world.sync()
-        ms.push(performance.now() - t0)
-        if (i > 1 && ms[i] > 150) break
-        await new Promise((r) => setTimeout(r))
+        // The first one is slow: the card wakes up, and new sizes are set up.
+        if (i > 0) cost = Math.min(cost, performance.now() - t0)
+        await breathe()
         if (this.gone) return
+        if (i > 1 && cost > BUDGET_MS * 2) break
       }
-      const cost = Math.min(...ms.slice(1))
       if (cost <= BUDGET_MS || this.level >= LEAST) return
       this.level = this.timed = Math.min(LEAST, this.level + (cost > BUDGET_MS * 2 ? 2 : 1))
       world.setDetail(LEVELS[this.level])

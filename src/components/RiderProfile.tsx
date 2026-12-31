@@ -109,6 +109,12 @@ export function RiderProfile(p: RiderProfileProps) {
   const [live, setLive] = useState<LiveState>('off')
   const studio = useRef<LiveHandle>(null)
   const alive = !!draft && p.editable
+  // What the editor opens with is fetched while they look at the page.
+  useEffect(() => {
+    if (!p.editable) return
+    const t = setTimeout(fetchEarly, 2500)
+    return () => clearTimeout(t)
+  }, [p.editable])
   const on = live === 'on' || live === 'fine'
   const still = on ? 'hold' : !p.editable || live === 'cannot' ? 'near' : draft || live === 'leaving' ? 'wait' : 'shoot'
   /** Their rider's portrait, as they look in the editor. */

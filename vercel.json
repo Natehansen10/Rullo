@@ -4,5 +4,21 @@
     { "source": "/brand/share-card.jpg", "destination": "/brand/share-card-2.jpg", "permanent": false },
     { "source": "/brand/share-card.mp4", "destination": "/brand/share-card-2.mp4", "permanent": false },
     { "source": "/brand/share-invite.jpg", "destination": "/brand/share-invite-2.jpg", "permanent": false }
+  ],
+  "headers": [
+    {
+      "source": "/(assets|brand|covers|riders)/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=300, stale-while-revalidate=31536000" },
+        { "key": "Vercel-CDN-Cache-Control", "value": "public, max-age=31536000" }
+      ]
+    },
+    {
+      "source": "/(courses|workouts)/(.*)\\.(gpx|zwo)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=300, stale-while-revalidate=31536000" },
+        { "key": "Vercel-CDN-Cache-Control", "value": "public, max-age=31536000" }
+      ]
+    }
   ]
 }

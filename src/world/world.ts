@@ -26,6 +26,7 @@ import { Friend, Tag, type FriendNow } from './friend'
 import { Ghosts, type GhostLook } from './ghosts'
 import { GpuTimer } from './timer'
 import { cloudHeight, deck, rain, Weather } from './weather'
+import { breathe } from '../lib/breathe'
 
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b)
 /** Sizes in meters: a square of land, how far they reach, a piece of road, a piece of verge. */
@@ -49,8 +50,11 @@ const TRAIL_STEP = 3
 /** How far each wave of light has got in a picture, meters. */
 const WAVES = [7, 26, 60, 115, 200, 330, 520, 800]
 
-/** The longest a ride waits for the faces of its riders, milliseconds, once all else is there. After that they come when they come: from behind nobody can tell. */
-const FACE_MS = 1500
+/** The longest a ride waits for the faces of its riders, milliseconds, once all else is there. From the second ride on they are there by then. After that they come when they come: from behind nobody can tell. */
+const FACE_MS = 400
+/** Land nearer than this is needed at once, meters. Further off, only what the camera sees, and this much to either side of that, radians. */
+const ROUND_M = 260
+const ASIDE = 0.35
 
 const MOONLIGHT = C(0.38, 0.66, 1.05)
 
@@ -61,6 +65,9 @@ interface Program {
   program: WebGLProgram
   /** The graphics card is done with it, for better or worse. */
   isReady(): boolean
+  /** Both ask the graphics card once and remember the answer. */
+  getUniforms(): unknown
+  getAttributes(): unknown
 }
 type Plant = 'spruce' | 'aspen' | 'rock'
 type TreeSet = 'spruceNear' | 'spruceFar' | 'spruceTiny' | 'aspenNear' | 'aspenFar' | 'aspenTiny' | 'rock'
@@ -87,6 +94,8 @@ interface ChunkJob {
   res: number
   d: number
   k: string
+  /** Out of sight: it can wait until the ride is on. */
+  late: boolean
 }
 interface Chunk {
   i: number
@@ -148,6 +157,8 @@ export class World {
   private growing: { k: number; g: THREE.Group; more: Generator<void, void> } | null = null
   /** One of each thing that comes and goes, kept so its shader is ready before it is first seen and is never thrown away. */
   private readonly spares = new THREE.Group()
+  /** One of each thing the road brings along, never seen: with these its shaders are asked for before there is a road. */
+  private readonly kit = new THREE.Group()
   private readonly path: Road
   private readonly land: Land
   private readonly scene = new THREE.Scene()
@@ -220,6 +231,8 @@ export class World {
     this.land = makeLand(path, 0.9, real)
     this.tops = tops(path)
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
+    // Asking a graphics card about errors makes the page wait for its answer, some hundred times. The riders have their own check (see fits).
+    r.debug.checkShaderErrors = import.meta.env.DEV
     this.post = new Post(r, style)
     this.timer = new GpuTimer(r.getContext() as WebGL2RenderingContext)
     r.shadowMap.enabled = true
@@ -288,12 +301,27 @@ export class World {
     this.marks.forEach((m) => this.scene.add(m))
     this.spares.add(this.sign(1, new THREE.Vector3(), path.at(0)))
     if (!this.tops.length) this.spares.add(summit(path, path.len / 2, ground, make))
-    this.spares.visible = false
-    this.scene.add(this.spares)
+    const { wood, road, wire, grass: blades, flower } = this.mats
+    const many = (g: THREE.BufferGeometry, m: THREE.Material, tinted: boolean) => {
+      const o = new THREE.InstancedMesh(g, m, 1)
+      if (tinted) o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3)
+      o.castShadow = !tinted
+      return o
+    }
+    const pole = new THREE.Mesh(this.gPole, wood)
+    pole.castShadow = true
+    this.kit.add(pole, many(this.gPost, wood, false), new THREE.Mesh(this.gPost, road), new THREE.LineSegments(this.gPost, wire), many(this.gTuft, blades, true), many(this.gFlower, flower, true))
+    this.spares.visible = this.kit.visible = false
+    this.scene.add(this.spares, this.kit)
     this.light()
-    // Their shaders take longest, so they get going while the land is still being made.
-    void this.compile(this.cyclists().map((c) => c.group))
+    // Shaders take longest of all, so the graphics card gets going with them while the land is still being made.
+    this.quiet = r.extensions.has('KHR_parallel_shader_compile')
+    if (this.quiet) void this.rehearse(this.opening()).then(() => (this.asleep = true))
   }
+  /** This browser gets shaders ready in the background. */
+  private readonly quiet: boolean
+  /** The shaders are ready, but nothing has been drawn with them yet. */
+  private asleep = false
   private cyclists(): Cyclist[] {
     return this.friend ? [this.rider, this.friend.cyclist] : [this.rider]
   }
@@ -749,15 +777,19 @@ export class World {
           size = R(),
           turn = R() * 6.28,
           tint = R()
-        const f = land.forest(x, z),
-          lone = pick < 0.012
-        if (pick > f * 0.62 * ss(14, 60, land.near(x, z).d === 1e9 ? 99 : land.near(x, z).d) && !lone && pick < 0.985) continue
+        // The thickest wood has a tree in 62 of 100 places. The others need no look at the land.
+        const lone = pick < 0.012,
+          rock = pick >= 0.985
+        if (pick > 0.62 && !rock) continue
+        const f = land.forest(x, z)
+        if (pick > f * 0.62 && !lone && !rock) continue
         const near = land.near(x, z).d
+        if (pick > f * 0.62 * ss(14, 60, near) && !lone && !rock) continue
         if (near < (lone ? 34 : 19)) continue
         const h = land.height(x, z, 4)
         if (land.wet(x, z, h)) continue
-        if (pick < 0.985 && land.bare(x, z, h)) continue
-        if (pick >= 0.985) {
+        if (!rock && land.bare(x, z, h)) continue
+        if (rock) {
           T.push({
             k: 'rock',
             x,
@@ -799,16 +831,24 @@ export class World {
     if (this.chunkAt !== `${ci},${cj}`) {
       this.chunkAt = `${ci},${cj}`
       this.queue.length = 0
+      const to = this.camera.getWorldDirection(this.V),
+        way = Math.atan2(to.z, to.x),
+        half = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) + ASIDE
       for (let i = ci - R; i <= ci + R; i++)
         for (let j = cj - R; j <= cj + R; j++) {
-          const d = Math.hypot((i + 0.5) * CHUNK - x, (j + 0.5) * CHUNK - z)
+          const dx = (i + 0.5) * CHUNK - x,
+            dz = (j + 0.5) * CHUNK - z,
+            d = Math.hypot(dx, dz)
           if (d > RANGE) continue
           const res = d < 230 ? 4 : d < 520 ? 8 : 16,
             k = `${i},${j}`,
-            h = this.chunks.get(k)
-          if (!h || h.res !== res) this.queue.push({ i, j, res, d, k })
+            h = this.chunks.get(k),
+            off = Math.atan2(dz, dx) - way,
+            late = d > ROUND_M && Math.abs(off - 2 * Math.PI * Math.round(off / (2 * Math.PI))) > half + CHUNK / d
+          if (!h || h.res !== res) this.queue.push({ i, j, res, d, k, late })
         }
-      this.queue.sort((a, b) => b.d - a.d)
+      // The last one is built first: what is seen, from near to far, and then the rest.
+      this.queue.sort((a, b) => +b.late - +a.late || b.d - a.d)
       for (const [k, c] of this.chunks)
         if (Math.hypot((c.i + 0.5) * CHUNK - x, (c.j + 0.5) * CHUNK - z) > RANGE + 200) {
           this.scene.remove(c.mesh)
@@ -832,6 +872,10 @@ export class World {
     // Once, when the last square is in: each time means sorting every tree and sending them all again.
     if (did && !this.queue.length) this.treesDirty = true
     return this.queue.length
+  }
+  /** Squares still to build that can be seen. */
+  private inSight(): number {
+    return this.queue.reduce((n, q) => (q.late ? n : n + 1), 0)
   }
 
   private placeTrees() {
@@ -1320,8 +1364,9 @@ export class World {
   /**
    * Everything near the rider, all at once. Used on load and after a jump. It yields, so the page stays alive and
    * trainer readings are still handled. `onProgress` returns false to call it off; then this returns false too.
+   * hurry: only what the camera sees. `frame` builds the rest, a little in each.
    */
-  async fill(s: number, onProgress: (share: number) => boolean): Promise<boolean> {
+  async fill(s: number, onProgress: (share: number) => boolean, hurry = false): Promise<boolean> {
     this.path.at(s, this.here)
     this.frameS = s
     this.crossed = -1
@@ -1333,7 +1378,8 @@ export class World {
     this.moveTo(s, 0, 0, true)
     let total = 0
     for (;;) {
-      const a = this.updateChunks(24),
+      const all = this.updateChunks(24),
+        a = hurry ? this.inSight() : all,
         b = this.slide(this.segs, SEG, ...this.reach.road, this.buildSeg, 3),
         c = this.slide(this.grass, GRASS_SEG, ...this.reach.grass, this.buildGrass, 1),
         d = this.updateFar(14) * 30 + this.updateRange(14) * 40,
@@ -1341,7 +1387,8 @@ export class World {
       total = Math.max(total, left)
       if (!onProgress(1 - left / Math.max(1, total))) return false
       if (!left) break
-      await new Promise((r) => setTimeout(r))
+      this.wake()
+      await breathe()
     }
     this.placeTrees()
     if (!this.land.real) this.range.position.y = this.cam.y
@@ -1463,7 +1510,8 @@ export class World {
     for (const m of this.marks) m.visible = m.children[0].position.distanceTo(this.camera.position) < 2500
     this.slide(this.segs, SEG, ...this.reach.road, this.buildSeg, 1)
     this.plant()
-    this.updateChunks(2)
+    // Not while the clock stands still: that is somebody timing a picture.
+    if (dt > 0) this.updateChunks(2)
     if (!this.updateFar(1)) this.updateRange(1)
     this.placeTrees()
     for (const [k, g] of this.grass) {
@@ -1489,18 +1537,18 @@ export class World {
     const keep = this.post.shafts
     if (!on) this.post.shafts = 0
     this.timer.begin()
-    this.shade()
-    this.post.render(this.scene, this.camera, time)
+    this.picture(time)
     this.timer.end()
     this.post.shafts = keep
   }
 
-  /** Each rider's own shadow, once they and the camera are where this picture has them. */
-  private shade() {
+  /** Draws it all: each rider's own shadow, now that they and the camera are where this picture has them, and then the world. */
+  private picture(time: number) {
     const { renderer, camera, friend } = this,
       sun = this.U.uSun.value
     this.rider.shade(renderer, camera, sun)
     if (friend?.group.visible) friend.cyclist.shade(renderer, camera, sun)
+    this.post.render(this.scene, camera, time)
   }
 
   /** At night each turn of the pedals sends a wave of light over the land. One a turn, not one a leg: faster would flicker. */
@@ -1529,6 +1577,10 @@ export class World {
   private size = { w: 4, h: 4, ratio: 1 }
   /** Pixels the 3D picture is drawn at. */
   readonly drawn = { w: 4, h: 4 }
+  /** Pixels the window has. */
+  get window(): number {
+    return this.size.w * this.size.h * this.size.ratio ** 2
+  }
   private fit() {
     const { w, h } = this.size,
       ratio = Math.min(this.size.ratio, Math.sqrt(this.detail.screen / (w * h)))
@@ -1569,28 +1621,80 @@ export class World {
    * hurry: the faces of the riders may come later too. The first time, that paint alone can take a graphics card many seconds.
    */
   async warm(hurry = false): Promise<void> {
-    // Where the browser compiles in the background, what is not in sight waits: the ride can start without it (see warmNext).
-    const wait = this.renderer.extensions.has('KHR_parallel_shader_compile')
     const pack = this.unseen.filter((o) => o === this.ghosts.group)
-    this.unseen = [...pack, ...(wait ? this.rare().filter((o) => !o.visible) : [])]
-    const now = () => this.scene.children.filter((o) => o !== this.ghosts.group && !this.unseen.includes(o))
-    const faces = hurry && wait ? this.faces() : null
-    await this.compile(now())
+    this.unseen = [...pack, ...this.later()]
+    const faces = hurry && this.quiet ? this.faces() : null
+    await this.rehearse(this.opening())
     if (this.gone) return
     if (!this.fits()) {
       for (const c of this.cyclists()) if (c.sculpted) c.become(makeBody(this, null, this.plain))
-      await this.compile(now())
+      await this.rehearse(this.opening())
       if (this.gone) return
     }
-    // One real picture of everything: the shadows have shaders of their own, and shapes are sent on first use.
-    const back = this.only(now())
-    this.post.shafts = Math.max(this.post.shafts, 0.01)
-    this.shade()
-    this.post.render(this.scene, this.camera, 0)
+    this.asleep = true
+    this.wake()
     this.sync()
-    back()
-    this.light()
     if (faces) await Promise.race([faces, new Promise((r) => setTimeout(r, FACE_MS))])
+  }
+  /** What comes and goes, and is not in sight. Where the browser gets shaders ready in the background it waits: the ride can start without it (see warmNext). */
+  private later(): THREE.Object3D[] {
+    return this.quiet ? this.rare().filter((o) => !o.visible) : []
+  }
+  /** What has to be ready for the first picture. */
+  private opening(): THREE.Object3D[] {
+    const later = this.later()
+    return this.scene.children.filter((o) => o !== this.ghosts.group && !later.includes(o))
+  }
+  /**
+   * One real picture of all there is, for the graphics card: shapes are sent on first use, and it does a good part of its
+   * work on a shader the first time it draws with it. It does that by itself, so the page can go on making land.
+   */
+  private wake() {
+    if (!this.asleep) return
+    this.asleep = false
+    // Every question first. One between two drawings would wait for the first of them.
+    for (const p of this.renderer.info.programs as unknown as Program[]) if (p.isReady()) (p.getUniforms(), p.getAttributes())
+    const back = this.only(this.opening())
+    const { shafts } = this.post
+    this.post.shafts = Math.max(shafts, 0.01)
+    this.picture(0)
+    this.post.shafts = shafts
+    back()
+  }
+  /**
+   * Asks for every shader a picture of these needs, the ones for the shadows and the last step too, and draws nothing:
+   * three.js goes through the whole picture, and what it would draw is written down instead. Resolves when they are ready.
+   */
+  private rehearse(list: THREE.Object3D[]): Promise<void> {
+    const r = this.renderer
+    const parts = new Map<string, { part: THREE.Object3D; scene: THREE.Object3D; on: THREE.WebGLRenderTarget | null }>()
+    const draw = r.renderBufferDirect
+    r.renderBufferDirect = (_camera, scene: THREE.Scene | null, _shape, paint, o) => {
+      const on = r.getRenderTarget()
+      const tint = o instanceof THREE.InstancedMesh ? (o.instanceColor ? 'tinted' : 'many') : o instanceof THREE.SkinnedMesh ? 'skinned' : 'one'
+      const name = [paint.uuid, paint.side, 'map' in paint && !!paint.map, tint, scene?.uuid, on === null].join()
+      if (parts.has(name)) return
+      // The paint for shadows is one and the same for everything, made over for each piece: this is how it is now.
+      const material = paint instanceof THREE.MeshDepthMaterial ? paint.clone() : paint
+      parts.set(name, { part: Object.create(o, { material: { value: material }, children: { value: [] } }) as THREE.Object3D, scene: scene ?? this.scene, on })
+    }
+    const back = this.only(list)
+    const { shafts } = this.post
+    this.post.shafts = Math.max(shafts, 0.01)
+    try {
+      this.picture(0)
+    } finally {
+      r.renderBufferDirect = draw
+      this.post.shafts = shafts
+      back()
+    }
+    const paints: THREE.Material[] = []
+    for (const { part, scene, on } of parts.values()) {
+      r.setRenderTarget(on)
+      paints.push(...r.compile(part, this.camera, scene as THREE.Scene))
+    }
+    r.setRenderTarget(null)
+    return this.ready(paints)
   }
   /** Their faces are still being painted, which keeps the computer busy. */
   painting = false
@@ -1621,11 +1725,15 @@ export class World {
   private rare(): THREE.Object3D[] {
     return [this.spares, this.rain, this.party.group, ...(this.deck ? [this.deck] : []), ...this.marks]
   }
-  /** Resolves when all of these have their shaders, or the world is gone. three.js can wait too, but not be called off. */
-  private async compile(list: THREE.Object3D[]): Promise<void> {
+  /** Asks for the shaders of these. Resolves when they are ready. */
+  private compile(list: THREE.Object3D[]): Promise<void> {
     this.post.aim()
     const paints = list.flatMap((o) => [...this.renderer.compile(o, this.camera, this.scene)])
     this.renderer.setRenderTarget(null)
+    return this.ready(paints)
+  }
+  /** Resolves when all of these have their shaders, or the world is gone. three.js can wait too, but not be called off. */
+  private async ready(paints: THREE.Material[]): Promise<void> {
     const waits = (m: THREE.Material) => {
       const { programs } = this.renderer.properties.get(m) as { programs?: Map<string, Program> }
       return [...(programs?.values() ?? [])].some((p) => !p.isReady())

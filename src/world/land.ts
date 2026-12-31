@@ -46,35 +46,52 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     else cells.set(k, [i])
   }
 
-  /** Nearest road within REACH: distance, height there, and a soft average for further out. */
-  const N = { d: 1e9, e: 0, soft: 0, i: 0 }
+  /** The road a place in this square can be near: the points in it and in the two squares around it on every side. Null: none. Gathered once for each square, because the land asks a hundred thousand times. */
+  const nearby = new Map<number, Int32Array | null>()
+  function gather(ci: number, cj: number): Int32Array | null {
+    const k = key(ci, cj)
+    const had = nearby.get(k)
+    if (had !== undefined) return had
+    // A long ride passes a great many squares. The ones here now are soon gathered again.
+    if (nearby.size > 30_000) nearby.clear()
+    const all: number[] = []
+    for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) for (const p of cells.get(key(i, j)) ?? []) all.push(p)
+    const found = all.length ? Int32Array.from(all) : null
+    nearby.set(k, found)
+    return found
+  }
+
+  /** Nearest road within REACH: distance, height there, and a soft average for further out. For the place asked about last. */
+  const N = { x: NaN, z: NaN, d: 1e9, e: 0, soft: 0 }
   function near(x: number, z: number) {
-    const ci = Math.floor(x / CELL),
-      cj = Math.floor(z / CELL)
+    if (x === N.x && z === N.z) return N
+    N.x = x
+    N.z = z
+    N.d = 1e9
+    const all = gather(Math.floor(x / CELL), Math.floor(z / CELL))
+    if (!all) return N
     let best = 1e18,
-      bi = -1,
-      sw = 0,
-      se = 0
-    for (let i = ci - 2; i <= ci + 2; i++)
-      for (let j = cj - 2; j <= cj + 2; j++) {
-        const c = cells.get(key(i, j))
-        if (!c) continue
-        for (const k of c) {
-          const dx = PX[k] - x,
-            dz = PZ[k] - z,
-            d2 = dx * dx + dz * dz
-          if (d2 < best) {
-            best = d2
-            bi = k
-          }
-          const w = 1 / ((d2 + 9) * (d2 + 9))
-          sw += w
-          se += w * PE[k]
-        }
+      bi = -1
+    for (let a = 0; a < all.length; a++) {
+      const dx = PX[all[a]] - x,
+        dz = PZ[all[a]] - z,
+        d2 = dx * dx + dz * dz
+      if (d2 < best) {
+        best = d2
+        bi = all[a]
       }
-    if (bi < 0 || best > REACH * REACH) {
-      N.d = 1e9
-      return N
+    }
+    if (best > REACH * REACH) return N
+    let sw = 0,
+      se = 0
+    for (let a = 0; a < all.length; a++) {
+      const k = all[a],
+        dx = PX[k] - x,
+        dz = PZ[k] - z,
+        d2 = dx * dx + dz * dz,
+        w = 1 / ((d2 + 9) * (d2 + 9))
+      sw += w
+      se += w * PE[k]
     }
     best = 1e18
     for (let k = Math.max(0, bi - 3); k < Math.min(n - 1, bi + 3); k++) {
@@ -89,7 +106,6 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
       if (d2 < best) {
         best = d2
         N.e = lerp(PE[k], PE[k + 1], t)
-        N.i = k
       }
     }
     N.d = Math.sqrt(best)

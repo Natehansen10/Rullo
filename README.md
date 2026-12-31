@@ -281,7 +281,7 @@ Speed comes from power on a flat road, not from the trainer, so it reads the sam
 
 ## Deploy
 
-Hosted on Vercel at https://rullo.vercel.app. The GitHub repo is connected, so every push to `main` deploys automatically. The app used to live at `weem-watts.vercel.app`. Rides are saved per address, so rides made there do not show up here: on the old address, open **Profile** and press **Back up**, then press **Restore** on the new one. Vercel detects Vite: build `npm run build`, output `dist`.
+Hosted on Vercel at https://rullo.vercel.app. The GitHub repo is connected, so every push to `main` deploys automatically. The app used to live at `weem-watts.vercel.app`. Rides are saved per address, so rides made there do not show up here: on the old address, open **Profile** and press **Back up**, then press **Restore** on the new one. Vercel detects Vite: build `npm run build`, output `dist`. `vercel.json` says how long a browser may keep a file before it asks again (see [docs/loading.md](docs/loading.md)), and leads the older names of the shared pictures to the new ones.
 
 The app runs entirely in the browser, with one exception: Strava upload. Strava's sign-in needs a client secret that must not reach a browser, so six small functions in `/api/strava` do that part. They keep one thing: a signed-in rider's Strava connection, in the account database. No logs of tokens or rides. Everything else works without them.
 

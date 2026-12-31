@@ -35,6 +35,19 @@
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
         if (dark) document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'dark')
       } catch (e) {}
+      // What each page opens with, asked for all at once and not one file after another. The build writes the lists (vite.config.ts).
+      var lists = /*early*/ {}
+      function early(page) {
+        ;(lists[page] || []).forEach(function (o) {
+          var link = document.createElement('link')
+          for (var k in o) link.setAttribute(k, o[k])
+          document.head.appendChild(link)
+        })
+        lists[page] = []
+      }
+      early(landing ? 'landing' : 'app')
+      if (!landing) early('catalog')
+      if (ride) early('ride')
     </script>
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

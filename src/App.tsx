@@ -743,10 +743,10 @@ export default function App() {
   /** The Ride tab's look: World or Numbers. Numbers wherever the world can't be drawn. */
   const [view, setView] = useState(rideView)
   const [worldWorks, setWorldWorks] = useState(canDrawWorld)
-  // The 3D code is fetched while the rider is on another page, so Ride has less to wait for. Fetched, not started.
+  // The 3D code and the rider's shapes are fetched while the rider is on another page, so Ride has less to wait for. Fetched, not started.
   useEffect(() => {
     if (view !== 'world' || !worldWorks) return
-    const t = setTimeout(() => void import('./world/stage').catch(() => {}), 2500)
+    const t = setTimeout(() => void import('./world/stage').then((m) => m.ahead()).catch(() => {}), 2500)
     return () => clearTimeout(t)
   }, [view, worldWorks])
   // The land around the road that was picked is fetched ahead too. The ride never waits for it.
