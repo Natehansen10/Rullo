@@ -80,7 +80,7 @@ Split into three releases, each rideable on its own.
 #### v3.2: Workouts (built Nov 19, 2026; ride test pending)
 
 - Workout = list of steps (duration plus target in % FTP or watts, steady or ramp, repeats)
-- Built-in workouts: Endurance 60, Sweet Spot 3x12, VO2 5x3, Ramp FTP test, plus Nate's ZWO files in `public/workouts/`; ZWO import saved in the browser
+- Built-in workouts: Endurance 60, Sweet Spot 3x12, VO2 5x3, Ramp FTP test, plus Nate's ZWO files in `public/workouts/`, plus 32 interval workouts since Dec 31, 2026 (`docs/workout-library.md`); ZWO import saved in the browser
 - Workout screen: current interval, time left, next target, strip of all intervals labeled with their watts. ERG follows the workout
 - Course and workout picking live on their own Workout tab; the Ride tab is live data only. Since Nov 20, 2026 the tab is two steps (1. Choose your course, 2. Choose your workout, with difficulty and length filters) and GPX / ZWO import moved to the Profile tab
 - A picked workout loads on the Ride tab and waits for Start workout. Since Nov 20, 2026 nothing is recorded until Start (Start ride on a free ride): pedaling before it shows live numbers only, and the FIT begins at Start with the workout's first step as lap 1

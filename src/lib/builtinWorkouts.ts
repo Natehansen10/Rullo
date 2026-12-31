@@ -1,4 +1,5 @@
 /** Workouts that ship with the app. % FTP targets scale with the rider's FTP. */
+import { INTERVAL_WORKOUTS } from './intervalWorkouts'
 import type { RampStep, SteadyStep, Workout } from './workout'
 
 const steady = (min: number, pct: number, label?: string): SteadyStep => ({ type: 'steady', durS: min * 60, target: { pct }, label })
@@ -66,6 +67,7 @@ export const BUILTIN_WORKOUTS: Workout[] = [
       { type: 'steady', durS: 600, target: { w: 90 }, label: 'Cool-down' },
     ],
   },
+  ...INTERVAL_WORKOUTS,
   {
     id: 'test-intervals',
     name: 'Test Intervals',

@@ -16,7 +16,7 @@ const VERSUS: { what: string; rullo: string; note?: string; zwift: string }[] = 
   { what: 'First ride', rullo: 'Free account, no card', zwift: '14 days free, with a payment method on file' },
   { what: 'Setup', rullo: 'Open a browser tab', zwift: 'Download the app for Mac, Windows, iOS, Android or Apple TV' },
   { what: 'Roads', rullo: 'Yours', note: 'Load any GPX file and ride it', zwift: '12 virtual worlds' },
-  { what: 'Workouts', rullo: '35, plus your own', zwift: 'Over 1,000' },
+  { what: 'Workouts', rullo: '67, plus your own', zwift: 'Over 1,000' },
   { what: 'Company', rullo: 'One friend, by link', zwift: 'Group rides and races' },
 ]
 
