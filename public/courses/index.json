@@ -1,5 +1,29 @@
 [
   {
+    "id": "provo-canyon",
+    "name": "Provo Canyon",
+    "file": "provo-canyon.gpx",
+    "description": "Up the river trail from the mouth of the canyon, past Bridal Veil Falls to Vivian Park, and back down. Map data: OpenStreetMap contributors."
+  },
+  {
+    "id": "south-fork",
+    "name": "South Fork",
+    "file": "south-fork.gpx",
+    "description": "Provo Canyon to Vivian Park, then the steady climb up South Fork to Big Springs Park. Back down the same way. Map data: OpenStreetMap contributors."
+  },
+  {
+    "id": "murdock-canal",
+    "name": "Murdock Canal Trail",
+    "file": "murdock-canal.gpx",
+    "description": "The whole canal trail from Orem to Lehi, one way. Close to flat until a long drop at the end. Map data: OpenStreetMap contributors."
+  },
+  {
+    "id": "west-mountain",
+    "name": "West Mountain",
+    "file": "west-mountain.gpx",
+    "description": "Around West Mountain from Lincoln Beach: the Utah Lake shore, Genola, and one climb at the south end. Map data: OpenStreetMap contributors."
+  },
+  {
     "id": "ironman-montana",
     "name": "Montana (unofficial)",
     "file": "ironman-montana-unofficial.gpx",
