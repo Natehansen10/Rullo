@@ -40,7 +40,7 @@ import {
 } from './config'
 import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
-import { beforeTrip, go, goProfile, goStart, goSummary, href, inSetup, isRoute, leaveSetup, profileHref, useProfileSection, useInviteCode, useRoute, useSummaryId, summaryHref, useWorkoutId, workoutHref, type Route } from './hooks/useRoute'
+import { beforeTrip, go, goProfile, goStart, goSummary, href, inSetup, isRoute, leaveSetup, profileHref, useProfileSection, useInviteCode, useRoadCode, useRoute, useSummaryId, summaryHref, useWorkoutId, workoutHref, type Route } from './hooks/useRoute'
 import { useAccount } from './hooks/useAccount'
 import { landAround } from './lib/map/aroundCourse'
 import { goBack, leaveTo, pushTo, replaceTo, scrollOnArrival } from './lib/nav'
@@ -66,7 +66,7 @@ import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
 
 /** The screens anyone may open. Everything else is the app, and needs a sign-in. */
-const OPEN_ROUTES: readonly Route[] = ['login', 'signup', 'reset', 'welcome', 'privacy', 'with']
+const OPEN_ROUTES: readonly Route[] = ['login', 'signup', 'reset', 'welcome', 'privacy', 'with', 'road']
 
 /** A rider who asks for the landing page (`#/welcome`) from inside the app. */
 const LandingPage = lazy(() => import('./landing/LandingPage'))
@@ -325,6 +325,7 @@ export default function App() {
   const st = useStrava()
   const t = useTogether()
   const inviteCode = useInviteCode()
+  const roadCode = useRoadCode()
   const [confirmEnd, setConfirmEnd] = useState(false)
   /** When Start was last pressed. See onEnd. */
   const startedAtRef = useRef(0)
@@ -431,8 +432,8 @@ export default function App() {
     const me = all?.riders.find((r) => r.id === all.current)
     if (fresh?.name && me && DEFAULT_RIDER_NAME.test(me.name) && renameRider(me.id, fresh.name)) setRiders(listRiders())
     const next = takeNext() ?? fresh?.next ?? null
-    // A friend is waiting: that comes before setting up a first ride.
-    const to = next?.startsWith(`${href('with')}/`) ? next : fresh ? href('start') : (next ?? href('home'))
+    // A friend is waiting, or sent a road: that comes before setting up a first ride.
+    const to = next?.startsWith(`${href('with')}/`) || next?.startsWith(`${href('road')}/`) ? next : fresh ? href('start') : (next ?? href('home'))
     // Once the new name has drawn: the setup greets the rider by it.
     setTimeout(() => {
       movingRef.current = false
@@ -945,7 +946,7 @@ export default function App() {
 
   /** Where the wordmark goes. A demo is the ride alone, and signed out there is no app to go to: the landing page. */
   const home = isDemo() || !open ? href('welcome') : href('home')
-  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' ? 'workout' : route} />
+  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' || route === 'road' ? 'workout' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1227,12 +1228,15 @@ export default function App() {
     )
   }
 
-  // Planning a road: the land is the whole window.
-  if (route === 'plan') {
+  // Planning a road, or looking at one a friend sent: the land is the whole window.
+  if (route === 'plan' || route === 'road') {
     return (
       <Suspense fallback={null}>
         <PlanPage
           s={s}
+          sent={roadCode}
+          me={me.asked ? me.name : ''}
+          signedOut={!open}
           onRide={() => {
             confirm(null)
             setAtLine(true)

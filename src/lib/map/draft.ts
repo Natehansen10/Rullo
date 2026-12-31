@@ -8,6 +8,7 @@ import { metersBetween, type Place } from './geo'
 import { groundAround } from './heights'
 import { anotherWayHome, evenly, feetPerMile, groundRoad, lengthM, loopFrom, loopLike, roadThrough, type PlannedRoad, type Round } from './plan'
 import { RouteError, waitMs } from './route'
+import type { SentRoad } from './link'
 import { findPlaces } from './search'
 import { cafesAlong, mapAround, type MapName } from './tiles'
 import type { PlannerArea } from '../../world/planner'
@@ -122,6 +123,8 @@ class PlanStore {
   private job: AbortController | null = null
   private landJob: AbortController | null = null
   private pulling: Pull | null = null
+  /** The road that came in a link, so opening the page again does not fetch it twice. */
+  private came: { code: string; draft: Draft } | null = null
   /** Set when a road on the page was saved, so it is saved once. */
   readonly saved = new WeakMap<PlannedRoad, string>()
 
@@ -663,6 +666,16 @@ class PlanStore {
     // A one-way ride starts at the other end. A round trip keeps its start.
     const stops = closed && d.home ? [d.stops[0], ...d.stops.slice(1).reverse()] : [...d.stops].reverse()
     void this.change(async () => ({ ...d, stops, name: closed ? d.name : null, line }))
+  }
+
+  /** A road from a friend's link. Nothing is looked up but the ground under it. */
+  async receive(code: string, r: SentRoad): Promise<void> {
+    if (this.came?.code === code && this.came.draft === this.state.draft) return this.open()
+    const before = this.state.draft
+    await this.change(async () => ({ stops: r.stops, home: r.home, coffee: r.coffee, loop: null, name: r.name || null, line: r.line }))
+    if (this.state.draft !== before) this.came = { code, draft: this.state.draft }
+    // It did not come: some land to look at all the same.
+    else if (!this.state.busy) this.open()
   }
 
   /** Straight to a known ride. */

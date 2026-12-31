@@ -31,6 +31,14 @@ Nate asked what Rullo could learn from the Fogline route planner and picked all 
 - The land and the eye never move during a pull or after it, unless the new road leaves the table.
 - No road to the hand: the old road shows and the label says so. No answer from the server: it is left alone until the hand lets go.
 
+## Sending a road (Dec 31, 2026)
+
+- Send it copies a link, or opens the phone's share sheet. The whole road is in the link after the `#`, which a browser never sends to a server. Nothing is stored.
+- `src/lib/map/link.ts` writes it: the line thinned to within 13 feet, its stops, the coffee stop, the road's name and the rider's name (only one the rider has given, never "Rider 1"). Heights are read again from the same ground, so the numbers agree: 19.8 miles and 3,181 against 3,180 feet on the Alpine Loop.
+- A 20 mile mountain road is about 1,100 letters. Four letters at the front are a check on the rest, so a link that was cut short says so.
+- The format has a version number. Links live in people's messages: a new format must still read the old one.
+- The friend sees `#/road/<code>` with no account. Ride it and Change it need one, and the road opens again after signing in (`rememberNext`). The road there is only to look at (`setFixed`) until Change it.
+
 ## Real mountains in the ride
 
 - A GPX course, a planned road and Montana get the land that is really there (`src/lib/map/aroundCourse.ts`, used by `src/world/land.ts` and the far ranges in `world.ts`).

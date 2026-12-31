@@ -32,7 +32,8 @@ const SIGNUP_KEY = 'ww.signup'
 const SIGNUP_MAX_MS = 24 * 3600 * 1000
 /** The screens of the way in. */
 export const isWayIn = (hash: string): boolean => /^#\/(login|signup|reset|welcome)$/.test(hash)
-const clean = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('#/') && v.length < 200 && !isWayIn(v) ? v : null)
+/** Long enough for a road inside its link. */
+const clean = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('#/') && v.length < 60_000 && !isWayIn(v) ? v : null)
 
 /** The screen that was asked for before signing in. This tab only. */
 export function rememberNext(hash: string): void {

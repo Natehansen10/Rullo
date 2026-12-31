@@ -7,7 +7,7 @@ import { leaveTo, previous, pushTo, replaceTo } from '../lib/nav'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan', 'road'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -31,6 +31,8 @@ const HASH: Record<Route, string> = {
   start: '#/start',
   // Planning a road on the real map (Dec 29, 2026). A side trip, not a tab.
   plan: '#/plan',
+  // A road a friend sent: `#/road/<code>`, the whole road in the address (Dec 31, 2026). Opened from a link, not a tab.
+  road: '#/road',
 }
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One workout's page: `#/workout/<id>`. `#/workout/build` is the builder. */
@@ -67,6 +69,8 @@ function current(): Route {
   if (h === HASH.welcome) return 'welcome'
   if (START.test(h)) return 'start'
   if (h === HASH.plan) return 'plan'
+  // Also a link that was cut short: the page says so.
+  if (h.startsWith(HASH.road)) return 'road'
   return h === HASH.ride ? 'ride' : h === HASH.workout || WORKOUT.test(h) ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
@@ -112,6 +116,11 @@ export function goSummary(rideId: number): void {
 /** The code in a friend's link, or null on any other screen. */
 export function useInviteCode(): string | null {
   return useSyncExternalStore(subscribe, () => INVITE.exec(window.location.hash)?.[1] ?? null)
+}
+
+/** The road in a friend's link, or null on any other screen. */
+export function useRoadCode(): string | null {
+  return useSyncExternalStore(subscribe, () => (current() === 'road' ? window.location.hash.slice(HASH.road.length + 1) : null))
 }
 
 function profileSection(): ProfileSection {
@@ -190,6 +199,7 @@ function nameOf(hash: string): string {
   if (hash === HASH.profile || hash === EDIT_PROFILE) return 'Profile'
   if (PROFILE.test(hash)) return 'Settings'
   if (hash === HASH.plan) return 'Planner'
+  if (hash.startsWith(HASH.road)) return 'The road'
   if (START.test(hash)) return 'Setup'
   return 'Back'
 }

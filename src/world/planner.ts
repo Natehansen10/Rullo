@@ -549,7 +549,10 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
     return [...out, false]
   }
 
+  /** The road is only to look at. */
+  let fixed = false
   function pickUp(cx: number, cy: number, touch: boolean): Held | null {
+    if (fixed) return null
     const r = box()
     const x = cx - r.left
     const y = cy - r.top
@@ -623,7 +626,7 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
   canvas.addEventListener('pointermove', (e) => {
     const was = fingers.get(e.pointerId)
     if (!was) {
-      if (e.pointerType === 'mouse' && !falling) canvas.style.cursor = pickUp(e.clientX, e.clientY, false) ? 'grab' : ''
+      if (e.pointerType === 'mouse' && !falling) canvas.style.cursor = fixed ? 'default' : pickUp(e.clientX, e.clientY, false) ? 'grab' : ''
       return
     }
     const dx = e.clientX - was[0]
@@ -663,7 +666,7 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
       const [x, z] = g ?? [0, 0]
       // Let go over the sky: put it back.
       on.drag(was, g ? placeAt(x, z) : { lat: NaN, lon: NaN }, true)
-    } else if (g && moved < TAP_PX && e.button === 0 && was?.kind !== 'stop') on.tap(placeAt(...g))
+    } else if (g && moved < TAP_PX && e.button === 0 && was?.kind !== 'stop' && !fixed) on.tap(placeAt(...g))
   }
   canvas.addEventListener('pointerup', lift)
   canvas.addEventListener('pointercancel', lift)
@@ -733,6 +736,11 @@ export function createPlanner(host: HTMLElement, look: PlannerLook, on: PlannerE
         }
       }
       return d
+    },
+    /** A road to look at, not to change. */
+    setFixed(v: boolean) {
+      fixed = v
+      canvas.style.cursor = v ? 'default' : ''
     },
     /** The places that can be picked up. */
     setStops(list: Place[]) {
