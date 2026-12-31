@@ -33,6 +33,7 @@
 .pl-land { z-index: -3; }
 .pl-land canvas { touch-action: none; cursor: crosshair; }
 .pl-marks { z-index: -2; overflow: hidden; pointer-events: none; }
+.pl-marks.pl-top-mark { z-index: -1; }
 .pl-marks > * { position: absolute; top: 0; left: 0; opacity: 0; white-space: nowrap; transition: opacity 200ms; }
 .pl-marks.pl-ring path { opacity: 1; fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 9; }
 .pl-marks.pl-ring path:first-child { stroke: var(--pl-ink); stroke-width: 7; stroke-opacity: 0.45; stroke-dasharray: none; stroke-linejoin: round; }
@@ -43,6 +44,9 @@
 .pl-pin { width: 22px; height: 22px; margin: -11px; border: 5px solid var(--ww-fg); border-radius: 50%; background: var(--pl-ink); }
 .pl-pin b { position: absolute; bottom: 24px; left: 50%; translate: -50% 0; padding: 4px 12px; border-radius: 14px; font-size: 13px; background: var(--ww-fg); color: var(--pl-ink); }
 .pl-dot { width: 26px; height: 26px; margin: -13px; border: 5px solid var(--pl-ink); border-radius: 50%; outline: 2px solid var(--ww-fg); background: var(--ww-accent-on-dark); }
+/* What the ride comes to, beside the hand that pulls it. */
+.pl-app .pl-hand { position: absolute; top: 8px; left: 8px; width: max-content; margin: 0; padding: 10px 16px; border-radius: 18px; font-size: 15px; line-height: 1.3; color: var(--ww-fg-muted); background: var(--pl-ink); }
+.pl-hand b { display: block; font-size: 22px; font-stretch: 112%; color: var(--ww-fg); }
 .pl-veil {
   z-index: -1; pointer-events: none;
   background:
@@ -130,6 +134,8 @@
 
 .pl-foot { position: relative; grid-row: 3; grid-column: 1 / -1; height: clamp(92px, 16vh, 160px); cursor: ew-resize; touch-action: none; }
 .pl-foot svg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: bottom; animation: pl-rise 700ms var(--ww-ease); }
+.pl-foot svg[data-still] { animation: none; }
+.pl-old { fill: none; stroke: var(--ww-fg); stroke-opacity: 0.55; stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 @keyframes pl-rise { from { scale: 1 0; opacity: 0; } }
 .pl-foot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
 .pl-foot:has(input:focus-visible) { outline: 3px solid var(--ww-fg); outline-offset: -3px; }

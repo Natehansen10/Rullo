@@ -178,9 +178,10 @@ export function trimSpurs(line: Place[]): Place[] {
 /**
  * The road through these stops. The route finder knows which roads are shut today, and a pass closed for
  * the winter sends it miles around. Nothing is closed indoors: a road that goes far out of its way is
- * asked for again with those roads open. `shut`: the answer uses one.
+ * asked for again with those roads open. `shut`: the answer uses one. `was`: how long the road is before
+ * a pull, meters: one that stays near that is not asked for twice.
  */
-export async function roadThrough(stops: Place[], signal?: AbortSignal, hills?: Hills | null): Promise<{ line: Place[]; shut: boolean }> {
+export async function roadThrough(stops: Place[], signal?: AbortSignal, hills?: Hills | null, was = 0): Promise<{ line: Place[]; shut: boolean }> {
   let line: Place[] | null = null
   let why: unknown = null
   try {
@@ -191,7 +192,7 @@ export async function roadThrough(stops: Place[], signal?: AbortSignal, hills?: 
   }
   const crow = lengthM(stops)
   const got = line ? lengthM(line) : Infinity
-  if (line && (crow < 3000 || got < crow * 1.6)) return { line, shut: false }
+  if (line && (crow < 3000 || got < Math.max(crow * 1.6, was * 1.4))) return { line, shut: false }
   if (line || (why instanceof RouteError && why.noWay)) {
     try {
       const open = (await findRoad(stops, { shut: true, hills, signal }))[0]

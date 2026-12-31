@@ -24,6 +24,8 @@ const noWay = (message: string): RouteError => Object.assign(new RouteError(mess
 
 let next = 0
 let line: Promise<unknown> = Promise.resolve()
+/** How long until the next question may go, so a road being pulled can ask about where the hand is then. */
+export const waitMs = (): number => Math.max(0, next - Date.now())
 /** One request after another, never more than one a second. */
 function turnTaken<T>(signal: AbortSignal | undefined, job: () => Promise<T>): Promise<T> {
   const run = line.then(async () => {
