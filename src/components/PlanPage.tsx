@@ -6,17 +6,19 @@
  * The road is saved as a course like an imported one. Nothing reaches the ride
  * until Ride it.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { readAsk, HILLS } from '../lib/map/ask'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { hillsOf, readAsk, HILLS } from '../lib/map/ask'
 import { useDaylight } from '../hooks/useDaylight'
 import { ride } from '../hooks/useRide'
-import { href } from '../hooks/useRoute'
+import { go, href, type Route } from '../hooks/useRoute'
 import { planStore, type Stop } from '../lib/map/draft'
 import { metersBetween, type Place } from '../lib/map/geo'
-import { feet, miles, toGpx, type PlannedRoad } from '../lib/map/plan'
+import { readRoad, roadLink, writeRoad } from '../lib/map/link'
+import { feet, feetPerMile, miles, toGpx, type PlannedRoad } from '../lib/map/plan'
 import { findPlaces, type Found } from '../lib/map/search'
 import type { MapName } from '../lib/map/tiles'
 import { goBack, previous } from '../lib/nav'
+import { rememberNext } from '../lib/session'
 import { riderParams } from '../lib/profile'
 import { previewRide } from '../lib/ridePreview'
 import type { RideSnapshot } from '../lib/ride'
@@ -53,7 +55,21 @@ const color = (host: Element, name: string) => getComputedStyle(host).getPropert
 const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`
 const steep = (g: number) => (g < 0.03 ? 0 : g < 0.06 ? 1 : g < 0.09 ? 2 : 3)
 
-export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () => void }) {
+export default function PlanPage({
+  s,
+  sent,
+  me,
+  signedOut,
+  onRide,
+}: {
+  s: RideSnapshot
+  /** The code of a road from a friend's link, or null when the page is for planning. */
+  sent: string | null
+  /** The rider's name for a friend to see, or empty. */
+  me: string
+  signedOut: boolean
+  onRide: () => void
+}) {
   const plan = useSyncExternalStore(planStore.subscribe, planStore.get)
   const { draft, area } = plan
   // While the road is pulled, the page shows what it would be.
@@ -134,9 +150,17 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
     planStore.add({ lat: p.lat, lon: p.lon, name })
   }
 
+  // ---- A road from a friend ----
+  const came = useMemo(() => (sent === null ? null : readRoad(sent)), [sent])
+  useEffect(() => {
+    if (sent !== null && came) void planStore.receive(sent, came)
+    else planStore.open()
+  }, [sent, came])
+  const looking = sent !== null
+  useEffect(() => land.current?.setFixed(looking), [ready, looking])
+
   // ---- The land ----
   useEffect(() => {
-    planStore.open()
     let off = false
     let stop = () => {}
     void import('../world/planner')
@@ -313,6 +337,31 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
     setFalling(true)
     l.fall(onRide)
   }
+  /** Off to the login page, and back to this road after. */
+  const wayIn = (to: Extract<Route, 'login' | 'signup'>) => {
+    rememberNext(window.location.hash)
+    go(to)
+  }
+  /** The whole road as a link: to an app on a phone, else to the clipboard. */
+  const send = async () => {
+    if (!road || !draft.name) return
+    const url = roadLink(writeRoad({ name: draft.name, by: me, home: draft.home, coffee: draft.coffee ?? null, stops: draft.stops, line: road.points }))
+    planStore.say(null)
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try {
+        await navigator.share({ url })
+        return
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      setNote(`Link copied${me ? `, from ${me}` : ''}. It shows the whole road, where it starts too.`)
+    } catch {
+      window.prompt('Copy this link', url)
+    }
+  }
   const keepFile = () => {
     if (!road || !draft.name) return
     const url = URL.createObjectURL(new Blob([toGpx(draft.name, road.points, road.e)], { type: 'application/gpx+xml' }))
@@ -337,7 +386,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
   }, [plan.names])
   const busy = plan.busy || saving || pulling
   const says = plan.message ?? note
-  const stepKey = road ? 'road' : stops.length ? 'to' : 'from'
+  const stepKey = looking ? 'sent' : road ? 'road' : stops.length ? 'to' : 'from'
 
   return (
     <main className="pl-app" data-light={light} data-falling={falling || undefined} data-road={road ? '' : undefined}>
@@ -371,15 +420,43 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
         <a href={href('home')} className="flex items-center no-underline">
           <span className="ww-wordmark" role="img" aria-label="Rullo" />
         </a>
-        {(road || stops.length > 0) && <Search names={plan.names} near={area?.center ?? null} onPick={(p) => planStore.add(p)} />}
-        <button type="button" className="pg-ghost st-small pl-leave" onClick={() => goBack(from ?? href('home'))}>
-          Leave
-        </button>
+        {!looking && (road || stops.length > 0) && <Search names={plan.names} near={area?.center ?? null} onPick={(p) => planStore.add(p)} />}
+        {signedOut ? (
+          <button type="button" className="pg-ghost st-small pl-leave" onClick={() => wayIn('login')}>
+            Log in
+          </button>
+        ) : (
+          <button type="button" className="pg-ghost st-small pl-leave" onClick={() => goBack(from ?? href('home'))}>
+            Leave
+          </button>
+        )}
       </header>
 
       <section className="pl-panel" key={stepKey} aria-live="polite">
         {failed && <p className="pl-note">This browser cannot draw the land. The search still plans a road.</p>}
-        {road && draft.name ? (
+        {looking ? (
+          <Sent came={came} road={came && !plan.busy ? road : null}>
+            {came ? (
+              <div className="pl-row">
+                {(s.canChooseCourse || signedOut) && (
+                  <button type="button" className="pg-cta" disabled={busy || !road} onClick={() => (signedOut ? wayIn('signup') : void take())}>
+                    Ride it
+                  </button>
+                )}
+                <button type="button" className="pg-ghost" disabled={busy || !road} onClick={() => (signedOut ? wayIn('signup') : go('plan'))}>
+                  Change it
+                </button>
+              </div>
+            ) : (
+              <div className="pl-row">
+                <button type="button" className="pg-cta" onClick={() => (signedOut ? go('welcome') : go('plan'))}>
+                  {signedOut ? 'See Rullo' : 'Plan your own'}
+                </button>
+              </div>
+            )}
+            {signedOut && came && <p className="pl-small">Rullo is free. You need an account to ride it, and this road opens again once you are in.</p>}
+          </Sent>
+        ) : road && draft.name ? (
           <>
             <Title key={draft.name} name={draft.name} />
             <Sentence draft={shown} busy={busy} />
@@ -413,7 +490,10 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
               <button type="button" className="pg-ghost" disabled={busy} onClick={() => void save().then((id) => id && setNote('Saved with your courses.'))}>
                 Save
               </button>
-              <button type="button" className="st-link" onClick={keepFile}>
+              <button type="button" className="pg-ghost" disabled={busy} onClick={() => void send()}>
+                Send it
+              </button>
+              <button type="button" className="st-link pl-gpx" onClick={keepFile}>
                 GPX file
               </button>
             </div>
@@ -550,6 +630,33 @@ function pickNames(names: MapName[], c: Place | null, halfM: number, stops: Stop
   take(inside.filter((n) => n.kind === 'peak').sort((a, b) => a.rank - b.rank), 3)
   take(inside.filter((n) => n.kind === 'town').sort((a, b) => a.rank - b.rank), 8)
   return out
+}
+
+/** A road a friend sent: who from, and what it is. */
+function Sent({ came, road, children }: { came: ReturnType<typeof readRoad>; road: PlannedRoad | null; children: ReactNode }) {
+  if (!came)
+    return (
+      <>
+        <h1>This link was cut short.</h1>
+        <p>Part of the road is missing. Ask your friend to send the whole link again.</p>
+        {children}
+      </>
+    )
+  const { stops, home } = came
+  const a = planStore.nameAt(stops[0])
+  const b = planStore.nameAt(stops[stops.length - 1])
+  const loop = home === 'other' || metersBetween(stops[0], stops[stops.length - 1]) < 50
+  const where = !a ? '' : loop || !b || a === b ? ` from ${a}` : ` from ${a} to ${b}${home ? ' and back' : ''}`
+  const cup = came.coffee ? ' with coffee' : ''
+  const long = road && Math.round(miles(road.course.lengthM))
+  return (
+    <>
+      {came.name && <div className="pl-title">{came.name}</div>}
+      <h1>{came.by ? `${came.by} sent you a road.` : 'A road for you.'}</h1>
+      <p>{road ? (loop ? `A ${hillsOf(feetPerMile(road))} ${long} mile loop${where}${cup}.` : `${long} ${hillsOf(feetPerMile(road))} miles${where}${cup}.`) : 'Bringing the road'}</p>
+      {children}
+    </>
+  )
 }
 
 /** The road's name. Click it to write another. */

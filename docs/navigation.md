@@ -23,6 +23,7 @@ Change screens with `src/hooks/useRoute.ts` and `src/lib/nav.ts`, or a plain `#/
 | Sign in, Create account, Reset password | `#/login`, `#/signup`, `#/reset` | Open | the page before |
 | Privacy | `#/privacy` | Open | the page before, else Home or the landing page |
 | Friend's invite | `/with/#<code>`, which goes on to `#/with/<code>` | Shows the invite; joining needs an account | Home or the landing page |
+| A road a friend sent | `/road/#<code>`, which goes on to `#/road/<code>` | Open: shows the road; riding or changing it needs an account, and the road opens again after | the page before, else Home |
 | Demo ride | `/?demo=1#/ride` | Open: the ride and its summary only | Leave: the landing page |
 | Phone remote | `remote.html#<code>` | Open: controls one ride by its code | none |
 | Home | `#/` | Login | the page before |

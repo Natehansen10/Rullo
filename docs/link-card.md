@@ -6,6 +6,7 @@ Dec 29, 2026. Nate asked for a polished card when he shares Rullo by text or on 
 |---|---|---|---|
 | The app | `index.html` | `public/brand/share-card.jpg` | `public/brand/share-card.mp4`, 7 s, no sound |
 | A ride invite, `/with/#<code>` | `with/index.html` | `public/brand/share-invite.jpg` | none |
+| A road, `/road/#<code>` (Dec 31, 2026) | `road/index.html` | the app's `share-card.jpg`, with its own words | none |
 
 ## How it works
 

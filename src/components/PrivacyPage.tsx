@@ -99,6 +99,10 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
             <Item>Start where I am, and a ride typed "from here", ask your browser where you are, only then. That place starts your road, so it goes to the services above, and nowhere else.</Item>
             <Item>Riding an imported or planned course asks Amazon's servers for the ground around that road, so the mountains are the real ones.</Item>
             <Item>A road you save is kept like any other course.</Item>
+            <Item>
+              Send it puts the whole road, its name and your rider name inside the link itself. Rullo stores none of it. Anyone with the link can see the road, so one that starts at your
+              door shows where that is.
+            </Item>
           </ul>
         </Part>
         <Part title="Where it is kept">
@@ -148,7 +152,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           </p>
         </Part>
       </div>
-      <p className="font-mono text-mono text-fg-subtle">Last changed December 30, 2026</p>
+      <p className="font-mono text-mono text-fg-subtle">Last changed December 31, 2026</p>
     </div>
   )
 }

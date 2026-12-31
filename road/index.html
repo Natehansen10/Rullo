@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- A road a friend sent: /road/#<code>. The whole road is in the code. This page exists so the link has its own preview card, then hands over to the app. The code is after the #, which a browser never sends to a server. There is no og:url: an app that opens it instead of the link would lose the road. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="A real road on the real mountains, to ride on your own trainer. Free, in your browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Rullo" />
+    <meta property="og:title" content="A road for you to ride." />
+    <meta property="og:description" content="A real road on the real mountains, to ride on your own trainer. Free, in your browser." />
+    <meta property="og:image" content="https://rullo.vercel.app/brand/share-card.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="2400" />
+    <meta property="og:image:height" content="1260" />
+    <meta property="og:image:alt" content="A cyclist on a night road that glows orange, riding toward the word Rullo." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // replace, so Back does not land here again. No code: the front page.
+      var code = location.hash.slice(1)
+      location.replace(/^[\w-]+$/.test(code) ? '/#/road/' + code : '/')
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>A road on Rullo</title>
+  </head>
+  <body>
+    <noscript>Rullo needs JavaScript to open this road.</noscript>
+  </body>
+</html>
