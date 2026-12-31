@@ -16,16 +16,18 @@ async function loadBuiltins(): Promise<Course[]> {
   const res = await fetch(`${COURSES_BASE}index.json`)
   if (!res.ok) throw new Error('Could not load the course list.')
   const entries = (await res.json()) as BuiltinEntry[]
-  const out: Course[] = []
-  for (const e of entries) {
-    try {
-      const gpx = await (await fetch(COURSES_BASE + e.file)).text()
-      out.push(buildCourse(parseGpx(gpx).points, { id: e.id, name: e.name, source: 'builtin', description: e.description }))
-    } catch (err) {
-      console.error(`Course ${e.id} failed to load:`, err)
-    }
-  }
-  return out
+  const out = await Promise.all(
+    entries.map(async (e) => {
+      try {
+        const gpx = await (await fetch(COURSES_BASE + e.file)).text()
+        return buildCourse(parseGpx(gpx).points, { id: e.id, name: e.name, source: 'builtin', description: e.description })
+      } catch (err) {
+        console.error(`Course ${e.id} failed to load:`, err)
+        return null
+      }
+    }),
+  )
+  return out.filter((c) => c !== null)
 }
 
 function fromImported(row: recorder.ImportedCourseRow): Course {
