@@ -32,8 +32,8 @@ Measured on Nate's laptop (Intel graphics, Windows), old rider and new one in tu
 | --- | --- |
 | Each frame | About 1 to 2 ms more on the graphics card (3 to 9%), and under 1 ms more in script |
 | Three past rides | About 0.4 ms more on the graphics card and 0.7 ms in script |
-| First ride after an update | About 1.6 seconds longer to load, once, while Windows prepares the shaders. After that as before |
-| First time in the editor after an update | The rider is there in about 2 to 4 seconds. The last fine detail can take 10 to 20 more. After that, all of it in 2 to 5 seconds |
+| First ride after an update | About 1.5 seconds longer to load, once, while Windows prepares the shaders. Every ride after that, about half a second |
+| First time in the editor after an update | The rider comes alive in about 5 to 8 seconds; the page says so and shows their picture until then. The last fine detail can take half a minute more, while they ride. After that, all of it in 3 to 6 seconds |
 
 The ride already picks its level of detail by timing real frames, so a slower computer gets a plainer world, not a slower one.
 
@@ -83,7 +83,7 @@ On the fake trainer, in Edge on Nate's laptop, on the graphics card:
 - Changing the look in the middle of a ride, and the numbers still move every second
 - The editor at the sizes of a computer, a tablet, a phone upright and on its side, and in short windows; with the keyboard only; with reduced motion
 - Shapes that will not load, a card that will not draw them, no 3D at all: the ride goes on
-- The production build
+- The production build, in Aside with a real mouse: a demo ride, the editor, turning the rider
 
 ## Not checked
 

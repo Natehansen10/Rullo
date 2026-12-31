@@ -68,7 +68,7 @@
 .st-top .ww-wordmark { flex: none; height: 28px; }
 .st-trail { display: flex; gap: 6px; min-width: 0; margin-right: auto; margin-left: clamp(0px, 2vw, 32px); }
 .st-trail button { overflow: hidden; height: 42px; padding: 0 16px; border-radius: 21px; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; background: color-mix(in srgb, var(--st-ink) 62%, transparent); transition: background-color var(--ww-dur-fast); }
-.st-trail button:not(:disabled):hover { background: color-mix(in srgb, var(--ww-fg) 20%, var(--st-ink)); }
+.st-trail button:not(:disabled, [aria-current]):hover { background: color-mix(in srgb, var(--ww-fg) 20%, var(--st-ink)); }
 .st-trail button[aria-current] { flex: none; background: var(--ww-fg); color: var(--st-ink); }
 .st-trail button:disabled { color: var(--ww-fg-muted); }
 .st-app .st-small { flex: none; height: 42px; padding: 0 20px; border-radius: 21px; font-size: 14px; }
@@ -131,7 +131,7 @@
 
 .st-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .st-pills button { height: 42px; padding: 0 18px; border-radius: 21px; font-size: 14px; font-weight: 600; white-space: nowrap; background: var(--st-glass); }
-.st-pills button:hover { background: color-mix(in srgb, var(--ww-fg) 22%, var(--st-ink)); }
+.st-pills button:not([aria-pressed='true']):hover { background: color-mix(in srgb, var(--ww-fg) 22%, var(--st-ink)); }
 .st-pills [aria-pressed='true'] { background: var(--ww-fg); color: var(--st-ink); }
 
 .st-list { display: flex; flex-direction: column; gap: 4px; width: 430px; max-height: min(38vh, 380px); margin-left: -12px; padding: 2px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ww-line-strong) transparent; }

@@ -80,7 +80,7 @@
 .pg-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .pg-pills + .pg-pills { margin-top: 8px; }
 .pg-pills button { height: 40px; padding: 0 18px; border-radius: 20px; font-size: 14px; font-weight: 600; background: var(--ww-raised); cursor: pointer; transition: background-color var(--ww-dur-fast); }
-.pg-pills button:hover { background: var(--ww-line); }
+.pg-pills button:not([aria-pressed='true']):hover { background: var(--ww-line); }
 .pg-pills [aria-pressed='true'] { background: var(--ww-fg); color: var(--pg-ink); }
 /* Shapes, each a small picture with its name. */
 .pg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 10px; margin-top: 12px; }
