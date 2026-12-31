@@ -295,9 +295,9 @@ class PlanStore {
     }
   }
 
-  private async lineFor(stops: Stop[], home: Home, signal: AbortSignal, hills?: Hills | null): Promise<Place[] | null> {
+  private async lineFor(stops: Stop[], home: Home, signal: AbortSignal, hills?: Hills | null, was = 0): Promise<Place[] | null> {
     if (stops.length < 2) return null
-    const { line: out, shut } = await roadThrough(stops, signal, hills)
+    const { line: out, shut } = await roadThrough(stops, signal, hills, was)
     this.shut = shut
     if (home === 'same') return [...out, ...out.slice(0, -1).reverse()]
     if (home === 'other') return [...out, ...(await anotherWayHome(out, signal)).slice(1)]
@@ -414,7 +414,7 @@ class PlanStore {
         const next = this.moved(base, q.held, at)
         if (!next) break
         this.shut = false
-        const line = await this.lineFor(next.stops, next.home, signal, base.hills)
+        const line = await this.lineFor(next.stops, next.home, signal, base.hills, (base.road?.course.lengthM ?? 0) / (next.home ? 2 : 1))
         const shut = this.shut
         const draft = await this.whole({ ...next, hills: base.hills, coffee: base.coffee, loop: null, name: base.loop ? base.name : null, line, pulled: true }, signal)
         if (q !== this.pulling) return

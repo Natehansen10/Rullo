@@ -189,6 +189,7 @@ export default function PlanPage({ s, onRide }: { s: RideSnapshot; onRide: () =>
           if (pull.current) {
             const v = at(pull.current)
             put(here, v, 1)
+            if (head.current) head.current.style.opacity = '0'
             const tag = here?.firstElementChild
             if (tag instanceof HTMLElement) {
               const { offsetWidth: w, offsetHeight: h } = tag
@@ -761,7 +762,7 @@ function Hand({ was, now, stuck }: { was: PlannedRoad | null; now: PlannedRoad |
       <b>
         {miles(lengthM).toFixed(1)} miles, {Math.round(feet(ascentM)).toLocaleString()} ft
       </b>
-      {stuck ? 'No road to there' : now ? (Math.sign(far) === Math.sign(up) ? `${Math.abs(far)} miles and ${by(up, 'ft')}` : `${by(far, 'miles')}, ${by(up, 'ft')}`) : 'Pull the road'}
+      {stuck ? 'No road to there' : now ? (!far && !up ? 'The same road' : Math.sign(far) === Math.sign(up) ? `${Math.abs(far)} miles and ${by(up, 'ft')}` : `${by(far, 'miles')}, ${by(up, 'ft')}`) : 'Pull the road'}
     </p>
   )
 }
