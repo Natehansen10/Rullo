@@ -1,8 +1,20 @@
 [
-  {"n": "meadow", "m": 860, "v": 9.6, "sec": 11, "shot": {"back": 1.2, "side": -6.0, "up": 1.0, "ahead": 3.0, "aside": 4, "over": 2.0, "fov": 47}, "sun": 60},
-  {"n": "climb", "m": 3590, "v": 4.8, "sec": 11, "rpm": 84, "shot": {"back": 2.4, "side": -3.6, "up": 0.5, "ahead": 4, "aside": 1.6, "over": 1.75, "fov": 56}, "sun": 50},
-  {"n": "summit", "top": -110, "v": 6, "sec": 11, "shot": {"back": 6.6, "side": -3.6, "up": 3.4, "ahead": 19, "aside": 9, "over": 1.1, "fov": 58}, "sun": 24},
-  {"n": "friend", "m": 1980, "friend": "celeste", "v": 9.6, "sec": 11, "shot": {"back": -6.5, "side": -2, "up": 1.2, "ahead": -30, "aside": 26, "over": 4, "fov": 46}, "sun": 120},
-  {"n": "ghosts", "m": 640, "ghosts": 1, "v": 9.6, "sec": 11, "shot": {"back": 6.4, "side": -2.6, "up": 2.0, "ahead": 15, "aside": 1.4, "over": 1.6, "fov": 50}, "sun": 32},
-  {"n": "finish", "end": -22, "v": 9.6, "sec": 10, "shot": {"back": -5.8, "side": -2.3, "up": 1.1, "ahead": -26, "aside": 18, "over": 4.6, "fov": 58}, "sun": 150}
+  {"n": "meadow", "m": 860, "v": 9.6, "sec": 11, "rpm": 90, "sun": 60, "sway": [5, 0.04, 0.1],
+    "shot": {"back": 0.81, "side": -4.58, "up": 0.95, "ahead": 6.39, "aside": 14.08, "over": 2.26, "fov": 46},
+    "tall": {"back": 1.02, "side": -5.78, "up": 0.95, "ahead": 2.55, "aside": 13.9, "over": 2.68, "fov": 50.3}},
+  {"n": "climb", "m": 3590, "v": 4.8, "sec": 11, "rpm": 72, "effort": 0.95, "warm": 23, "sun": 100, "sway": [5, 0.04, 0.08],
+    "shot": {"back": 0.43, "side": -4.08, "up": 0.5, "ahead": 5.45, "aside": 15.03, "over": 3.66, "fov": 46},
+    "tall": {"back": 0.67, "side": -6.4, "up": 0.5, "ahead": 1.52, "aside": 13.48, "over": 4.25, "fov": 53.3}},
+  {"n": "summit", "bare": true, "top": -110, "v": 6, "sec": 11, "rpm": 84, "sun": 24, "sway": [4, 0.04, 0.35],
+    "shot": {"back": 3.8, "side": -2.56, "up": 2.3, "ahead": 14.21, "aside": 6.13, "over": -0.94, "fov": 54},
+    "tall": {"back": 5.1, "side": -2.49, "up": 2.4, "ahead": 12.98, "aside": 6.06, "over": -0.32, "fov": 54}},
+  {"n": "friend", "m": 1980, "v": 9.6, "sec": 11, "rpm": 90, "back": 1, "sun": 104, "sway": [5, 0.04, 0.12], "acts": [[2.4, "friend", "wave"], [3.3, "rider", "wave"]],
+    "friend": {"kit": "celeste", "bike": "nero", "skin": "5", "beard": "beard", "hairColor": "black", "lens": "amber", "gloves": "white", "shoes": "black"},
+    "shot": {"back": -4.35, "side": -1.33, "up": 1.15, "ahead": -12.57, "aside": 9.35, "over": 1.31, "fov": 44},
+    "tall": {"back": -6.56, "side": -1.64, "up": 1.15, "ahead": -12.5, "aside": 4.41, "over": 2.85, "fov": 49.4}},
+  {"n": "ghosts", "m": 640, "ghosts": 1, "v": 11, "sec": 11, "rpm": 96, "effort": 1.75, "sun": 32, "sway": [4, 0.05, 0.15],
+    "shot": {"back": 3.37, "side": -1.94, "up": 1.5, "ahead": 16.09, "aside": 2.68, "over": -0.86, "fov": 50}},
+  {"n": "finish", "end": 6.7, "v": 9.6, "sec": 11, "rpm": 90, "back": 1, "sun": 150,
+    "shot": {"back": -3.55, "side": -1.29, "up": 1.05, "ahead": -13.72, "aside": 8.79, "over": 1.87, "fov": 54},
+    "tall": {"back": -5.79, "side": -2.11, "up": 1.05, "ahead": -13, "aside": 4.73, "over": 3.28, "fov": 54.7}}
 ]

@@ -521,6 +521,11 @@ export class World {
     const people = this.mat({ vertexColors: true }, {}, 'people')
     const wood = this.mat({ color: C(0.159, 0.122, 0.084) }, {}, 'wood')
     const wire = new THREE.LineBasicMaterial({ color: C(0.025, 0.023, 0.021), transparent: true, opacity: 0.55 })
+    // A line is a pixel wide however far off it is. So it fades with distance, or a far fence is a black stripe.
+    wire.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFar;').replace('#include <project_vertex>', '#include <project_vertex>\nvFar = -mvPosition.z;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFar;').replace('#include <opaque_fragment>', 'diffuseColor.a *= min(1., 45./max(vFar, 1.));\n#include <opaque_fragment>')
+    }
     return { land, road, grass, flower, spruce: spruceMat, aspen: aspenMat, plain, wood, wire, thing, people }
   }
 

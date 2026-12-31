@@ -3,21 +3,21 @@ import { ZONES, zoneOfWatts } from '../lib/workout'
 import { film, play, useNear, usePaused, type FilmName } from './film'
 import { FTP_W, hillLine, RIDE_S, RIDE_WATTS } from './sample'
 
-/** A film that is fetched when it is near the screen and plays only there. */
-export function Film({ name }: { name: FilmName }) {
+/** A film that is fetched when it is near the screen and plays only there. Which cut goes by the place it fills: on a tablet held upright that can still be a wide one. */
+export function Film({ name, full = false }: { name: FilmName; full?: boolean }) {
   const [near, setNear] = useState(false)
-  const [asked, setAsked] = useState(false)
+  const [cut, setCut] = useState<ReturnType<typeof film>>()
   const paused = usePaused()
   const ref = useNear<HTMLVideoElement>((on) => {
     setNear(on)
-    if (on) setAsked(true)
+    const { clientWidth: w, clientHeight: h } = ref.current!
+    if (on) setCut((had) => had ?? film(name, h > w, full))
   })
   useEffect(() => {
     if (near && !paused) play(ref.current!)
     else ref.current!.pause()
-  }, [near, paused, asked, ref])
-  const f = film(name)
-  return <video ref={ref} src={asked ? f.src : undefined} poster={asked ? f.poster : undefined} muted loop playsInline preload="none" aria-hidden="true" />
+  }, [near, paused, cut, ref])
+  return <video ref={ref} src={cut?.src} poster={cut?.poster} muted loop playsInline preload="none" aria-hidden="true" />
 }
 
 const START = [50, 62, 74, 110, 55, 110, 55, 118, 55, 96, 68, 48]

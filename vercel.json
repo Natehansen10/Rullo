@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    { "source": "/brand/share-card.jpg", "destination": "/brand/share-card-2.jpg", "permanent": false },
+    { "source": "/brand/share-card.mp4", "destination": "/brand/share-card-2.mp4", "permanent": false },
+    { "source": "/brand/share-invite.jpg", "destination": "/brand/share-invite-2.jpg", "permanent": false }
+  ]
+}

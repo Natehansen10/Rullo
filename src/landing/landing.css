@@ -51,7 +51,8 @@
 .ld-hero::after {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(56% 66% at 6% 30%, color-mix(in srgb, var(--ww-bg) 66%, transparent), color-mix(in srgb, var(--ww-bg) 32%, transparent) 55%, transparent),
+    /* No wider than the words need: beside them ride the people. */
+    radial-gradient(46% 66% at 4% 30%, color-mix(in srgb, var(--ww-bg) 66%, transparent), color-mix(in srgb, var(--ww-bg) 32%, transparent) 55%, transparent),
     radial-gradient(40% 34% at 4% 84%, color-mix(in srgb, var(--veil) 52%, transparent), transparent),
     linear-gradient(to top, color-mix(in srgb, var(--veil) 66%, transparent), transparent 34%);
 }
@@ -220,12 +221,14 @@
   .ld-hero::after {
     background: linear-gradient(color-mix(in srgb, var(--ww-bg) 72%, transparent) 26%, transparent 58%), linear-gradient(to top, color-mix(in srgb, var(--veil) 74%, transparent), transparent 38%);
   }
-  .ld-say { right: var(--pg-pad); top: 84px; max-width: none; gap: 16px; }
-  .ld-says > div { gap: 12px; }
-  .ld-says :is(h1, h2) { font-size: clamp(44px, 13vw, 80px); }
+  .ld-say { right: var(--pg-pad); top: 80px; max-width: none; gap: 14px; }
+  .ld-says > div { gap: 10px; }
+  /* Two lines on every phone. A third pushes the buttons down over the rider's face. */
+  .ld-says :is(h1, h2) { font-size: clamp(36px, 11.6vw, 80px); }
+  .ld-says p { font-size: 17px; line-height: 1.36; }
   .ld-says h1, .ld-says h2 { max-width: 8.6em; }
   .ld-say .ld-acts { flex-wrap: nowrap; gap: 8px; }
-  .ld-say :is(.pg-cta, .pg-ghost) { min-width: 0; height: 50px; padding: 0 17px; font-size: 15px; }
+  .ld-say :is(.pg-cta, .pg-ghost) { min-width: 0; height: 48px; padding: 0 clamp(11px, 4.3vw, 17px); font-size: clamp(13px, 3.9vw, 15px); }
   .ld-pause { top: auto; bottom: 226px; }
   .ld-out { bottom: 108px; }
   .ld-out .ld-watts { font-size: 66px; }
@@ -240,6 +243,9 @@
   .ld-facts, .ld-page .ld-facts { grid-template-columns: 1fr 1fr; }
   .ld-steps, .ld-questions { grid-template-columns: minmax(0, 1fr); }
   .ld-full::after { background: linear-gradient(to top, var(--ww-surface) 20%, transparent 66%); }
+  /* The films shot tall have the rider under the words of the first screen. Here the words are at the foot, so the rider goes up. */
+  .ld-pic video { object-position: 50% 80%; }
+  .ld-end video { scale: 1.32; transform-origin: 50% 100%; }
   /* What is compared goes on a line of its own, over the two answers. */
   .ld-vs, .ld-vs :is(thead, tbody) { display: block; }
   .ld-vs tr { display: grid; grid-template-columns: 1fr 1fr; }
