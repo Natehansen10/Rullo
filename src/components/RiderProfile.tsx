@@ -2,13 +2,14 @@
  * The first page of the Profile tab: the rider, on the road, in the jersey
  * they picked. Then the road so far, the month, their best efforts, the last
  * rides, and the way to every setting. Edit profile opens a panel beside the
- * rider, who changes clothes as they choose. Built from saved rides only.
+ * rider, who comes alive and changes as they choose. Built from saved rides only.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { EDIT_PROFILE, href, PROFILE_SECTIONS, profileHref, summaryHref, useEditingProfile, type ProfileSection } from '../hooks/useRoute'
 import { useAccount, useSync } from '../hooks/useAccount'
 import { useDaylight } from '../hooks/useDaylight'
 import { useRiderLook } from '../hooks/useRiderLook'
+import { useTall } from '../hooks/useTall'
 import { useToday } from '../hooks/useToday'
 import { BACKUP_NUDGE_RIDES, ridesSinceBackup } from '../lib/backup'
 import { coversFor } from '../lib/covers'
@@ -18,12 +19,14 @@ import { milestones, weeksInARow, type Milestone, type MilestoneKind } from '../
 import { hasSavedProfile, type Profile } from '../lib/profile'
 import type { WorkoutOption } from '../lib/ride'
 import { feet, miles } from '../lib/rideFormat'
-import { MAX_RIDER_NAME_CHARS } from '../lib/rider'
-import { MAX_ABOUT_CHARS, MAX_PLACE_CHARS, saveLook, type Outfit, type RiderLook } from '../lib/riderLook'
+import { hasPortrait, outfitKey, photoOf, saveLook, savePortrait, type Outfit } from '../lib/riderLook'
+import { fetchEarly, onPictureShot } from '../lib/riderPictures'
 import { dayKey } from '../lib/training'
+import { LiveRider, type LiveHandle, type LiveState } from './LiveRider'
 import { kj, RideCard } from './RideCard'
+import { FIRST_STAND, RiderEditor, wearsOn, type Draft } from './RiderEditor'
 import { RiderOnRoad } from './RiderOnRoad'
-import { BikePicker, JerseyPicker, PicturePicker, RiderFace } from './RiderPickers'
+import { RiderFace } from './RiderPickers'
 
 const EMPTY = '--'
 
@@ -55,12 +58,6 @@ interface RiderProfileProps {
   onAllRides: () => void
 }
 
-interface Draft {
-  look: RiderLook
-  photo: string | null
-  name: string
-}
-
 export function RiderProfile(p: RiderProfileProps) {
   const light = useDaylight()
   const today = useToday()
@@ -89,7 +86,8 @@ export function RiderProfile(p: RiderProfileProps) {
   useLayoutEffect(() => {
     if (editing && known) {
       wasEditing.current = true
-      setDraft({ ...saved, name })
+      setDraft({ look: saved.look, photo: photoOf(saved), name })
+      setStand(FIRST_STAND)
       window.scrollTo({ top: 0 })
     } else if (!editing && wasEditing.current) {
       wasEditing.current = false
@@ -104,6 +102,39 @@ export function RiderProfile(p: RiderProfileProps) {
   const editRef = useRef<HTMLButtonElement>(null)
   const edit = () => pushTo(EDIT_PROFILE)
   const close = () => goBack(href('profile'))
+
+  // While they edit, the rider in the picture is the 3D one. Not during a ride: the computer has a road to draw already.
+  const tall = useTall()
+  const [stand, setStand] = useState(FIRST_STAND)
+  const [live, setLive] = useState<LiveState>('off')
+  const studio = useRef<LiveHandle>(null)
+  const alive = !!draft && p.editable
+  const on = live === 'on' || live === 'fine'
+  const still = on ? 'hold' : !p.editable || live === 'cannot' ? 'near' : draft || live === 'leaving' ? 'wait' : 'shoot'
+  /** Their rider's portrait, as they look in the editor. */
+  const [portrait, setPortrait] = useState<string | null>(null)
+  const about = stand.tab === 'about'
+  useEffect(() => {
+    if (draft && about) setPortrait(studio.current?.face(draft.look) ?? null)
+    // Their looks are changed on the other tabs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [about, live])
+  // A portrait shot after Save is news for the account too.
+  const onSaved = useRef(p.onSaved)
+  onSaved.current = p.onSaved
+  useEffect(() => onPictureShot(() => onSaved.current()), [])
+  const save = (d: Draft): string | null => {
+    if (d.name.trim() !== name && !p.onRename(d.name)) return 'That name is empty or taken by another rider here.'
+    const face = hasPortrait(d.look) && studio.current?.face(d.look)
+    // A photo that is not used is not kept.
+    if (!saveLook(d.look, d.look.pic === 'photo' ? d.photo : null)) return 'This browser would not save it. Its storage may be full.'
+    if (face) savePortrait(d.look, face)
+    p.onSaved()
+    close()
+    return null
+  }
+  /** The portrait there is of the rider in the editor: just taken, or as saved while they look the same. */
+  const theirs = portrait ?? (draft && hasPortrait(saved.look) && outfitKey(saved.look) === outfitKey(draft.look) ? saved.photo : null)
 
   const totals = useMemo(() => (rides ? totalsOf(rides) : null), [rides])
   const weeks = useMemo(() => (rides ? weeksInARow(rides, today) : null), [rides, today])
@@ -124,24 +155,22 @@ export function RiderProfile(p: RiderProfileProps) {
   }
 
   return (
-    <div className="pg-page pg-me" data-editing={draft ? true : undefined}>
+    <div className="pg-page pg-me" data-editing={draft ? (p.editable ? 'free' : 'riding') : undefined} data-live={on || undefined}>
       <section className="pg-me-hero" aria-label="Your profile">
-        <RiderOnRoad outfit={shown.look} light={light} />
+        <RiderOnRoad outfit={shown.look} light={light} missing={still} />
+        <LiveRider open={alive} outfit={wearsOn(stand.tab, shown.look)} view={stand.view} light={light} tall={tall} onState={setLive} handle={studio} />
         <div className="pg-me-veil" data-light={light} aria-hidden />
         {draft ? (
-          <Editor
+          <RiderEditor
             draft={draft}
             onDraft={(change) => setDraft((d) => d && change(d))}
+            tab={stand.tab}
+            onStand={setStand}
             nameLocked={!p.editable}
+            portrait={theirs}
+            note={!p.editable ? 'You are riding, so the picture only follows the jersey and the color of the bike. Everything you pick shows on the road.' : live === 'cannot' ? 'Your rider cannot be shown live here, so the picture only follows the jersey and the color of the bike. Everything you pick is still saved.' : null}
             onCancel={close}
-            onSave={() => {
-              if (draft.name.trim() !== name && !p.onRename(draft.name)) return 'That name is empty or taken by another rider here.'
-              // A photo that is not used is not kept.
-              if (!saveLook(draft.look, draft.look.pic === 'photo' ? draft.photo : null)) return 'This browser would not save it. Its storage may be full.'
-              p.onSaved()
-              close()
-              return null
-            }}
+            onSave={() => save(draft)}
           />
         ) : (
           <div className="pg-me-copy">
@@ -149,7 +178,7 @@ export function RiderProfile(p: RiderProfileProps) {
             <h1 data-long={name.length > 9 || undefined}>{name}</h1>
             {shown.look.about && <p>{shown.look.about}</p>}
             <div className="pg-actions">
-              <button ref={editRef} type="button" className="pg-cta" onClick={edit}>
+              <button ref={editRef} type="button" className="pg-cta" onClick={edit} onPointerEnter={fetchEarly} onFocus={fetchEarly}>
                 Edit profile
               </button>
               <button type="button" className="pg-ghost" onClick={() => document.getElementById('settings')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
@@ -232,70 +261,6 @@ const Chevron = () => (
     <path d="M9 5l7 7-7 7" />
   </svg>
 )
-
-function Editor({ draft, onDraft, nameLocked, onSave, onCancel }: { draft: Draft; /** Changes on top of the latest draft: a photo arrives a moment after it is picked. */ onDraft: (change: (d: Draft) => Draft) => void; nameLocked: boolean; /** Returns what went wrong, or null. */ onSave: () => string | null; onCancel: () => void }) {
-  const { look } = draft
-  const [wrong, setWrong] = useState<string | null>(null)
-  const head = useRef<HTMLHeadingElement>(null)
-  useEffect(() => head.current?.focus({ preventScroll: true }), [])
-  const cancelRef = useRef(onCancel)
-  cancelRef.current = onCancel
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cancelRef.current()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  const set = (l: Partial<RiderLook>) => onDraft((d) => ({ ...d, look: { ...d.look, ...l } }))
-  return (
-    <form
-      className="pg-editor"
-      role="dialog"
-      aria-label="Edit profile"
-      onSubmit={(e) => {
-        e.preventDefault()
-        setWrong(onSave())
-      }}
-    >
-      <div>
-        <h2 ref={head} tabIndex={-1}>
-          Edit profile
-        </h2>
-        <JerseyPicker value={look} onChange={set} />
-        <BikePicker value={look} onChange={set} />
-        <PicturePicker value={look} onChange={set} photo={draft.photo} onPhoto={(photo) => onDraft((d) => ({ ...d, photo, look: { ...d.look, pic: 'photo' } }))} />
-        <label className="pg-field">
-          <span>
-            Name {nameLocked && <em>Locked while you ride</em>}
-          </span>
-          <input value={draft.name} maxLength={MAX_RIDER_NAME_CHARS} autoComplete="given-name" disabled={nameLocked} onChange={(e) => {
-            const name = e.target.value
-            onDraft((d) => ({ ...d, name }))
-          }} />
-        </label>
-        <label className="pg-field">
-          <span>
-            About you <em>{MAX_ABOUT_CHARS - look.about.length} left</em>
-          </span>
-          <textarea rows={3} value={look.about} maxLength={MAX_ABOUT_CHARS} placeholder="What are you riding for?" onChange={(e) => set({ about: e.target.value })} />
-        </label>
-        <label className="pg-field">
-          <span>Where you ride</span>
-          <input value={look.place} maxLength={MAX_PLACE_CHARS} autoComplete="off" onChange={(e) => set({ place: e.target.value })} />
-        </label>
-        <p className="pg-pick-note">A friend you ride with sees your name, picture, jersey and bike. Nobody else sees any of it.</p>
-      </div>
-      <footer>
-        <p role="alert">{wrong}</p>
-        <button type="submit" className="pg-cta">
-          Save
-        </button>
-        <button type="button" className="pg-ghost" onClick={onCancel}>
-          Cancel
-        </button>
-      </footer>
-    </form>
-  )
-}
 
 // --- The road so far ---
 

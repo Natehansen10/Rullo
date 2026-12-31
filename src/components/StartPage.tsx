@@ -20,7 +20,7 @@ import { heroCover } from '../lib/covers'
 import { loadHistory, peekHistory, type RideSummary } from '../lib/history'
 import { LB_TO_KG, METERS_PER_MILE } from '../lib/physics'
 import { hasSavedProfile, PROFILE_LIMITS, riderParams } from '../lib/profile'
-import { saveLook, savedLook, type Outfit } from '../lib/riderLook'
+import { hasPortrait, photoOf, saveLook, savedLook, type Outfit } from '../lib/riderLook'
 import { finding, previewRide, type Preview } from '../lib/ridePreview'
 import type { RideSnapshot, WorkoutOption } from '../lib/ride'
 import { ghostsOn, prefersLessMotion, setGhostsOn } from '../lib/rideView'
@@ -392,7 +392,7 @@ function NameStep({ start, known, taken, onType, go }: { start: string; /** Thei
       </div>}
       <div className="st-look">
         <JerseyPicker value={look} onChange={pick} />
-        <PicturePicker value={look} onChange={pick} photo={photo} onPhoto={(url) => setFull(!wear({ pic: 'photo' }, url))} />
+        <PicturePicker value={look} onChange={pick} photo={photoOf({ look, photo })} portrait={hasPortrait(look) ? photo : null} onPhoto={(url) => setFull(!wear({ pic: 'photo' }, url))} />
         {full && <p role="alert">This browser has no room to keep that.</p>}
       </div>
       {go('Next', !kept.name.trim())}

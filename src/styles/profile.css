@@ -5,6 +5,8 @@
  */
 
 /* ---- The rider on the road ---- */
+/* The page's first part can be taller than the window. --me-fold: from its foot up to where the window ends, so Save is always in sight. */
+.pg-me { --me-panel: 432px; --me-fold: calc(100% - 100svh); }
 .pg-me-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; height: max(720px, 100svh); overflow: clip; background: var(--pg-ink); }
 .pg-me-pic { position: absolute; inset: 0; z-index: -2; container-type: size; animation: pg-arrive 1400ms var(--ww-ease) both; }
 /* The picture covers the window and keeps its shape, so the rider can be laid on the road in percent. */
@@ -18,19 +20,31 @@
   animation: pg-dress 500ms var(--ww-ease);
 }
 @keyframes pg-dress { from { opacity: 0; } }
-.pg-me-veil {
-  position: absolute; inset: 0; z-index: -1; transition: opacity var(--ww-dur-layout);
+/* The top is under the menu. The foot and the side are under the name and the numbers, and lift while the rider is live. */
+.pg-me-veil { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--pg-ink) 56%, transparent), transparent 20%); }
+.pg-me-veil::after {
+  content: ''; position: absolute; inset: 0; transition: opacity 600ms var(--ww-ease);
   background:
-    linear-gradient(color-mix(in srgb, var(--pg-ink) 56%, transparent), transparent 20%),
     linear-gradient(to top, var(--pg-ink) 3%, color-mix(in srgb, var(--pg-ink) 66%, transparent) 17%, transparent 44%),
     linear-gradient(to right, color-mix(in srgb, var(--pg-ink) 62%, transparent), transparent 52%);
 }
-.pg-me-veil[data-light='night'] {
+.pg-me-veil[data-light='night'] { background: linear-gradient(color-mix(in srgb, var(--pg-ink) 32%, transparent), transparent 20%); }
+.pg-me-veil[data-light='night']::after {
   background:
-    linear-gradient(color-mix(in srgb, var(--pg-ink) 32%, transparent), transparent 20%),
     linear-gradient(to top, var(--pg-ink) 3%, color-mix(in srgb, var(--pg-ink) 60%, transparent) 17%, transparent 44%),
     linear-gradient(to right, color-mix(in srgb, var(--pg-ink) 46%, transparent), transparent 52%);
 }
+.pg-me[data-live] .pg-me-veil::after { opacity: 0; }
+/* The live rider (LiveRider.tsx) stands over their picture. Drag to turn them. */
+.pg-me-live { position: absolute; inset: 0; z-index: -2; pointer-events: none; touch-action: pan-y; }
+.pg-me-live[data-on] { pointer-events: auto; cursor: grab; }
+.pg-me-live[data-on]:active { cursor: grabbing; }
+.pg-me-live canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+:is(.pg-me-turn, .pg-me-wait:not(:empty)) { position: absolute; bottom: calc(var(--me-fold) + 24px); left: calc(var(--pg-pad) + var(--me-panel)); right: 0; z-index: 4; display: flex; align-items: center; width: fit-content; height: 48px; margin-inline: auto; border-radius: 24px; font-size: 15px; font-weight: 600; background: color-mix(in srgb, var(--pg-ink) 80%, transparent); animation: ww-fade-in var(--ww-dur-base) var(--ww-ease) both; }
+.pg-me-wait:not(:empty) { padding: 0 22px; }
+.pg-me-turn button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 24px; cursor: pointer; transition: background-color var(--ww-dur-fast); }
+.pg-me-turn button:hover { background: var(--ww-raised); }
+.pg-me-turn button:active svg { scale: 0.86; }
 .pg-me-copy { display: grid; justify-items: start; gap: 16px; padding: 0 var(--pg-pad) 34px; }
 .pg-me h1 { max-width: 60vw; font-size: clamp(88px, 13.5vw, 230px); line-height: 0.82; padding-bottom: 0.06em; }
 .pg-me h1[data-long] { font-size: clamp(56px, 7.4vw, 128px); line-height: 0.92; }
@@ -38,10 +52,15 @@
 .pg-me[data-editing] .pg-strip { visibility: hidden; }
 
 /* ---- The editor: beside the rider, or under them on a phone ---- */
-.pg-editor { position: absolute; top: 96px; bottom: 24px; left: var(--pg-pad); z-index: 6; display: flex; flex-direction: column; width: 432px; border-radius: 24px; background: color-mix(in srgb, var(--pg-ink) 88%, transparent); animation: pg-editor 280ms var(--ww-ease); }
+.pg-editor { position: absolute; top: 96px; bottom: calc(var(--me-fold) + 24px); left: var(--pg-pad); z-index: 6; display: flex; flex-direction: column; width: var(--me-panel); min-height: 320px; border-radius: 24px; background: color-mix(in srgb, var(--pg-ink) 88%, transparent); animation: pg-editor 280ms var(--ww-ease); }
 @keyframes pg-editor { from { translate: 0 14px; opacity: 0; } }
-.pg-editor > div { display: grid; flex: 1; align-content: start; gap: 22px; overflow-y: auto; padding: 24px 24px 12px; }
+.pg-editor header { padding: 20px 24px 0; }
 .pg-editor h2:focus { outline: none; }
+.pg-editor [role='tablist'] { display: flex; gap: 24px; margin-top: 10px; border-bottom: 1px solid var(--ww-line); }
+.pg-editor [role='tab'] { height: 44px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 16px; font-weight: 700; color: var(--ww-fg-muted); cursor: pointer; transition: color var(--ww-dur-fast), border-color var(--ww-dur-fast); }
+.pg-editor [role='tab']:hover { color: var(--ww-fg); }
+.pg-editor [role='tab'][aria-selected='true'] { border-color: var(--ww-fg); color: var(--ww-fg); }
+.pg-editor > div { display: grid; flex: 1; align-content: start; gap: 22px; overflow: hidden auto; padding: 20px 24px 16px; scrollbar-width: thin; scrollbar-color: var(--ww-line) transparent; animation: ww-fade-in var(--ww-dur-base) var(--ww-ease); }
 .pg-editor footer { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px 24px 22px; }
 .pg-editor footer p { width: 100%; font-size: 14px; font-weight: 600; }
 .pg-editor footer p:empty { display: none; }
@@ -54,23 +73,35 @@
 .pg-pick-note { font-size: 14px; line-height: 1.45; color: var(--ww-fg-muted); }
 .pg-pics + .pg-pick-note:empty { display: none; }
 .pg-pics + .pg-pick-note { margin-top: 12px; color: var(--ww-fg); }
-.pg-kits { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin-top: 12px; }
-.pg-kits button { aspect-ratio: 1; border-radius: 50%; cursor: pointer; transition: scale 200ms var(--ww-ease); }
-.pg-kits i { display: block; height: 100%; border-radius: 50%; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--ww-fg) 22%, transparent); }
-.pg-bikes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.pg-bikes button { height: 40px; padding: 0 18px; border-radius: 20px; font-size: 14px; font-weight: 600; background: var(--ww-raised); cursor: pointer; }
-.pg-bikes button:hover { background: var(--ww-line); }
-.pg-bikes [aria-pressed='true'] { background: var(--ww-fg); color: var(--pg-ink); }
+/* Colors. The space around a dot is part of its button, and has room for its ring. */
+.pg-dots { display: grid; grid-template-columns: repeat(8, minmax(0, 49px)); margin: 8px -4px -4px; }
+.pg-dots button { aspect-ratio: 1; padding: 4px; border-radius: 50%; cursor: pointer; transition: scale 200ms var(--ww-ease); }
+.pg-dots i { display: block; height: 100%; border-radius: 50%; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--ww-fg) 22%, transparent); }
+.pg-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pg-pills + .pg-pills { margin-top: 8px; }
+.pg-pills button { height: 40px; padding: 0 18px; border-radius: 20px; font-size: 14px; font-weight: 600; background: var(--ww-raised); cursor: pointer; transition: background-color var(--ww-dur-fast); }
+.pg-pills button:hover { background: var(--ww-line); }
+.pg-pills [aria-pressed='true'] { background: var(--ww-fg); color: var(--pg-ink); }
+/* Shapes, each a small picture with its name. */
+.pg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 10px; margin-top: 12px; }
+.pg-tiles button { display: grid; align-content: start; gap: 7px; font-size: 13px; font-weight: 500; line-height: 1.2; text-align: center; color: var(--ww-fg-muted); cursor: pointer; }
+.pg-tiles img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; background: var(--ww-raised); transition: scale 200ms var(--ww-ease); }
+.pg-tiles button:hover, .pg-tiles [aria-pressed='true'] { color: var(--ww-fg); }
+.pg-tiles button:hover img { scale: 1.04; }
+.pg-tiles button:active img { scale: 0.97; }
+.pg-tiles [aria-pressed='true'] { font-weight: 700; }
 .pg-pics { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px 8px; margin-top: 14px; }
 .pg-pics :is(button, label) { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--ww-raised); cursor: pointer; transition: scale 200ms var(--ww-ease); }
 .pg-pics img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; }
 .pg-pics svg { width: 24px; }
 .pg-pics input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .pg-pics input::file-selector-button { cursor: pointer; }
-:is(.pg-kits, .pg-pics) :is(button, label):hover { scale: 1.07; }
-:is(.pg-kits, .pg-pics) :is(button, label):active { scale: 0.95; }
-:is(.pg-kits button[aria-pressed='true'], .pg-pics button[aria-pressed='true'], .pg-pics label[data-on]) { outline: 3px solid var(--ww-fg); outline-offset: 3px; }
-:is(.pg-kits button, .pg-pics button):focus-visible, .pg-pics label:has(:focus-visible) { outline: 3px dashed var(--ww-fg); outline-offset: 3px; }
+:is(.pg-dots, .pg-pics) :is(button, label):hover { scale: 1.07; }
+:is(.pg-dots, .pg-pics) :is(button, label):active { scale: 0.95; }
+/* One ring for what is picked, wherever the picture of it is. */
+:is(.pg-dots [aria-pressed='true'] i, .pg-tiles [aria-pressed='true'] img, .pg-pics [aria-pressed='true'], .pg-pics [data-on]) { outline: 2px solid var(--ww-fg); outline-offset: 2px; }
+:is(.pg-dots, .pg-tiles) button:focus-visible { outline: none; }
+:is(.pg-dots button:focus-visible i, .pg-tiles button:focus-visible img, .pg-pics button:focus-visible, .pg-pics label:has(:focus-visible)) { outline: 3px dashed var(--ww-fg); outline-offset: 2px; }
 .pg-field { display: block; font-size: 15px; font-weight: 700; }
 .pg-field span { display: flex; justify-content: space-between; }
 .pg-field em { font-style: normal; font-weight: 400; color: var(--ww-fg-muted); }
@@ -128,37 +159,49 @@
 .pg-me-set span { grid-column: 1 / -1; font-size: 14px; color: var(--ww-fg-muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .pg-me-pic, .pg-me-pic .pg-me-rider, .pg-editor { animation: none; }
-  .pg-kits button, .pg-pics :is(button, label), .pg-me-set :is(a, svg) { transition: none; }
+  .pg-me-pic, .pg-me-pic .pg-me-rider, .pg-editor, .pg-editor > div, .pg-me-turn, .pg-me-wait:not(:empty) { animation: none; }
+  .pg-me-veil::after, .pg-dots button, .pg-tiles img, .pg-pics :is(button, label), .pg-me-set :is(a, svg) { transition: none; }
 }
 @media (max-width: 1100px) {
   .pg-me-set { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 860px) {
+  .pg-me { --me-sheet: max(52svh, 330px); }
   .pg-me-hero { height: max(700px, 100svh); }
   /* A picture of its own, taller than wide, with the rider in the middle. */
   .pg-me-pic > div { --w: max(100cqw, 55.72cqh); top: 0; left: calc((100cqw - var(--w)) / 2); aspect-ratio: 1300 / 2333; }
   .pg-me-pic .pg-me-rider { inset: 16.717% auto auto 32%; width: 50%; height: 53.065%; }
   .pg-me-pic > div { height: calc(var(--w) * 2333 / 1300); }
-  .pg-me-veil,
-  .pg-me-veil[data-light='night'] {
-    background:
-      linear-gradient(color-mix(in srgb, var(--pg-ink) 56%, transparent), transparent 20%),
-      linear-gradient(to top, var(--pg-ink) 14%, color-mix(in srgb, var(--pg-ink) 74%, transparent) 38%, transparent 62%);
-  }
+  .pg-me-veil:is(*, [data-light='night']) { background: linear-gradient(color-mix(in srgb, var(--pg-ink) 56%, transparent), transparent 20%); }
+  .pg-me-veil:is(*, [data-light='night'])::after { background: linear-gradient(to top, var(--pg-ink) 14%, color-mix(in srgb, var(--pg-ink) 74%, transparent) 38%, transparent 62%); }
   .pg-me-copy { gap: 12px; padding-bottom: 22px; }
   .pg-me h1 { max-width: 100%; }
   .pg-me-copy > p { font-size: 17px; }
   .pg-me .pg-strip { gap: 14px; padding-bottom: 20px; }
   .pg-me .pg-strip b { font-size: 27px; }
   .pg-me .pg-body { gap: 44px; }
-  .pg-editor { inset: auto 0 0; width: auto; height: 52%; border-radius: 24px 24px 0 0; background: var(--ww-surface); }
-  .pg-editor > div { padding: 20px 20px 8px; }
+  .pg-editor { inset: auto 0 var(--me-fold); width: auto; height: var(--me-sheet); border-radius: 24px 24px 0 0; background: var(--ww-surface); }
+  .pg-editor h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pg-editor header { padding: 8px 20px 0; }
+  .pg-editor [role='tablist'] { margin-top: 0; }
+  .pg-editor > div { padding: 18px 20px 12px; }
   .pg-editor footer { padding: 12px 20px 18px; }
+  .pg-editor .pg-cta { flex: 1; }
+  .pg-pills button { height: 44px; border-radius: 22px; }
+  :is(.pg-me-turn, .pg-me-wait:not(:empty)) { bottom: calc(var(--me-fold) + var(--me-sheet) + 12px); left: 0; }
+  /* The rider has the room over the sheet. A ride that is on keeps the bar: it says whether the trainer is connected. */
+  .pg-app:has(.pg-me[data-editing='free']) .pg-top { display: none; }
+  .pg-me[data-editing='free'] .pg-me-veil { opacity: 0; }
   .pg-pics { grid-template-columns: repeat(6, 1fr); }
   .pg-me-two, .pg-me-rides { grid-template-columns: minmax(0, 1fr); }
   .pg-me-rides .pg-card:nth-child(n + 2) { display: none; }
   .pg-panel { padding: 20px; }
+}
+/* A phone on its side: beside them again. */
+@media (max-width: 860px) and (max-height: 500px) {
+  .pg-me { --me-panel: min(54vw, 432px); }
+  .pg-editor { inset: 0 auto var(--me-fold) 0; width: var(--me-panel); height: auto; min-height: 0; border-radius: 0 24px 24px 0; }
+  :is(.pg-me-turn, .pg-me-wait:not(:empty)) { bottom: calc(var(--me-fold) + 12px); left: var(--me-panel); }
 }
 @media (max-width: 560px) {
   .pg-me-set { grid-template-columns: 1fr; }

@@ -3,8 +3,8 @@
  * and the first setup can both use them. Each is controlled: it is given an
  * outfit and hands back the next one. Saving is `saveLook` in lib/riderLook.
  */
-import { useState } from 'react'
-import { BIKE_LABEL, BIKES, faceUrl, ICONS, iconUrl, KIT_LABEL, KITS, photoFrom, type Outfit } from '../lib/riderLook'
+import { useState, type ReactNode } from 'react'
+import { BIKE_LABEL, BIKES, CHOICE_LABEL, CHOICES, faceUrl, ICONS, iconUrl, KIT_LABEL, KITS, partUrl, photoFrom, type Choice, type Choices, type Outfit } from '../lib/riderLook'
 
 interface PickProps {
   value: Outfit
@@ -16,39 +16,129 @@ export function RiderFace({ outfit, photo, size, label = '' }: { outfit: Outfit;
   return <img className="pg-face" src={faceUrl(outfit, photo)} width={size} height={size} alt={label} draggable={false} />
 }
 
+/** A choice with its name over it, and in words what is picked when the choices are only colors. */
+function Pick({ label, said, children }: { label: string; said?: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="pg-pick-label">
+        {label} {said && <em>{said}</em>}
+      </p>
+      {children}
+    </div>
+  )
+}
+const Dot = ({ label, on, paint, onPick }: { label: string; on: boolean; paint: string; onPick: () => void }) => (
+  <button type="button" aria-label={label} title={label} aria-pressed={on} onClick={onPick}>
+    <i style={{ background: paint }} />
+  </button>
+)
+
 export function JerseyPicker({ value, onChange }: PickProps) {
   return (
-    <div role="group" aria-label="Jersey">
-      <p className="pg-pick-label">
-        Jersey <em>{KIT_LABEL[value.kit]}</em>
-      </p>
-      <div className="pg-kits">
+    <Pick label="Jersey" said={KIT_LABEL[value.kit]}>
+      <div className="pg-dots">
         {KITS.map((kit) => (
-          <button key={kit} type="button" aria-label={KIT_LABEL[kit]} title={KIT_LABEL[kit]} aria-pressed={kit === value.kit} onClick={() => onChange({ ...value, kit })}>
-            <i style={{ background: `linear-gradient(var(--ww-kit-${kit}) 44%, var(--ww-kit-${kit}-trim) 44% 62%, var(--ww-kit-${kit}) 62%)` }} />
-          </button>
+          <Dot
+            key={kit}
+            label={KIT_LABEL[kit]}
+            on={kit === value.kit}
+            paint={`linear-gradient(var(--ww-kit-${kit}) 44%, var(--ww-kit-${kit}-trim) 44% 62%, var(--ww-kit-${kit}) 62%)`}
+            onPick={() => onChange({ ...value, kit })}
+          />
         ))}
       </div>
-    </div>
+    </Pick>
   )
 }
 
 export function BikePicker({ value, onChange }: PickProps) {
   return (
-    <div role="group" aria-label="Bike">
-      <p className="pg-pick-label">Bike</p>
-      <div className="pg-bikes">
+    <Pick label="Color">
+      <div className="pg-pills">
         {BIKES.map((bike) => (
           <button key={bike} type="button" aria-pressed={bike === value.bike} onClick={() => onChange({ ...value, bike })}>
             {BIKE_LABEL[bike]}
           </button>
         ))}
       </div>
-    </div>
+    </Pick>
   )
 }
 
-export function PicturePicker({ value, onChange, photo, onPhoto }: PickProps & { photo: string | null; /** The photo is read: keep it, and set `pic` to 'photo'. Update from the latest state, reading takes a moment. */ onPhoto: (url: string) => void }) {
+export type PickChoice = (choice: Choice, v: string) => void
+interface ChoiceProps<K extends Choice = Choice> {
+  label: string
+  of: K
+  value: Choices
+  onPick: PickChoice
+}
+const wordOf = (k: Choice, v: string): string => (CHOICE_LABEL[k] as Record<string, string>)[v]
+const allOf = (k: Choice): readonly string[] => CHOICES[k]
+
+/** Told apart by their names. `and`: a second choice about the same thing, under the first. */
+export function WordPicker({ label, of, and, value, onPick }: ChoiceProps & { and?: Choice }) {
+  return (
+    <Pick label={label}>
+      {[of, ...(and ? [and] : [])].map((k) => (
+        <div key={k} className="pg-pills">
+          {allOf(k).map((v) => (
+            <button key={v} type="button" aria-pressed={v === value[k]} onClick={() => onPick(k, v)}>
+              {wordOf(k, v)}
+            </button>
+          ))}
+        </div>
+      ))}
+    </Pick>
+  )
+}
+
+/** Told apart by their shape: a small picture of each (public/riders/parts, shot by scripts/riders). */
+export function ShapePicker({ label, of, value, onPick }: ChoiceProps) {
+  return (
+    <Pick label={label}>
+      <div className="pg-tiles">
+        {allOf(of).map((v) => (
+          <button key={v} type="button" aria-pressed={v === value[of]} onClick={() => onPick(of, v)}>
+            <img src={partUrl(of, v)} width={160} height={160} alt="" draggable={false} />
+            {wordOf(of, v)}
+          </button>
+        ))}
+      </div>
+    </Pick>
+  )
+}
+
+const PAINT = {
+  hairColor: (v: string) => `var(--ww-hair-${v})`,
+  skin: (v: string) => `var(--ww-skin-${v})`,
+  eyes: (v: string) => `var(--ww-eyes-${v})`,
+  // Glass catches the light in one corner. No glasses: a line across.
+  lens: (v: string) =>
+    v === 'off'
+      ? 'linear-gradient(135deg, transparent 47%, var(--ww-fg-muted) 47% 53%, transparent 53%)'
+      : `linear-gradient(150deg, color-mix(in srgb, var(--ww-lens-${v}) 45%, var(--ww-fg)), var(--ww-lens-${v}) 60%)`,
+}
+/** Told apart by their color. */
+export function ColorPicker({ label, of, value, onPick }: ChoiceProps<keyof typeof PAINT>) {
+  return (
+    <Pick label={label} said={of === 'skin' ? undefined : wordOf(of, value[of])}>
+      <div className="pg-dots">
+        {allOf(of).map((v) => (
+          <Dot key={v} label={wordOf(of, v)} on={v === value[of]} paint={PAINT[of](v)} onPick={() => onPick(of, v)} />
+        ))}
+      </div>
+    </Pick>
+  )
+}
+
+interface PicturePickerProps extends PickProps {
+  photo: string | null
+  /** A portrait of their rider as they look now, when there is one. */
+  portrait?: string | null
+  /** The photo is read: keep it, and set `pic` to 'photo'. Update from the latest state, reading takes a moment. */
+  onPhoto: (url: string) => void
+}
+export function PicturePicker({ value, onChange, photo, portrait = null, onPhoto }: PicturePickerProps) {
   const [bad, setBad] = useState(false)
   const take = (f: File | undefined) => {
     if (!f) return
@@ -89,7 +179,7 @@ export function PicturePicker({ value, onChange, photo, onPhoto }: PickProps & {
             aria-pressed={pic === value.pic}
             onClick={() => onChange({ ...value, pic })}
           >
-            <img src={pic === 'rider' ? faceUrl({ ...value, pic }, null) : iconUrl(pic)} alt="" draggable={false} />
+            <img src={pic === 'rider' ? faceUrl({ ...value, pic }, portrait) : iconUrl(pic)} alt="" draggable={false} />
           </button>
         ))}
       </div>

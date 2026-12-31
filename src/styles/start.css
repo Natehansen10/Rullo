@@ -110,6 +110,7 @@
 .st-look { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; width: 440px; }
 .st-look > p { margin: 0; font-weight: 600; color: var(--ww-state-under); }
 .st-look .pg-pick-label { margin: 0; font-size: 14px; }
+.st-look .pg-dots { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .st-panel .st-who { max-width: 54vw; overflow-wrap: anywhere; }
 .st-big { display: flex; align-items: baseline; gap: 14px; font-size: clamp(96px, 13vw, 210px); font-weight: 700; font-stretch: 112%; line-height: 0.86; letter-spacing: -0.05em; }
 .st-big small { font-size: 24px; font-weight: 600; font-stretch: 100%; letter-spacing: 0; }

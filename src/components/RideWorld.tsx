@@ -3,7 +3,7 @@ import { INTERVAL_HEADS_UP_S, POWER_ZONE_COLOR } from '../config'
 import { ride } from '../hooks/useRide'
 import { useRiderLook } from '../hooks/useRiderLook'
 import { useTogether } from '../hooks/useTogether'
-import { besideMe, dressOf } from '../lib/riderLook'
+import { besideMe, dressOf, outfitKey } from '../lib/riderLook'
 import { together } from '../lib/together'
 import { loadPastRides, type PastRide } from '../lib/chase'
 import { aheadOf, elevationAt, profilePoints, type Course } from '../lib/course'
@@ -108,10 +108,10 @@ export function RideWorld(p: RideWorldProps) {
   const [shared, setShared] = useState(inRoom)
   if (inRoom && !shared) setShared(true)
 
-  // The rider's own jersey and bike, and the friend's.
+  // How the rider looks, and the friend.
   const { look } = useRiderLook()
   const theirs = t.friend?.outfit
-  const worn = `${look.kit} ${look.bike} ${theirs?.kit} ${theirs?.bike}`
+  const worn = `${outfitKey(look)} ${theirs ? outfitKey(theirs) : ''}`
   const dressRef = useRef<((stage: typeof Stage) => void) | null>(null)
   dressRef.current = (stage) => stage.dress(dressOf(look), theirs ? dressOf(besideMe(theirs, look)) : null)
   useEffect(() => {
@@ -172,7 +172,7 @@ export function RideWorld(p: RideWorldProps) {
         // Another course: the effect above is about to show it.
         if ((now.course?.course ?? null) !== course) return
         const still = now.phase !== 'riding' || now.paused || now.stale
-        stageRef.current?.follow(rideM(now), still ? 0 : (now.cadenceRpm ?? 0), now.elapsedMs / 1000)
+        stageRef.current?.follow(rideM(now), still ? 0 : (now.cadenceRpm ?? 0), now.elapsedMs / 1000, still ? 0 : now.powerW === null ? null : now.powerW / now.profile.ftpW)
         const z = zoneRef.current
         if (!still && z && hostRef.current)
           stageRef.current?.mark(rideM(now), now.powerW ?? 0, getComputedStyle(hostRef.current).getPropertyValue(`--ww-z${z}`).trim())
@@ -282,6 +282,9 @@ export function RideWorld(p: RideWorldProps) {
   const watts = !dimLive && s.powerW !== null ? String(s.powerW) : live(s) && s.powerW !== null ? String(s.powerW) : EMPTY
   const tint = dimLive || s.powerW === null ? 'var(--ww-fg-subtle)' : POWER_ZONE_COLOR && zone ? `var(--ww-z${zone})` : 'var(--ww-fg)'
   const rideDim = dimRide && s.phase !== 'ended'
+  const time = elapsed(s.elapsedMs)
+  // The computer on the rider's bars says the same as the page.
+  useEffect(() => stageRef.current?.say(watts, time), [watts, time, stageUp])
   const far = s.course ? `${s.course.positionMi.toFixed(1)} of ${(s.course.course.lengthM / METERS_PER_MILE).toFixed(1)} mi` : null
 
   return (
@@ -305,7 +308,7 @@ export function RideWorld(p: RideWorldProps) {
         </div>
         <div className="ww-world-timeline ww-world-panel">
           <div className={`grid gap-1 ${rideDim ? 'text-fg-muted' : ''}`}>
-            <span className="ww-num ww-world-time">{elapsed(s.elapsedMs)}</span>
+            <span className="ww-num ww-world-time">{time}</span>
             <span className="ww-world-label ww-world-sofar">
               {s.distanceMi.toFixed(2)} mi · {s.soFar?.kcal ?? 0} cal
             </span>

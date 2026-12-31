@@ -11,8 +11,10 @@
  */
 import type { Course } from '../lib/course'
 import { landInTime } from '../lib/map/aroundCourse'
+import { Crank } from './figure/habits'
+import { roadShapes, type Shapes } from './figure/load'
+import type { Dress } from './figure/look'
 import type { FriendNow } from './friend'
-import type { Dress } from './rider'
 import type { GhostLook } from './ghosts'
 import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, rememberDetail, rememberedDetail } from './detail'
 import { Follower } from './follow'
@@ -25,6 +27,8 @@ import { World } from './world'
 
 /** The longest the loading screen waits for the real land around the road. */
 const LAND_WAIT_MS = 3000
+/** And for the shapes of the rider. After that a plain one rides. */
+const RIDER_WAIT_MS = 8000
 const AWAY_MS = 5 * 60_000
 /** No frame for this long means the window was hidden, not slow. */
 const AWAY_FRAME_MS = 3000
@@ -74,6 +78,19 @@ export interface StageEvents {
   slow(): void
 }
 
+/** The rider's shapes, asked for twice at most, or null when they are not here in time. */
+async function riderInTime(): Promise<Shapes | null> {
+  const late = new Promise<null>((r) => setTimeout(() => r(null), RIDER_WAIT_MS))
+  try {
+    const shapes = await Promise.race([roadShapes().catch(() => roadShapes()), late])
+    if (!shapes) console.error('The rider did not load in time. The plain one rides.')
+    return shapes
+  } catch (err) {
+    console.error('The rider did not load. The plain one rides:', err)
+    return null
+  }
+}
+
 class Stage {
   private canvas: HTMLCanvasElement | null = null
   private world: World | null = null
@@ -104,14 +121,16 @@ class Stage {
   private mine = ''
   private worn: { mine: Dress; friend: Dress | null } | null = null
   private cadence = 0
-  /** The cadence the legs turn at: it follows the readings instead of jumping with them. */
-  private spin = 0
+  /** Power as a share of FTP, or null when it is not known. */
+  private effort: number | null = null
+  private readonly crank = new Crank()
+  /** What the computer on the bars says. */
+  private told: [string, string] = ['--', '0:00']
   private dropping = false
   /** The ride so far, a reading every meter or more, to light the road again after the world is rebuilt. */
   private marks: { m: number; watts: number; color: THREE.Color }[] = []
   private readonly times = new Float32Array(TIMED)
   private timed = 0
-  private phase = 0
   private lastFrame = 0
   private lastS = 0
   private lastM = 0
@@ -172,9 +191,10 @@ class Stage {
     if (this.road) this.world?.mark(this.road.fromRide(rideM), watts, mark.color)
   }
 
-  /** The ride moved, or did not. Called on every snapshot. */
-  follow(rideM: number, cadenceRpm: number, elapsedS: number): void {
+  /** The ride moved, or did not. Called on every snapshot. effort: power as a share of FTP, or null when it is not known. */
+  follow(rideM: number, cadenceRpm: number, elapsedS: number, effort: number | null): void {
     this.cadence = cadenceRpm
+    this.effort = effort
     const now = performance.now()
     // Only with the place: the clock alone would run ahead of it between readings.
     if (this.ready && rideM !== this.follower.latest) {
@@ -207,6 +227,12 @@ class Stage {
   dress(mine: Dress, friend: Dress | null): void {
     this.worn = { mine, friend }
     this.world?.dress(mine, friend)
+  }
+
+  /** The computer on the bars shows what the page does. */
+  say(watts: string, time: string): void {
+    this.told = [watts, time]
+    this.world?.rider.say(watts, time)
   }
 
   /** Swing round to see the road behind for a few seconds, or back again. */
@@ -277,12 +303,13 @@ class Stage {
       canvas.addEventListener('webglcontextlost', this.lost)
       this.canvas = canvas
       // Asked for when the road was picked. Not here yet: a moment more, then the land is made up. The ride goes on meanwhile.
-      const real = await landInTime(course, LAND_WAIT_MS)
+      const [real, shapes] = await Promise.all([landInTime(course, LAND_WAIT_MS), riderInTime()])
       if (job !== this.job || !this.host) return
       this.road = makeRoad(course)
       this.course = course
       this.met = this.meet
-      this.world = new World(canvas, this.road, this.light, this.meet && { at: this.road.fromRide(this.meet.startM), color: this.meet.color, mine: this.meet.mine }, real)
+      this.world = new World(canvas, this.road, this.light, this.meet && { at: this.road.fromRide(this.meet.startM), color: this.meet.color, mine: this.meet.mine }, real, shapes)
+      this.world.rider.say(...this.told)
       if (this.worn) this.world.dress(this.worn.mine, this.worn.friend)
       this.world.director.atLine = this.waiting
       this.world.director.calm = prefersLessMotion()
@@ -314,7 +341,7 @@ class Stage {
       })
       if (!done || job !== this.job) return
       if (!this.warmed) {
-        await world.warm()
+        await world.warm(true)
         if (job !== this.job) return
         this.warmed = true
         this.events?.progress(0.95)
@@ -359,7 +386,8 @@ class Stage {
       world.setDetail(DETAILS[this.level])
     }
     this.tuned = true
-    if (this.level !== rememberedDetail()) rememberDetail(this.level)
+    // A computer that is still painting faces is slower than it will be: the next ride times it again.
+    if (this.level !== rememberedDetail() && !world.painting) rememberDetail(this.level)
   }
 
   private fail(err: unknown): void {
@@ -416,8 +444,7 @@ class Stage {
     if (dt > 0) this.v += ((s - this.lastS) / dt - this.v) * (1 - Math.exp(-dt * 4))
     this.lastS = s
     if (real > 0) this.times[this.timed++ % TIMED] = real
-    this.spin += (this.cadence - this.spin) * (1 - Math.exp(-dt * 3))
-    this.phase += (dt * this.spin * Math.PI * 2) / 60
+    const phase = this.crank.step(dt, this.cadence, world.rider.hold)
     // Before the draw, so the new size is drawn in this same frame.
     if (real < 500) this.pace(real / 1000)
     const played = this.clock.step(now, real) * 1000
@@ -425,11 +452,12 @@ class Stage {
       const t0 = performance.now()
       if (this.rivals.length) {
         const at = this.rivals.map((r) => r.ride.placeAt(played))
-        world.pack(at.map((m) => (m === null ? null : road.fromRide(m))), this.rivals.map((r) => r.ride.cadenceAt(played)), s, dt)
+        world.pack(at.map((m) => (m === null ? null : road.fromRide(m))), this.rivals.map((r) => r.ride.cadenceAt(played)), s, dt, now / 1000)
       }
       const f = this.friendNow
-      if (this.met) world.together(f && { ...f, place: road.fromRide(f.rideM) }, s, this.waiting, this.mine, dt)
-      world.frame(s, this.v, dt, now / 1000, Math.sin(this.phase) * Math.min(1, Math.max(0, this.v) / 4), this.phase)
+      if (this.met) world.together(f && { ...f, place: road.fromRide(f.rideM) }, this.waiting, this.mine, s, this.v, dt, now / 1000)
+      world.work = { rpm: this.cadence, effort: this.effort }
+      world.frame(s, this.v, dt, now / 1000, Math.sin(phase) * Math.min(1, Math.max(0, this.v) / 4), phase)
       this.cpu += (performance.now() - t0 - this.cpu) * 0.05
     } catch (err) {
       this.fail(err)

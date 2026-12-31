@@ -4,6 +4,8 @@
  */
 import * as THREE from 'three'
 import type { Daylight } from '../lib/daylight'
+import { Glass } from './figure/glass'
+import type { Shapes } from './figure/load'
 import { GLSL_NOISE, GLSL_SKY } from './glsl'
 import { lookGlsl } from './looks'
 import { clamp } from './noise'
@@ -32,7 +34,7 @@ const STREAK_M = 22
 
 class Ghost {
   readonly group = new THREE.Group()
-  private readonly rider: Rider
+  private readonly rider: Glass | Rider
   /** Its shape in depth only. Skipped far away, where nobody can see through a leg. */
   private readonly under: THREE.Mesh[] = []
   private readonly streak: THREE.Mesh
@@ -53,12 +55,21 @@ class Ghost {
     private readonly lane: number,
     look: GhostLook,
     order: number,
+    shapes: Shapes | null,
   ) {
     this.phase = order * 1.7
     this.own = { uColor: { value: look.color }, uShow: { value: 0 }, uFlash: { value: 0 }, uLift: { value: 0 } }
     const all = { ...uniforms, ...this.own }
     const night = style === 'night'
-    const vertex = 'varying vec3 vN,vRel; varying float vH; void main(){ vec4 w=modelMatrix*vec4(position,1.); vRel=w.xyz-cameraPosition; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; vH=gl_Position.y/gl_Position.w; }'
+    const vertex = `varying vec3 vN,vRel; varying float vH;
+      #include <skinning_pars_vertex>
+      void main(){
+      #include <beginnormal_vertex>
+      #include <begin_vertex>
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <skinning_vertex>
+      vec4 w=modelMatrix*vec4(transformed,1.); vRel=w.xyz-cameraPosition; vN=normalize(mat3(modelMatrix)*objectNormal); gl_Position=projectionMatrix*viewMatrix*w; vH=gl_Position.y/gl_Position.w; }`
     const glass = new THREE.ShaderMaterial({
       uniforms: all,
       transparent: true,
@@ -81,12 +92,13 @@ class Ghost {
       vertexShader: vertex,
       fragmentShader: 'varying vec3 vRel; uniform float uShow; void main(){ if(uShow<.05||length(vRel)<2.) discard; gl_FragColor=vec4(0.); }',
     })
-    this.rider = new Rider(glass, false, 1.8)
+    this.rider = shapes ? new Glass(shapes, glass) : new Rider(glass, false, 1.8)
     const meshes: THREE.Mesh[] = []
     this.rider.group.traverse((o) => o instanceof THREE.Mesh && meshes.push(o))
     for (const m of meshes) {
       m.renderOrder = 15 + order * 2
-      const under = new THREE.Mesh(m.geometry, shape)
+      const under = m instanceof THREE.SkinnedMesh ? new THREE.SkinnedMesh(m.geometry, shape) : new THREE.Mesh(m.geometry, shape)
+      if (m instanceof THREE.SkinnedMesh && under instanceof THREE.SkinnedMesh) under.bind(m.skeleton, m.bindMatrix)
       under.renderOrder = 14 + order * 2
       under.frustumCulled = false
       m.add(under)
@@ -136,7 +148,7 @@ class Ghost {
   }
 
   /** s: where it is along the road, or null when that ride has not begun or is over. me: where the rider is. */
-  step(s: number | null, me: number, dt: number, cadence: number): void {
+  step(s: number | null, me: number, dt: number, cadence: number, time: number): void {
     const last = this.s
     const far = s === null || Math.abs(s - me) > SEEN_M
     const { uShow, uFlash, uLift } = this.own
@@ -164,7 +176,7 @@ class Ghost {
     this.phase += ((dt * cadence * Math.PI * 2) / 60) * clamp(this.v / 2, 0, 1)
     g.position.set(x, q.y + 0.05, z)
     g.rotation.set(Math.atan((this.path.ele(at + 1) - this.path.ele(at - 1)) / 2), Math.atan2(-q.dx, -q.dz), 0, 'YXZ')
-    this.rider.pose(this.phase, at, clamp(this.v / 4, 0, 1))
+    this.rider.pose(this.phase, at, clamp(this.v / 4, 0, 1), time, clamp((this.v - 2) / 5, 0, 1))
     this.tag.position.set(x, q.y + 1.85, z)
 
     // From the back wheel along the road just ridden, so it bends with it.
@@ -228,20 +240,22 @@ export class Ghosts {
     private readonly uniforms: U,
     private readonly style: Daylight,
     private readonly path: Road,
+    /** The sculpted rider's, or null: then these are plain ones too. */
+    private readonly shapes: Shapes | null,
   ) {}
 
   /** Who rides along. Up to three. */
   set(looks: GhostLook[]): void {
     this.dispose()
     this.ready = false
-    this.all = looks.slice(0, LANES.length).map((l, i) => new Ghost(this.uniforms, this.style, this.path, LANES[i], l, i))
+    this.all = looks.slice(0, LANES.length).map((l, i) => new Ghost(this.uniforms, this.style, this.path, LANES[i], l, i, this.shapes))
     this.all.forEach((g) => this.group.add(g.group))
   }
   /** The ones riding now: another list after each `set`. */
   children(): readonly Ghost[] {
     return this.all
   }
-  step(places: readonly (number | null)[], cadences: readonly number[], me: number, dt: number, camera: THREE.Camera): void {
+  step(places: readonly (number | null)[], cadences: readonly number[], me: number, dt: number, time: number, camera: THREE.Camera): void {
     if (!this.ready) return
     // Nearest first: a tag that would cover a nearer one goes above it.
     const put: { x: number; y: number }[] = []
@@ -258,7 +272,7 @@ export class Ghosts {
       put.push({ x, y })
       g.lift = (y - y0) / TAG
     }
-    this.all.forEach((g, i) => g.step(places[i] ?? null, me, dt, cadences[i] ?? 0))
+    this.all.forEach((g, i) => g.step(places[i] ?? null, me, dt, cadences[i] ?? 0, time))
   }
   dispose(): void {
     for (const g of this.all) {

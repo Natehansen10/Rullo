@@ -75,8 +75,11 @@ export class Weather {
     return (this.cloud ?? 0) + Math.max(0, this.air.over) * 0.62
   }
 
+  /** It stays as it is, wherever they ride. */
+  still = false
   /** One step. y: height of the road under the rider. grade: rise over run just ahead. dt 0: settle at once. */
   step(y: number, grade: number, dt: number, calm: boolean): void {
+    if (this.still) return
     const a = this.air
     const ease = (from: number, to: number, seconds: number) => (dt === 0 ? to : from + (to - from) * (1 - Math.exp(-dt / seconds)))
     this.climbing = ease(this.climbing, grade > 0.012 ? 1 : 0, grade > 0.012 ? 14 : 22)
