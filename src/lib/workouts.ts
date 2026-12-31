@@ -22,18 +22,21 @@ async function loadBuiltinZwo(): Promise<Workout[]> {
   const res = await fetch(`${WORKOUTS_BASE}index.json`)
   if (!res.ok) throw new Error('Could not load the workout list.')
   const entries = (await res.json()) as BuiltinZwoEntry[]
-  const out: Workout[] = []
-  for (const e of entries) {
-    try {
-      const text = await (await fetch(WORKOUTS_BASE + e.file)).text()
-      const w = workoutFromZwo(text, e.id, e.file.replace(/\.zwo$/i, ''), 'builtin')
-      validateWorkout(w)
-      out.push(typeof e.tag === 'string' && e.tag ? { ...w, tag: e.tag.slice(0, 20) } : w)
-    } catch (err) {
-      console.error(`Workout ${e.id} failed to load:`, err)
-    }
-  }
-  return out
+  // All at once. One after another, each of these small files is a trip to the server that waits for the one before it.
+  const out = await Promise.all(
+    entries.map(async (e): Promise<Workout | null> => {
+      try {
+        const text = await (await fetch(WORKOUTS_BASE + e.file)).text()
+        const w = workoutFromZwo(text, e.id, e.file.replace(/\.zwo$/i, ''), 'builtin')
+        validateWorkout(w)
+        return typeof e.tag === 'string' && e.tag ? { ...w, tag: e.tag.slice(0, 20) } : w
+      } catch (err) {
+        console.error(`Workout ${e.id} failed to load:`, err)
+        return null
+      }
+    }),
+  )
+  return out.filter((w) => w !== null)
 }
 
 /** Parse and validate: a stored row is as untrusted as the file it came from. */

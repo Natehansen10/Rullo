@@ -27,6 +27,17 @@ export const LAST_DETAIL = DETAILS.length - 1
 /** A frame has 16.7 ms at 60 a second. Hills and woods cost more than the place that was timed, and the page needs some. */
 export const FRAME_BUDGET_MS = 10
 
+/** This much of a frame takes as long at every level: the rider, the trees, the shadows. */
+const ALWAYS = 0.3
+/** How many pixels a level draws in a window of this many. */
+const pixelsAt = (level: number, window: number) => Math.min(DETAILS[level].pixels, DETAILS[level].screen, window)
+/** A frame at this level took `ms`, and that is too long. The first level below it that should fit. */
+export function plainer(level: number, ms: number, window: number): number {
+  let to = level + 1
+  while (to < LAST_DETAIL && ms * (ALWAYS + (1 - ALWAYS) * (pixelsAt(to, window) / pixelsAt(level, window))) > FRAME_BUDGET_MS) to++
+  return to
+}
+
 /** What an earlier ride on this computer had to drop to. About the computer, not the rider, so it is not a rider's key. */
 const KEY = 'ww.world-detail'
 /** After this it may try more again: a laptop that was on battery may be plugged in. */

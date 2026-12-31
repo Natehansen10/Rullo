@@ -16,8 +16,8 @@ export const coverUrl = (id: string, light: Daylight, wide = false): string => `
 const cover4k = (id: string, light: Daylight) => `${import.meta.env.BASE_URL}covers/${light}/${id}-4k.webp`
 
 // The browser picks the file its screen can show. `src` comes last: a browser that sees it first may load it too.
-/** A full-window picture, for an `<img>`: 1920 px, or 4K on a large or dense screen. */
-export const heroCover = (id: string, light: Daylight) => ({ sizes: '100vw', srcSet: `${coverUrl(id, light, true)} 1920w, ${cover4k(id, light)} 3840w`, src: coverUrl(id, light, true) })
+/** A full-window picture, for an `<img>`: 1920 px, or 4K on a large or dense screen. It comes before the cards' pictures. React 18 knows the attribute in lowercase only. */
+export const heroCover = (id: string, light: Daylight) => ({ fetchpriority: 'high', sizes: '100vw', srcSet: `${coverUrl(id, light, true)} 1920w, ${cover4k(id, light)} 3840w`, src: coverUrl(id, light, true) })
 
 /** A card's picture, for an `<img>`: 800 px, or 1920 px where a card is drawn larger than that. A phone always gets the small one (260px, times 3), to load quickly. */
 export const cardCover = (id: string, light: Daylight) => ({ sizes: '(max-width: 700px) 260px, 24vw', srcSet: `${coverUrl(id, light)} 800w, ${coverUrl(id, light, true)} 1920w`, src: coverUrl(id, light) })

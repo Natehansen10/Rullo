@@ -114,20 +114,25 @@ export function unpack(file: ArrayBuffer): Shapes {
   return out
 }
 
-async function open(url: string): Promise<Shapes> {
+async function open(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url)
   if (!r.ok || !r.body) throw new Error(`The rider's shapes did not load (${r.status}).`)
-  return unpack(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
-const asked: { road?: Promise<Shapes>; close?: Promise<Shapes> } = {}
-/** Asks once and keeps the answer. A failure is forgotten, so the next ride tries again. */
-const once = (which: 'road' | 'close', url: string) =>
-  (asked[which] ??= open(url).catch((err: unknown) => {
-    delete asked[which]
-    throw err
-  }))
+/** Asks once and keeps the answer. A failure is forgotten, so the next one tries again. */
+export function once<T>(ask: () => Promise<T>): () => Promise<T> {
+  let had: Promise<T> | null = null
+  return () =>
+    (had ??= ask().catch((err: unknown) => {
+      had = null
+      throw err
+    }))
+}
+const files = { road: once(() => open(roadUrl)), close: once(() => open(closeUrl)) }
 /** All a ride needs. */
-export const roadShapes = (): Promise<Shapes> => once('road', roadUrl)
+export const roadShapes = once(async () => unpack(await files.road()))
 /** The same pieces with everything there is to see from close by. */
-export const closeShapes = (): Promise<Shapes> => once('close', closeUrl)
+export const closeShapes = once(async () => unpack(await files.close()))
+/** Brings the files and leaves them packed: for a page that is not showing the world yet. */
+export const bring = (...which: (keyof typeof files)[]): void => which.forEach((w) => void files[w]().catch(() => {}))

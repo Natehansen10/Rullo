@@ -140,9 +140,9 @@ export function openStudio(light: Daylight, wanted: () => boolean): Promise<Stud
   line = mine.then((studio) => studio?.closed)
   return mine
 }
-/** Fetches the studio early, for somebody about to open it. It does not matter if that fails: it is asked for again. */
+/** Fetches the studio early, for somebody who may open it. It does not matter if that fails: it is asked for again. */
 export function fetchEarly(): void {
-  void import('../world/studio').then((m) => m.fetchStudio()).catch(() => {})
+  void import('../world/studio').then((m) => m.ahead()).catch(() => {})
 }
 
 /** This page could not shoot them once: it does not try again. */

@@ -8,6 +8,13 @@ import { Builder, Film, Hills, Phone, RideChart, StreetMap, ToStrava } from './T
 import './landing.css'
 
 const DEMO = '?demo=1#/ride'
+
+declare global {
+  interface Window {
+    /** Asks for a page's files, once. From the script in index.html. */
+    early?: (page: 'app' | 'ride') => void
+  }
+}
 const ZWIFT_PRICING = 'https://www.zwift.com/pricing'
 
 /** Rullo against Zwift. Zwift's side was read on its pricing page on Dec 28, 2026: read it again before changing a row. */
@@ -77,6 +84,15 @@ export default function LandingPage() {
     setPageLight(true)
     return () => setPageLight(false)
   }, [])
+  // The app is fetched once this page is up and its film plays, so signing up opens at once.
+  useEffect(() => {
+    const t = setTimeout(() => window.early?.('app'), 4000)
+    return () => clearTimeout(t)
+  }, [])
+  const demo = () => {
+    window.early?.('app')
+    window.early?.('ride')
+  }
 
   return (
     <div className="ld-page">
@@ -101,7 +117,7 @@ export default function LandingPage() {
       <main>
         <Hero>
           <SignUp />
-          <a className="pg-ghost" href={DEMO}>
+          <a className="pg-ghost" href={DEMO} onPointerEnter={demo} onFocus={demo}>
             Take a demo ride
           </a>
         </Hero>
