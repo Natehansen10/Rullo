@@ -46,6 +46,7 @@ import { FEET_PER_METER, METERS_PER_MILE, MPS_TO_MPH, SpeedModel } from './physi
 import { logFtpChange, type FtpSource } from './ftpHistory'
 import { intervalCue, playCue } from './sound'
 import { loadProfile, normalizeProfile, riderParams, saveProfile, type Profile } from './profile'
+import { easySeconds } from './ridePreview'
 import * as recorder from './recorder'
 import { PowerSmoother } from './smoothing'
 import { PowerTrace, type PowerTraceLive } from './powerTrace'
@@ -148,6 +149,7 @@ export interface CourseOption {
   id: string
   name: string
   source: Course['source']
+  place?: string
   description?: string
   lengthMi: number
   ascentFt: number
@@ -660,6 +662,7 @@ export class RideController {
         id: c.id,
         name: c.name,
         source: c.source,
+        place: c.place,
         description: c.description,
         lengthMi: c.lengthM / METERS_PER_MILE,
         ascentFt: c.ascentM * FEET_PER_METER,
@@ -2117,6 +2120,12 @@ export class RideController {
   }
 
   // --- courses ---
+
+  /** One trip along a course at the easy pace, seconds: the setup's own number. */
+  courseTimeS(id: string): number {
+    const c = this.courses.find((x) => x.id === id)
+    return c ? easySeconds(c, this.profile.ftpW, riderParams(this.profile)) : 0
+  }
 
   private async initCourses() {
     try {

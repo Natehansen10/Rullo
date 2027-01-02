@@ -1,6 +1,6 @@
 # Famous climbs and roads (Jan 1, 2027)
 
-Nate asked for new routes, among other things that make Rullo worth paying for. Ten well-known roads come with Rullo, after the Utah ones in the road list. Ten done well, not a long list: any other road can be planned at `#/plan`.
+Nate asked for new routes, among other things that make Rullo worth paying for. Ten well-known roads come with Rullo, after the Utah ones in the road list. In the ride setup all the roads are drawn as one mountain range to pick from (`docs/ride-setup.md`). Ten done well, not a long list: any other road can be planned at `#/plan`.
 
 | Road | Miles | Feet up | Published | What it is |
 | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ Published figures are from climbfinder.com (Chapman's Peak, Ventoux, Stelvio), c
 
 ## Add one
 
-Add a line to `ROADS`, run the script with its id, compare it with published figures, add the entry to `public/courses/index.json`.
+Add a line to `ROADS`, run the script with its id, compare it with published figures, add the entry (with its `place`) to `public/courses/index.json`.
 
 ## Checked
 

@@ -18,6 +18,8 @@ export interface Course {
   id: string
   name: string
   source: 'builtin' | 'imported'
+  /** Where on Earth, in a word or two. Only the roads that come with Rullo say. */
+  place?: string
   description?: string
   /** Total distance along the slope, meters. */
   lengthM: number
@@ -62,7 +64,7 @@ function movingAverage(src: Float64Array, half: number): Float64Array {
 
 export function buildCourse(
   points: GpxPoint[],
-  meta: { id: string; name: string; source: Course['source']; description?: string },
+  meta: { id: string; name: string; source: Course['source']; place?: string; description?: string },
 ): Course {
   // Horizontal distance per point; drop duplicates.
   const xs: number[] = []

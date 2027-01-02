@@ -21,6 +21,16 @@ Dec 28, 2026. Nate asked for onboarding that takes a rider through one decision 
 
 `#/start` alone picks where to begin. A new rider is one with no saved profile. Weight and FTP are saved together at the FTP step, so a half-done setup starts over. A ride under way, or one waiting to be resumed, sends the page to the Ride tab.
 
+## Which road?
+
+Jan 1, 2027. With 17 roads the list was too long to choose from. Nate was shown two mockups and picked "The range": every road drawn to scale as one mountain range. `src/components/RoadRange.tsx` draws it, from the same 80 points a road's small profile uses.
+
+- One scale for all: 37.4 miles across and 10,300 feet up, more when an imported road needs it (up to 50 miles across). A longer road runs off the edge, says its miles, and is shown whole when picked.
+- Heights are feet over the start. A road that drops more than 200 feet below its start stands on its lowest point instead.
+- A click takes the nearest line within 46 px, or else the lowest road with the click inside it. Arrow keys walk the roads from least to most climbing.
+- The time is the whole road at the easy pace (65% of FTP), the same sum as the rest of the setup (`easySeconds`). The Workout page's list shows the same times and filters by them: All, Under 1 h, 1 to 2 h, Over 2 h.
+- `place` in `public/courses/index.json` says where a road is. Map credits stay in the description, which the course page shows in full.
+
 ## Choices made
 
 - **Jersey and picture:** the profile page's own pickers (`RiderPickers.tsx`) and the rider on the road (`RiderOnRoad.tsx`), who changes with each pick. A pick is kept at once, so leaving the setup does not lose it. The bike stays on the profile page.

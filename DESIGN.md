@@ -372,11 +372,12 @@ Nate picked "Bold: the form on the picture". `#/login`, `#/signup`, `#/reset`; `
 `#/start` (`StartPage`, `start.css`, `src/world/table.ts`). Nate picked "The ride builds itself". Always dark, no tabs, the whole window.
 
 - **One decision at a time.** A step has one question in the display italic, one group of choices and one white pill. Each step is an address, so the browser's Back goes back one step. The choices so far sit in the top bar and open their step.
+- **Which road? is a mountain range (Jan 1, 2027).** Nate picked "The range" over a sorted list. Every road is a ridge drawn to one scale from the same corner: longer is wider, harder is taller. Click a ridge or its name. The picked road draws itself in across the picture in its steepness colors, and its name, place, miles, feet and time are the words on the left. Names of mountains sit at their tops, names of low roads along the foot; a name with no room shows when its ridge is pointed at. Picking a road longer than the picture backs the view away to hold it. By night the ridges are blue. On a phone the picture fits the picked road and the names are one row that scrolls. No 3D here: the model comes with the next step.
 - **The signature: the model.** The real road stands on a table in the land around it. The workout stands on the road as a wall in its zone colors, as tall as the effort, and lights the land. The foot shows the same ride flat: hills over blocks. Pointing at the foot moves the dot on the model. The camera then falls to the start line.
 - The model turns slowly, because it is a thing to look around. Drag turns it. It is still with reduced motion.
 - Every number and sentence beside the model is worked out from the road, the workout and this rider (`src/lib/ridePreview.ts`). The land away from the road is made up, as in the riding world.
 - The first setup step has the rider themselves on the road, as on their profile, in the jersey they pick. The other setup steps sit on the start picture. At the trainer the picture is dark, and the rider's own watts light it.
-- The sky behind the model has its own tokens (`--ww-table-*`). The planner's mountain stands under the same sky. Use them nowhere else.
+- The sky behind the model has its own tokens (`--ww-table-*`). The planner's mountain and the range of roads stand under the same sky. Use them nowhere else.
 - Where 3D cannot be drawn, the start picture takes the model's place and everything else works.
 
 **The start line for one.** From here a rider on their own also waits under the arch: "Andiamo.", then Connect or Start, then 3, 2, 1. Any other way to the Ride tab is unchanged.
