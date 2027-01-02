@@ -10,7 +10,7 @@ The rules are "The riding world" in `DESIGN.md`.
 
 Nate asked for a road that is always right, with no land poking through it, one camera angle that does not change, and a world that comes up clear and quick. This section is right where it differs from the ones below.
 
-**The camera** (`src/world/camera.ts`) stays close behind the rider: 5.5 m off, at one height and one angle, with one lens. It had nine places and moved between them by the road, the light and the workout. Two reasons to leave are left, and the rider asks for both: **B** looks back for a few seconds, and a shared ride waits at its start line seen from the front. In a hairpin, and up or down a steep hill, it moves along the road until it is as far off as on a flat one. In a bend it turns a few degrees to see where the road goes. On a hill it tips, but less than the road does, so a climb still stands up.
+**The camera** (`src/world/camera.ts`) stays close behind the rider: 5.5 m off, at one height and one angle, with one lens. It had nine places and moved between them by the road, the light and the workout. Two reasons to leave are left, and the rider asks for both: **B** looks back for a few seconds, and a shared ride waits at its start line seen from the front. A ride still opens with one move, as before: in about 3 seconds the camera comes down from the sky onto its place. In a hairpin, and up or down a steep hill, it moves along the road until it is as far off as on a flat one. In a bend it turns a few degrees to see where the road goes. On a hill it tips, but less than the road does, so a climb still stands up.
 
 | All 16 roads, end to end | Before | Now |
 | --- | --- | --- |
