@@ -197,7 +197,7 @@ export class SeasonRange {
       const x0 = (W - span) / 2 + (sx - W / 2) * (1 - p) * 0.55
       const amp = A * p ** 0.78
       const fade = z < 0 ? Math.max(0, 1 + z * 1.1) : 1
-      if (fade > 0) this.week(g, W, H, r, i, { p, y, span, x0, amp, fade, z }, night, C)
+      if (fade > 0) this.week(g, W, H, r, i, { p, y, span, x0, amp, fade, z, floor: far + (near - far) / (1 + 0.3 * Math.max(0, z - 1)) }, night, C)
       if (Math.abs(z) < 0.5)
         weeks[i].days.forEach((day, k) => {
           let at = k * PER + PER / 2
@@ -215,14 +215,15 @@ export class SeasonRange {
     g.fillStyle = C.sky
     g.fillRect(0, 0, W, H)
     if (picture?.complete && picture.naturalWidth > 0) {
-      if (!small) {
-        // What is above the picture is its own sky, turned over.
+      if (!small || !night) {
+        // What is above the picture is its own sky, turned over. On a phone that is a lot of sky: its top edge is drawn out to fill it.
         g.save()
         g.translate(0, iy * 2)
         g.scale(1, -1)
-        g.drawImage(picture, ix, iy, iw, ih)
+        if (small) g.drawImage(picture, ix, iy, iw, iy / 0.03)
+        else g.drawImage(picture, ix, iy, iw, ih)
         g.restore()
-      } else if (!night) g.drawImage(picture, 0, 0, picture.naturalWidth, picture.naturalHeight * 0.03, ix, 0, iw, iy + 1)
+      }
       g.drawImage(picture, ix, iy, iw, ih)
       if (small && night) {
         const t = g.createLinearGradient(0, iy, 0, iy + ih * 0.1)
@@ -243,8 +244,8 @@ export class SeasonRange {
     veil(W * 0.6, 0, [[0, 0.5], [1, 0]])
   }
 
-  private week(g: CanvasRenderingContext2D, W: number, H: number, r: Ridge, index: number, at: { p: number; y: number; span: number; x0: number; amp: number; fade: number; z: number }, night: boolean, C: SeasonColors) {
-    const { p, y, span, x0, amp, fade, z } = at
+  private week(g: CanvasRenderingContext2D, W: number, H: number, r: Ridge, index: number, at: { p: number; y: number; span: number; x0: number; amp: number; fade: number; z: number; floor: number }, night: boolean, C: SeasonColors) {
+    const { p, y, span, x0, amp, fade, z, floor } = at
     const X = (k: number) => x0 + ((k + 0.5) / N) * span
     const Y = (k: number) => y - r.h[k] * amp
     /** The land goes on past Monday and Sunday, out of the picture. */
@@ -256,12 +257,14 @@ export class SeasonRange {
     const step = p < 0.3 ? 3 : 1
     g.globalAlpha = fade
     const t = Math.max(0, 1 - p) ** 0.8
+    // Only down to the foot of the ridge in front, which covers the rest. Filling the window 50 times over is slow.
+    const sill = z >= 1 ? Math.min(H, floor + 6) : H
     g.beginPath()
-    g.moveTo(-9, H)
+    g.moveTo(-9, sill)
     for (let x = -9; x < X(0); x += 6) g.lineTo(x, side(x, r.h[0], X(0) - x))
     for (let k = 0; k < N; k += step) g.lineTo(X(k), Y(k))
     for (let x = X(N - 1) + 4; x < W + 12; x += 6) g.lineTo(x, side(x, r.h[N - 1], x - X(N - 1)))
-    g.lineTo(W + 9, H)
+    g.lineTo(W + 9, sill)
     g.closePath()
     const body = g.createLinearGradient(0, y - amp, 0, y + H * 0.05 * p + 8)
     body.addColorStop(0, t < 0.5 ? mix(C.land, C.mid, t * 2) : mix(C.mid, C.mist, (t - 0.5) * 1.7))

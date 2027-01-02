@@ -319,7 +319,7 @@ export function buildPlan(setup: PlanSetup, workouts: Map<string, PlanWorkout>, 
       return give('easy', pick(tired && share < 0.9 ? 'recovery' : 'endurance', free[d], free[d] * share * (tired ? 0.75 : 0.9), 0))
     })
 
-    // What was ridden. Any ride of about the right length counts: the plan is a guide, not a test of obedience.
+    // What was ridden. Any ride of about the right length counts, and one stopped after a minute does not: the plan is a guide, not a test of obedience.
     for (const d of out) {
       const done = ridden.get(d.key)
       if (d.kind === 'rest' || !done) {
@@ -327,7 +327,7 @@ export function buildPlan(setup: PlanSetup, workouts: Map<string, PlanWorkout>, 
         continue
       }
       const min = done.reduce((a, r) => a + r.movingMs / 60000, 0)
-      d.done = d.kind === 'race' || done.some((r) => r.workoutId === d.workoutId) || min >= d.minutes * DONE_SHARE
+      d.done = d.kind === 'race' || min >= d.minutes * DONE_SHARE
       d.missed = !d.done && d.start < now
     }
     move(out, free, now, race)
@@ -375,11 +375,15 @@ export function planDayAt(plan: Plan, t: number): { week: PlanWeek; day: PlanDay
 export function countdown(plan: Plan, today: number): string {
   const days = Math.round((plan.end - today) / 86400000)
   const what = plan.setup.race === null ? 'your test' : plan.setup.name.replace(/^ironman /i, '') || 'race day'
-  if (days < 0) return plan.setup.race === null ? 'The plan is done' : 'The race is ridden'
+  if (days < 0) return 'The plan is done'
   if (days === 0) return plan.setup.race === null ? 'Test day' : 'Race day'
   if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} to ${what}`
   return `${Math.round(days / 7)} weeks to ${what}`
 }
+
+/** The next day after today with something on it. */
+export const nextDay = (plan: Plan, today: number): PlanDay | undefined => plan.weeks.flatMap((w) => w.days).find((d) => d.start > today && d.kind !== 'rest' && !d.movedTo)
+export const whenIs = (d: PlanDay, today: number): string => (Math.round((d.start - today) / 86400000) === 1 ? 'tomorrow' : new Date(d.start).toLocaleDateString('en-US', { weekday: 'long' }))
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/
 const isDay = (v: unknown): v is string => typeof v === 'string' && KEY_RE.test(v) && dayKey(dayOf(v)) === v

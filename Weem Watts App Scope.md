@@ -251,7 +251,7 @@ Not in scope now. This is the ceiling for how big it could get.
 - Drag-and-drop workout builder
 - Import workouts from common file formats used by other training apps
 - FTP test built in, with power zones set automatically
-- Training plans that build toward a race date
+- Training plans that build toward a race date (built Jan 2, 2027, ahead of its turn: `docs/training-plan.md`)
 - Race-day pacing plan for a specific course based on FTP
 
 ### Smart coaching

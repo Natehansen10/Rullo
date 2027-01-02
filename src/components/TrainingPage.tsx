@@ -22,14 +22,14 @@ import type { RideSnapshot } from '../lib/ride'
 import { prefersLessMotion } from '../lib/rideView'
 import { SeasonRange, seasonColors, type SeasonColors, type SeasonView } from '../lib/seasonRange'
 import { addDays, dayKey } from '../lib/training'
-import { countdown, dayOf, MAX_PLAN_DAYS, planDayAt, startShare, type Plan, type PlanDay, type PlanGoal, type PlanSetup, type PlanWeek } from '../lib/trainingPlan'
+import { countdown, dayOf, MAX_PLAN_DAYS, nextDay, planDayAt, startShare, type Plan, type PlanDay, type PlanGoal, type PlanSetup, type PlanWeek, whenIs } from '../lib/trainingPlan'
 import { shortName } from './WorkoutCard'
 
 const say = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString('en-US', o)
 const weekday = (t: number) => say(t, { weekday: 'short' })
 const longDate = (t: number) => say(t, { month: 'long', day: 'numeric' })
 const PHASE = { base: 'Base', build: 'Build', specific: 'Race pace', taper: 'Taper' } as const
-const phaseOf = (w: PlanWeek) => (w.easeIn ? 'Easing back in' : w.recovery ? 'Lighter week' : PHASE[w.phase])
+const phaseOf = (w: PlanWeek) => (w.phase === 'taper' ? PHASE.taper : w.easeIn ? 'Easing back in' : w.recovery ? 'Lighter week' : PHASE[w.phase])
 const hours = (min: number) => `${(min / 60).toFixed(1)} hours`
 
 interface TrainingPageProps {
@@ -217,7 +217,7 @@ function Season({ s, setup, rides, today, onRide, onBackToRide, onOpen }: Traini
   goRef.current = go
 
   // A wheel or a drag over the mountains walks through the weeks.
-  const main = useRef<HTMLElement>(null)
+  const main = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = main.current
     if (!el) return
@@ -274,8 +274,8 @@ function Season({ s, setup, rides, today, onRide, onBackToRide, onOpen }: Traini
   const here = at === current
   const busy = s.phase === 'riding' || s.resuming || !!s.recovery
   const nameOf = (d: PlanDay) => (d.kind === 'race' ? setup.name || 'Race day' : d.kind === 'test' ? 'FTP test' : (names.get(d.workoutId ?? '') ?? 'Ride'))
-  const next = plan?.weeks.flatMap((w) => w.days).find((d) => d.start > today && d.kind !== 'rest')
-  const nextWords = next ? `Next: ${nameOf(next)}, ${next.start === addDays(today, 1) ? 'tomorrow' : say(next.start, { weekday: 'long' })}` : ''
+  const next = plan && nextDay(plan, today)
+  const nextWords = next ? `Next: ${nameOf(next)}, ${whenIs(next, today)}` : ''
 
   let title = ''
   let line = ''
@@ -289,7 +289,7 @@ function Season({ s, setup, rides, today, onRide, onBackToRide, onOpen }: Traini
     primary = { label: 'Back to your ride', go: onBackToRide }
   } else if (over) {
     title = 'Arrivato.'
-    line = `The plan ended ${longDate(plan.end)}.`
+    line = `${setup.race ? 'Race day' : 'The test'} was ${longDate(plan.end)}.`
     primary = { label: 'Make the next plan', go: goTrainingSetup }
   } else if (day?.kind === 'race') {
     title = 'Race day'
@@ -307,7 +307,8 @@ function Season({ s, setup, rides, today, onRide, onBackToRide, onOpen }: Traini
   }
 
   return (
-    <main ref={main} className="pg-page tp" aria-label="Your training plan">
+    <main aria-label="Your training plan">
+      <div ref={main} className="pg-page tp">
       <Range
         s={s}
         plan={plan}
@@ -395,13 +396,16 @@ function Season({ s, setup, rides, today, onRide, onBackToRide, onOpen }: Traini
               <button type="button" className="tp-step" aria-label="Week after" disabled={at === plan.weeks.length - 1} onClick={() => go(1)}>
                 <Icon d={CHEVRON.right} />
               </button>
-              <button type="button" className="tp-pill" onClick={goTrainingSetup}>
-                Change plan
-              </button>
+              {!over && (
+                <button type="button" className="tp-pill" onClick={goTrainingSetup}>
+                  Change plan
+                </button>
+              )}
             </div>
           </div>
         </>
       )}
+      </div>
     </main>
   )
 }
@@ -484,7 +488,8 @@ function Setup({ s, saved, rides, today, onBackToRide }: TrainingPageProps & { s
   const most = Math.max(0, ...ahead.map((w) => w.minutes))
 
   return (
-    <main className="pg-page tp tp-setup" aria-label={running ? 'Change your training plan' : 'Make a training plan'}>
+    <main aria-label={running ? 'Change your training plan' : 'Make a training plan'}>
+      <div className="pg-page tp tp-setup">
       <Range
         s={s}
         plan={plan}
@@ -609,6 +614,7 @@ function Setup({ s, saved, rides, today, onBackToRide }: TrainingPageProps & { s
             </button>
           )}
         </div>
+      </div>
       </div>
     </main>
   )

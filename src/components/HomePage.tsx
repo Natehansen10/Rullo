@@ -18,7 +18,7 @@ import { coversFor, heroCover } from '../lib/covers'
 import { FEET_PER_METER, METERS_PER_MILE } from '../lib/physics'
 import type { RideSnapshot, WorkoutOption } from '../lib/ride'
 import { addDays, sumDays, trainingDays } from '../lib/training'
-import { countdown, planDayAt, type PlanDay, type PlanWeek } from '../lib/trainingPlan'
+import { countdown, nextDay, planDayAt, whenIs, type PlanDay, type PlanWeek } from '../lib/trainingPlan'
 import { usePlanOf, useSavedPlan } from '../hooks/usePlan'
 import { Button } from './Button'
 import { useAccount, useSync } from '../hooks/useAccount'
@@ -245,6 +245,10 @@ export function HomePage({ s, riderName, onSetup, onRide, onRidePlanned, onChang
   const planned = due ? s.workouts.find((w) => w.id === due.workoutId) : undefined
   const road = due?.kind === 'long' ? s.courses.find((c) => c.id === plan?.setup.courseId) : undefined
   const toGo = plan && inPlan ? countdown(plan, today) : null
+  /** A day with nothing left to ride says so, and what comes next. */
+  const quiet = !inPlan || !unset || planned ? null : inPlan.day.kind === 'race' ? 'Race day' : inPlan.day.done ? 'Done for today' : 'Rest day'
+  const after = plan && quiet && inPlan?.day.kind !== 'race' ? nextDay(plan, today) : undefined
+  const afterName = after && (after.kind === 'race' ? plan?.setup.name || 'Race day' : shortName(s.workouts.find((w) => w.id === after.workoutId)?.name ?? 'Ride'))
   /** The newest ride that set a best: the one card that says so. */
   const newestBest = rides?.find((r) => prs.has(r.id))?.id ?? null
 
@@ -272,8 +276,8 @@ export function HomePage({ s, riderName, onSetup, onRide, onRidePlanned, onChang
         <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
-            <span className="pg-eyebrow">{next.eyebrow ?? (toGo ? `${inPlan?.day.done ? 'Done for today' : inPlan?.day.kind === 'race' ? 'Today' : inPlan?.day.workoutId && !inPlan.day.movedTo ? 'Today' : 'Rest day'} · ${toGo}` : null) ?? (riderName ? `Ready when you are, ${riderName}` : 'Ready when you are')}</span>
-            <h1 data-next-title>{waiting ? 'Unfinished ride' : workout ? shortName(workout.workout.name) : planned ? shortName(planned.name) : unset ? (complete && rides?.length === 0 ? 'Your first ride' : 'Your next ride') : 'Free ride'}</h1>
+            <span className="pg-eyebrow">{next.eyebrow ?? (unset && toGo ? (planned ? `Today · ${toGo}` : toGo) : null) ?? (riderName ? `Ready when you are, ${riderName}` : 'Ready when you are')}</span>
+            <h1 data-next-title>{waiting ? 'Unfinished ride' : workout ? shortName(workout.workout.name) : planned ? shortName(planned.name) : quiet ? quiet : unset ? (complete && rides?.length === 0 ? 'Your first ride' : 'Your next ride') : 'Free ride'}</h1>
             <p className="pg-facts">
               {started ? (
                 <>
@@ -288,7 +292,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onRidePlanned, onChang
                   {picked && levelOf(picked) && <span>{levelOf(picked)}</span>}
                   {due && planned && <span>{due.minutes} min</span>}
                   {planned && levelOf(planned) && <span>{levelOf(planned)}</span>}
-                  <span>{planned ? (road ? road.name : 'From your plan') : unset ? 'Pick a road and a workout' : (course?.name ?? 'Flat road')}</span>
+                  <span>{planned ? (road ? road.name : 'From your plan') : after ? `Next: ${afterName}, ${whenIs(after, today)}` : unset ? 'Pick a road and a workout' : (course?.name ?? 'Flat road')}</span>
                   {course && <span>{(course.lengthM / METERS_PER_MILE).toFixed(1)} mi</span>}
                   {course && <span>{Math.round(course.ascentM * FEET_PER_METER).toLocaleString()} ft</span>}
                 </>

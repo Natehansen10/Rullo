@@ -30,7 +30,7 @@
 /* The days of the week in front, under its peaks. */
 .tp-days { opacity: 0; }
 .tp-days[data-still] { opacity: 1; transition: opacity 160ms var(--ww-ease); }
-.tp-days li { position: absolute; width: 12.8vw; max-width: 196px; translate: -50% 0; text-align: center; }
+.tp-days li { position: absolute; z-index: 1; width: 12.8vw; max-width: 196px; translate: -50% 0; text-align: center; }
 .tp-days li > * { display: block; width: 100%; padding: 6px 8px 9px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1.25; }
 .tp-days b { display: block; font-size: 15px; font-weight: 700; text-wrap: balance; }
 .tp-days button:hover b { text-decoration: underline; text-underline-offset: 4px; }
@@ -46,7 +46,7 @@
 .tp-now { min-width: 0; }
 .tp-now p { margin-top: 4px; font-size: 16px; font-weight: 600; }
 .tp-walk { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
-.tp-walk > p { min-width: 142px; text-align: center; line-height: 1.25; }
+.tp-walk > p { min-width: 142px; padding-inline: 8px; text-align: center; line-height: 1.25; }
 .tp-walk > p small { color: var(--ww-fg-muted); }
 .tp-step, .tp-pill { display: grid; place-items: center; height: 48px; border-radius: 24px; font-weight: 600; background: color-mix(in srgb, var(--ww-fg) 14%, var(--pg-ink)); transition: scale 120ms var(--ww-ease); }
 .tp-step { width: 48px; }
@@ -80,10 +80,10 @@
 @media (max-width: 760px) {
   .tp { height: auto; min-height: 100svh; }
   .tp-range { bottom: auto; height: 100svh; min-height: 600px; }
-  .tp-head { top: 132px; max-width: 86vw; }
+  .tp-head { top: 172px; max-width: 86vw; }
   .tp .tp-head h1 { font-size: 46px; }
   .tp-head p { margin-top: 8px; font-size: 16px; }
-  .tp-flag span, .tp-month { display: none; }
+  .tp-flag, .tp-month { display: none; }
   .tp-foot { flex-wrap: wrap; gap: 14px; margin-top: max(440px, 70svh); padding: 8px 20px 22px; background: linear-gradient(transparent, var(--pg-ink) 60px); }
   .tp-now { order: -1; width: 100%; }
   .tp-foot > .pg-cta { width: 100%; }
@@ -93,10 +93,10 @@
   /* No room under the peaks: the days are a list under the mountains. */
   .tp-days { order: 2; padding: 0 20px 32px; background: var(--pg-ink); opacity: 1; }
   .tp-days li { position: static; width: auto; max-width: none; translate: none; border-top: 1px solid var(--ww-line); text-align: left; }
-  .tp-days li > * { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; min-height: 52px; padding: 8px 10px; border-radius: 0; font-size: 15px; }
+  .tp-days li > * { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; min-height: 52px; padding: 8px 10px; border-radius: 0; font-size: 15px; text-align: left; }
   .tp-days li > * > span:nth-child(2) { grid-column: 2 / 4; }
   .tp-days [data-today] > * { border-radius: 12px; }
-  .tp .tp-say { position: relative; top: 0; left: 0; width: auto; margin: 132px 20px 0; font-size: 30px; }
+  .tp .tp-say { position: relative; top: 0; left: 0; width: auto; margin: 176px 20px 0; font-size: 30px; }
   .tp-setup { min-height: 100svh; }
   .tp-setup .tp-foot { margin-top: auto; }
   .tp-setup .tp-range { bottom: 0; height: auto; }
@@ -106,5 +106,5 @@
   .tp-free button small { font-size: 12px; }
   .tp .tp-sum { margin: 0; text-align: left; font-size: 15px; }
   .tp-setup .tp-walk { flex-wrap: wrap; gap: 12px; }
-  .tp-setup .pg-cta { min-width: 0; padding: 0 28px; }
+  .tp-setup .pg-cta { width: 100%; }
 }
