@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { button, getReady, holes, noErrors, savedRide } from './rider'
+import { button, finished, getReady, holes, noErrors, savedRide } from './rider'
 
 /**
  * The riding world is what a rider sees first, and it has to draw and never
@@ -33,7 +33,7 @@ test('the riding world draws, and the ride counts on under it', async ({ page })
       }
     }
   })
-  await expect(page.getByText('Ride saved').first()).toBeVisible({ timeout: 60_000 })
+  await finished(page, 60_000)
   const { samples } = await savedRide(page)
   expect(samples.length).toBeGreaterThanOrEqual(8)
   // A slow picture can hold the page for a second or two here, so a skipped second is allowed. A repeated one is not.

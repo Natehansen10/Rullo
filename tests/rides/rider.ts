@@ -78,7 +78,13 @@ export async function endRide(page: Page): Promise<void> {
   await button(page, 'Confirm end').click()
   // The ride is over: time runs by itself again, for the page that opens.
   await page.clock.resume()
-  await expect(page.getByText('Ride saved').first()).toBeVisible()
+  await finished(page)
+}
+
+/** The finish screen is up: a ride's summary, or a test's own finish. The Ride tab says "Ride saved" too, for a moment on the way. */
+export async function finished(page: Page, timeout?: number): Promise<void> {
+  await expect(page).toHaveURL(/#\/rides\/\d+$/, { timeout })
+  await expect(page.getByRole('region', { name: /^(Ride summary|Your test)$/ })).toBeVisible({ timeout })
 }
 
 /** One key of the fake trainer (see fakeTrainer.ts): S stops or starts pedaling, C low cadence, D drops data, X loses the trainer. */

@@ -33,8 +33,9 @@ jobs:
         run: npx tsc -b && npx tsc -p tests && npm run contrast
       - name: Build the app, plain and with accounts
         run: npm run build:test
+      # Without --with-deps: the runner has all it needs, and the extra fonts took 2 minutes on a slow day.
       - name: Get the browser
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
       - name: Ride
         run: npx playwright test --trace off
       - name: Keep the pictures of a failed ride
