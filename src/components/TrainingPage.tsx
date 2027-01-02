@@ -22,7 +22,7 @@ import type { RideSnapshot } from '../lib/ride'
 import { prefersLessMotion } from '../lib/rideView'
 import { SeasonRange, seasonColors, type SeasonColors, type SeasonView } from '../lib/seasonRange'
 import { addDays, dayKey } from '../lib/training'
-import { countdown, dayOf, MAX_PLAN_DAYS, nextDay, planDayAt, startShare, type Plan, type PlanDay, type PlanGoal, type PlanSetup, type PlanWeek, whenIs } from '../lib/trainingPlan'
+import { countdown, dayOf, LONGEST, MAX_PLAN_DAYS, nextDay, planDayAt, startShare, type Plan, type PlanDay, type PlanGoal, type PlanSetup, type PlanWeek, whenIs } from '../lib/trainingPlan'
 import { shortName } from './WorkoutCard'
 
 const say = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString('en-US', o)
@@ -419,7 +419,7 @@ const GOALS: { id: PlanGoal; label: string; more: string }[] = [
   { id: 'fit', label: 'fitness, with no race', more: 'fitness, with no race: 8 weeks that end in a test' },
 ]
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const MINUTES = [0, 30, 45, 60, 90, 120]
+const MINUTES = [0, 30, 45, 60, 90, 120, 150, 180, 240]
 const FIRST_MINUTES = [0, 45, 0, 60, 0, 90, 45]
 const FIRST_WEEKS = 12
 
@@ -568,7 +568,7 @@ function Setup({ s, saved, rides, today, onBackToRide }: TrainingPageProps & { s
                 data-on={d.minutes[i] > 0 || undefined}
                 aria-label={`${name}, ${d.minutes[i] > 0 ? `${d.minutes[i]} minutes` : 'off'}`}
                 onClick={() => {
-                  const up = MINUTES.find((m) => m > d.minutes[i]) ?? 0
+                  const up = MINUTES.find((m) => m > d.minutes[i] && m <= LONGEST[d.goal]) ?? 0
                   const minutes = d.minutes.map((m, k) => (k === i ? up : m))
                   // A plan needs one day at least.
                   if (minutes.some((m) => m > 0)) set({ minutes })
