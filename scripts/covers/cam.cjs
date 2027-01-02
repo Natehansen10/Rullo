@@ -2,7 +2,7 @@
 //   npx vite --port 5199, then: node scripts/covers/cam.cjs outdir w h [i/k] [day|night] [names]
 // i/k takes part i of k, counting from 0 (0/4 to 3/4), so several can run side by side. covers.json says where the camera stands.
 //   course, m: the road and the meters along it · up, side, back: the camera, meters · yaw, pitch, fov: degrees
-//   sun: the sun's bearing from the middle of the picture, degrees (day) · zone: the color of the rider's light (night)
+//   sun: the sun's and the moon's bearing from the middle of the picture, degrees; moon: the moon's own, where it stands elsewhere · zone: the color of the rider's light (night)
 //   ahead: how far up the road the rider is, meters · day: true shows the rider by day too
 const { open, withRider, withCamera, save } = require('./lib.cjs')
 const fs = require('fs')
@@ -41,7 +41,7 @@ const mine = jobs.slice(i0 * each, (i0 + 1) * each)
       const { r, w: wo, snap } = at, rad = Math.PI / 180
       const s = r.fromRide(o.m), P = { ...r.at(s) }, nx = -P.dz, nz = P.dx
       const a = (o.yaw || 0) * rad, dx = P.dx * Math.cos(a) + nx * Math.sin(a), dz = P.dz * Math.cos(a) + nz * Math.sin(a)
-      wo.sunAz = Math.atan2(dz, dx) + (o.sun ?? 14) * rad
+      wo.sunAz = Math.atan2(dz, dx) + ((o.light === 'night' ? o.moon : undefined) ?? o.sun ?? 14) * rad
       // The rider, up the road, and at night the light they leave: tall where they push, low where they rest.
       const ahead = o.ahead ?? 90, me = s + ahead
       const zone = wo.zone.clone().set(css.getPropertyValue(`--ww-z${o.zone ?? 5}`).trim())
@@ -53,7 +53,6 @@ const mine = jobs.slice(i0 * each, (i0 + 1) * each)
         wo.mark(m, push ? 90 + (o.zone ?? 5) * 38 : 95, zone)
       }
       wo.zone.copy(zone); wo.U.uZone.value.copy(zone)
-      ;[7, 26, 60, 115, 200, 330, 520, 800].forEach((v, i) => Object.assign(wo.beats[i], { r: v, a: 1 }))
       wo.rider.group.visible = o.light === 'night' || !!o.day
       const x = P.x + nx * (o.side || 0) - P.dx * (o.back || 0), z = P.z + nz * (o.side || 0) - P.dz * (o.back || 0)
       const y = Math.max(P.y, wo.land.height(x, z, 4)) + (o.up ?? 2)
@@ -73,7 +72,6 @@ const mine = jobs.slice(i0 * each, (i0 + 1) * each)
         t += dt
         while (wo.updateChunks(1e4));
         while (wo.slide(wo.grass, 10, ...wo.reach.grass, wo.buildGrass, 99));
-        for (const b of wo.beats) b.r -= dt * (13 + b.r * 0.45)
         wo.frame(me + 9 * t, 9, dt, 40 + t, 0, 1.2 + 9.4 * t)
       }
       await wo.fill(me, () => true)

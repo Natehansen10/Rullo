@@ -1,8 +1,9 @@
 /**
  * A picture for every workout, shot inside the riding world. A workout keeps
  * its picture, by day and by night. By day an easy ride has the sun behind it
- * and a hard one rides into it. By night the land is lit in the color of the
- * effort: blue easy, green and gold medium, orange and red hard.
+ * and a hard one rides into it. By night the moon lights the land, and the light
+ * the rider leaves on the road has the color of the effort: blue easy, green and
+ * gold medium, orange and red hard.
  */
 import type { Daylight } from './daylight'
 import type { WorkoutOption } from './ride'

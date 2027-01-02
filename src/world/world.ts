@@ -27,6 +27,7 @@ import { Friend, Tag, type FriendNow } from './friend'
 import { Ghosts, type GhostLook } from './ghosts'
 import { GpuTimer } from './timer'
 import { cloudHeight, deck, rain, Weather } from './weather'
+import { Villages } from './villages'
 import { breathe } from '../lib/breathe'
 
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b)
@@ -152,6 +153,7 @@ export class World {
   /** The light the rider leaves behind at night. `n`: points so far. */
   private readonly trail = { n: 0, s: 0, w: 0, c: new THREE.Color() }
   private readonly ribbon: THREE.Mesh
+  private readonly villages: Villages | null = null
   private readonly zone = C(0.4, 0.5, 0.7)
   /** Where the sun stands, as an angle on the map. Null until the first `fill`, which puts it ahead of the rider. */
   sunAz: number | null = null
@@ -283,6 +285,7 @@ export class World {
     const spare = (k: FarAttribute) => (A[k] as THREE.BufferAttribute).clone()
     this.farSpare = { position: spare('position'), normal: spare('normal'), color: spare('color') }
     this.ribbon = this.trailMesh()
+    if (style === 'night') this.scene.add((this.villages = new Villages(this.U, path, this.land)).points)
     this.plain = this.mat({ vertexColors: true }, { emit: `{ float rim=pow(1.-abs(normal.z),2.6); vec3 v=normalize(vRel); outgoingLight+=(uGlow*.34*smoothstep(-.1,.8,dot(v,uSun))+skyBase(vec3(0.,1.,0.))*.35)*rim*(.35+.65*max((vec4(normal,0.)*viewMatrix).y+.3,0.)); }` }, 'rider')
     const under = new THREE.Mesh(
       new THREE.PlaneGeometry(1.1, 2.3).rotateX(-Math.PI / 2).translate(0, 0.015, -0.08),
@@ -440,6 +443,16 @@ export class World {
     this.U.uZone.value.copy(this.zone)
   }
 
+  /** The trail gets a point about once a second. Up to the next one it follows the back wheel, or it would jump there every second. */
+  private lead(s: number) {
+    const t = this.trail
+    const gap = s - t.s
+    if (this.style !== 'night' || t.n < 1 || t.n >= TRAIL_POINTS) return
+    const on = gap > 0 && gap < 60
+    if (on) this.point(t.n, s, t.w, t.c)
+    this.ribbon.geometry.setDrawRange(0, Math.max(0, t.n - (on ? 0 : 1)) * 6)
+  }
+
   /** Adds one point to the trail. When it is full, the older half goes. */
   private put(s: number, watts: number, zone: THREE.Color) {
     const t = this.trail,
@@ -456,8 +469,16 @@ export class World {
       }
       t.n = half
     }
-    const q = this.path.at(s, this.spare),
-      i = t.n * 2,
+    this.point(t.n++, s, watts, zone)
+    g.setDrawRange(0, Math.max(0, t.n - 1) * 6)
+  }
+
+  /** Writes point n of the trail. */
+  private point(n: number, s: number, watts: number, zone: THREE.Color) {
+    const A = this.ribbon.geometry.attributes,
+      [P, K, E] = [A.position, A.color, A.k] as THREE.BufferAttribute[],
+      q = this.path.at(s, this.spare),
+      i = n * 2,
       H = 0.2 + watts * 0.0048
     for (let j = 0; j < 2; j++) {
       P.setXYZ(i + j, q.x - q.dz * RIDE_SIDE, q.y + 0.03, q.z + q.dx * RIDE_SIDE)
@@ -468,8 +489,6 @@ export class World {
       a.addUpdateRange(i * a.itemSize, 2 * a.itemSize)
       a.needsUpdate = true
     }
-    t.n++
-    g.setDrawRange(0, Math.max(0, t.n - 1) * 6)
   }
 
   /** The ride so far as a wall of light: its height is power, its color the zone. It grows out of the back wheel. */
@@ -497,7 +516,7 @@ export class World {
         fragmentShader: `varying float vY,vH,vPast; varying vec3 vC,vRel; uniform float uFog; void main(){ if(vPast<.5) discard; float d=length(vRel);
           float top=1.-smoothstep(0.,.05+d*.0022,(1.-vY)*vH);
           vec3 c=vC*(.16+.75*vY*vY)+mix(vC,vec3(1.),.3)*top*2.2;
-          gl_FragColor=vec4(c*smoothstep(.5,4.,vPast)*smoothstep(1.5,9.,d)*exp(-d/6000.-d*uFog*.6),1.); }`,
+          gl_FragColor=vec4(c*smoothstep(.5,4.,vPast)*smoothstep(1.2,5.,d)*exp(-d/6000.-d*uFog*.6),1.); }`,
       }),
     )
     m.frustumCulled = false
@@ -674,7 +693,7 @@ export class World {
       Cc.push(...c)
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3))
-    const range = new THREE.Mesh(g, this.mat({ vertexColors: true }, { color: this.style === 'day' ? 'diffuseColor.rgb*=.86+.28*vn(vRel.xz*.006);' : '' }, 'range'))
+    const range = new THREE.Mesh(g, this.mat({ vertexColors: true }, { color: 'diffuseColor.rgb*=.86+.28*vn(vRel.xz*.006);' }, 'range'))
     range.frustumCulled = false
     this.scene.add(range)
     return range
@@ -692,12 +711,8 @@ export class World {
           vec3 n=normalize(vec3(-g.x*k*1.5,1.,-g.y*k*1.5)); vec3 r=reflect(v,n); r.y=abs(r.y)+.02; r=normalize(r);
           float f=.03+.97*pow(1.-max(dot(-v,n),0.),5.);
           vec3 c=mix(vec3(.018,.05,.06)+uZenith*.12,skyBase(r)*vec3(.55,.64,.74),clamp(f*.85+.08,0.,1.));
-          c+=uGlow*pow(max(dot(r,uSun),0.),260.)*6.;
-          ${
-            this.style === 'night'
-              ? `c=vec3(.003,.007,.016)+skyBase(r)*.5; vec3 w=vec3(vP.x,uRider.y,vP.y); c=finish(c,vec3(0.,0.,.25+.6*h),c,1.,vRel,w); gl_FragColor=vec4(haze(c,vRel),1.);`
-              : `gl_FragColor=vec4(finish(haze(c,vRel),c,c,1.,vRel,vRel+cameraPosition),1.);`
-          }
+          c+=uGlow*pow(max(dot(r,uSun),0.),${this.style === 'night' ? '150.)*1.9' : '260.)*6.'};
+          ${this.style === 'night' ? 'c=moonlit(c);' : ''} gl_FragColor=vec4(finish(haze(c,vRel),vRel,vRel+cameraPosition),1.);
           gl_FragColor.rgb=fogged(gl_FragColor.rgb,v,d);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -1675,6 +1690,8 @@ export class World {
     U.uAhead.value.set(h.dx, (this.path.ele(s + 5) - this.path.ele(s)) / 5, h.dz).normalize()
     this.rider.ride({ dt, v, grade: this.gradeAt(s), drawn: (this.path.ele(s + 1) - this.path.ele(s - 1)) / 2, ahead: this.bend, lean: this.lean, ...this.work }, phase, s, Math.min(1, Math.abs(v) / 4), time)
     U.uS.value = s
+    this.lead(s)
+    this.villages?.step(s)
     this.weather.step(h.y, this.gradeAt(s), Math.max(dt, 1e-4), this.director.calm)
     this.light()
     if (this.deck) this.deck.position.set(this.cam.x, this.weather.sea(), this.cam.z)
@@ -1759,6 +1776,7 @@ export class World {
     const k = Math.min(1, Math.sqrt(this.detail.pixels / (w * h * ratio * ratio)))
     this.drawn.w = Math.max(4, Math.round(w * ratio * k))
     this.drawn.h = Math.max(4, Math.round(h * ratio * k))
+    this.villages?.resize(this.drawn.h)
     this.post.resize(this.drawn.w, this.drawn.h, this.detail.samples, 1 / k)
     this.timer.reset()
   }

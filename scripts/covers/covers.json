@@ -22,7 +22,7 @@
   {"n": "c5", "course": "hills", "m": 4200, "up": 1, "side": -6, "yaw": 12, "pitch": 5, "fov": 50, "zone": 5, "sun": 18},
   {"n": "c6", "course": "free", "m": 9500, "up": 35, "side": -30, "yaw": 25, "pitch": -10, "fov": 50, "zone": 2, "sun": 115},
   {"n": "c7", "course": "hills", "m": 2600, "up": 18, "side": -14, "yaw": 10, "pitch": -2, "fov": 34, "zone": 2, "sun": -120},
-  {"n": "c8", "course": "hills", "m": 5600, "up": 6, "side": 0, "yaw": 10, "pitch": 2, "fov": 28, "zone": 5, "sun": 18},
+  {"n": "c8", "course": "hills", "m": 5900, "up": 6, "side": 0, "yaw": 10, "pitch": 2, "fov": 28, "zone": 5, "sun": 18},
   {"n": "d1", "course": "free", "m": 5200, "up": 3, "side": -10, "yaw": 20, "pitch": 5, "fov": 40, "zone": 6, "sun": 14},
   {"n": "d2", "course": "hills", "m": 17800, "up": 10, "side": 10, "yaw": -12, "pitch": -2, "fov": 45, "zone": 3, "sun": -50},
   {"n": "d3", "course": "hills", "m": 9000, "up": 28, "side": -25, "yaw": 20, "pitch": -8, "fov": 48, "zone": 3, "sun": 60},
@@ -30,7 +30,7 @@
   {"n": "d5", "course": "free", "m": 12500, "up": 1.2, "side": -6, "yaw": 10, "pitch": 5, "fov": 50, "zone": 2, "sun": -120},
   {"n": "d6", "course": "hills", "m": 15000, "up": 30, "side": 20, "yaw": -20, "pitch": -8, "fov": 45, "zone": 5, "sun": 18},
   {"n": "d7", "course": "hills", "m": 9000, "up": 1.2, "side": 7, "yaw": -14, "pitch": 7, "fov": 50, "zone": 5, "sun": 14},
-  {"n": "d8", "course": "free", "m": 3800, "up": 70, "side": 0, "yaw": 12, "pitch": -16, "fov": 55, "zone": 2, "sun": -120},
+  {"n": "d8", "course": "free", "m": 3800, "up": 70, "side": 0, "yaw": 12, "pitch": -16, "fov": 55, "zone": 2, "sun": -120, "moon": 6},
   {"n": "start", "m": 17780, "up": 5, "side": 7, "yaw": -26, "pitch": 0, "ahead": 16, "sun": 30, "course": "hills", "zone": 5, "day": true, "fov": 48},
   {"n": "finish", "m": 2500, "up": 4, "side": 6, "yaw": -11, "pitch": 3, "ahead": 15, "sun": 22, "course": "hills", "zone": 5, "day": true, "fov": 48}
 ]

@@ -8,7 +8,7 @@ import type { Daylight } from './daylight'
 import { cleanPhoto, isPlain, outfitKey, riderUrl, savedLook, savePortrait, type Outfit } from './riderLook'
 
 /** Goes up when the rider, the place or the light in the pictures changes. The older ones are then dropped. */
-const STORE = 'ww-riders-1'
+const STORE = 'ww-riders-2'
 const KEEP = 12
 const FACE_PX = 192
 

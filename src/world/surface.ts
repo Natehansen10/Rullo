@@ -1,6 +1,6 @@
 /**
  * What every lit thing in the riding world is made of: one of three.js's own materials with this world's air on it,
- * its haze, mist and clouds, and at night the lines that glow. Extra shader code goes in at fixed places.
+ * its haze, mist and clouds, and at night the moon and the lamp. Extra shader code goes in at fixed places.
  */
 import * as THREE from 'three'
 import type { Daylight } from '../lib/daylight'
@@ -37,9 +37,9 @@ export interface Edits {
   vert?: string
   fPars?: string
   color?: string
-  /** By day, before the haze. It changes `outgoingLight`. */
+  /** Before the haze. It changes `outgoingLight`. */
   emit?: string
-  /** At night: sets L (which edges glow) and S (the dark) in place of what its kind has. */
+  /** At night, in place of what its kind has: sets `outgoingLight` from D, the thing's own color. `up`: how much it faces the sky. */
   ink?: string
   /** Its own uniforms. */
   own?: Record<string, THREE.IUniform>
@@ -50,8 +50,8 @@ export function airy<M extends THREE.MeshLambertMaterial | THREE.MeshStandardMat
   const { vPars = '', vert = '', fPars = '', own = {} } = edits
   const night = style === 'night'
   const ink = night ? (edits.ink ?? inkOf(style, kind)) : ''
-  const emit = night ? '' : (edits.emit ?? '')
-  const color = night && kind === 'land' ? '' : (edits.color ?? '')
+  const emit = edits.emit ?? ''
+  const color = edits.color ?? ''
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, own)
     s.vertexShader = s.vertexShader
@@ -68,11 +68,8 @@ export function airy<M extends THREE.MeshLambertMaterial | THREE.MeshStandardMat
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
       .replace('#include <opaque_fragment>', `${emit}
-          { vec3 D=diffuseColor.rgb, L=vec3(0.), S=vec3(0.); float up=(vec4(normal,0.)*viewMatrix).y;
-            ${ink}
-            ${night ? '' : 'outgoingLight=haze(outgoingLight,vRel);'}
-            outgoingLight=finish(outgoingLight,L,S,up,vRel,vW);
-            ${night ? 'outgoingLight=haze(outgoingLight+totalEmissiveRadiance,vRel);' : ''}
+          { ${ink && `vec3 D=diffuseColor.rgb; float up=(vec4(normal,0.)*viewMatrix).y; ${ink}`}
+            outgoingLight=finish(haze(outgoingLight,vRel),vRel,vW);
             outgoingLight=fogged(outgoingLight,normalize(vRel),length(vRel)); }
           #include <opaque_fragment>`)
   }
