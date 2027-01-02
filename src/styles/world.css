@@ -560,6 +560,7 @@
     .ww-world-control {
       inset: 82vh var(--ww-space-4) auto; /* zoomed: 56vh, on the road under the horizon */
       translate: none;
+      width: auto; /* so the mode goes over the buttons: side by side, +5 and +10 ran off the screen */
       max-width: none;
       overflow-x: auto;
       zoom: 0.68;
@@ -666,4 +667,9 @@ body:has(.ww-demo[data-ride]) .ww-world-control { display: none; }
   .ww-demo { left: 12px; right: 12px; bottom: 12px; translate: none; flex-wrap: wrap; justify-content: center; padding: 10px; font-size: 14px; }
   .ww-demo > span { flex-basis: 100%; margin: 0; text-align: center; }
   .ww-demo :is(button, a) { padding: 0 14px; }
+}
+
+/* On a phone the load gives up its side padding, so all six buttons fit at 360px. */
+@media (max-width: 400px) {
+  .ww-world-control .ww-num-control { min-width: 3.6ch; padding-inline: 0; }
 }

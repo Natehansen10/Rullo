@@ -633,7 +633,7 @@ export function WorkoutBuilder({ ftpW, locked, onSave, onSaved, onClose }: Worko
                   ? `That is the most steps the builder holds (${MAX_EDITOR_ROWS}).`
                   : 'Time: 12 is minutes, 12:00, 90s or 1h30. Target: 90 is % of FTP, 225w is watts.'}
               </span>
-              <span className="ml-auto font-mono text-mono whitespace-nowrap text-fg-subtle">alt ↑↓ move step · ctrl D duplicate</span>
+              <span className="ml-auto font-mono text-mono whitespace-nowrap text-fg-subtle max-sm:hidden">alt ↑↓ move step · ctrl D duplicate</span>
             </div>
           </>
         )}

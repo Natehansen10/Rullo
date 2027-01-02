@@ -329,7 +329,8 @@ a.pg-ghost { display: inline-flex; align-items: center; text-decoration: none; }
   .pg-output { align-items: flex-start; }
   .pg-gain { margin-top: 0; }
   .pg-strip { display: grid; grid-template-columns: repeat(3, 1fr); }
-  .pg-history { overflow-x: auto; }
+  /* Relative, so the table's hidden labels scroll with it and cannot widen the page. */
+  .pg-history { position: relative; overflow-x: auto; }
   .pg-history .ww-history { min-width: 720px; }
 }
 @media (max-width: 560px) {
