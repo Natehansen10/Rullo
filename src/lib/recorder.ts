@@ -362,11 +362,47 @@ export async function deleteCustomWorkout(id: string): Promise<void> {
   changed()
 }
 
-export async function recordSample(s: SampleRow): Promise<void> {
+/** Save recorded seconds, all of them or none. False when the browser refused (a full disk, lost storage): keep them and try again. */
+export async function recordSamples(rows: SampleRow[]): Promise<boolean> {
   try {
-    await db.samples.put(s)
+    await db.transaction('rw', db.samples, () => db.samples.bulkPut(rows))
+    return true
   } catch (err) {
-    console.error('Could not save sample:', err)
+    console.error('Could not save samples:', err)
+    return false
+  }
+}
+
+// --- one tab per ride ---
+
+const rideLock = (startedAt: number) => `${isDemo() ? 'ww.demo' : 'ww'}.ride.${startedAt}`
+
+/**
+ * Mark a ride as this tab's while it is ridden, so another tab does not take it
+ * for an unfinished one and end it. The browser lets go of the mark by itself
+ * when the tab closes, reloads or crashes. Returns the way to let go, or null
+ * when another tab has the ride.
+ */
+export function holdRide(startedAt: number): Promise<(() => void) | null> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  if (!locks) return Promise.resolve(() => {})
+  return new Promise((resolve) => {
+    locks
+      .request(rideLock(startedAt), { ifAvailable: true }, (lock) =>
+        lock ? new Promise<void>((letGo) => resolve(() => letGo())) : resolve(null),
+      )
+      // No locks here (site data blocked): the ride goes on as it did before there were any.
+      .catch(() => resolve(() => {}))
+  })
+}
+
+/** The marks of every ride being ridden in some tab of this browser. */
+async function ridesHeld(): Promise<Set<string>> {
+  try {
+    const held = (await navigator.locks?.query())?.held ?? []
+    return new Set(held.map((l) => l.name ?? ''))
+  } catch {
+    return new Set()
   }
 }
 
@@ -555,20 +591,20 @@ export interface UnfinishedRide {
   last: SampleRow | null
 }
 
-/** The most recent ride that was never ended (crash, reload, closed tab). */
+/** The most recent ride that was never ended (crash, reload, closed tab). One being ridden in another tab is not unfinished. */
 export async function findUnfinished(): Promise<UnfinishedRide | null> {
   const me = await owner
   const active = (await db.rides.where('status').equals('active').reverse().sortBy('startedAt')).filter(mine(me))
-  const ride = active[0]
-  if (!ride) return null
-  const last = await db.samples
-    .where('[rideId+t]')
-    .between([ride.id, Dexie.minKey], [ride.id, Dexie.maxKey])
-    .last()
-  if (!last) {
+  const held = await ridesHeld()
+  for (const ride of active) {
+    if (held.has(rideLock(ride.startedAt))) continue
+    const last = await db.samples
+      .where('[rideId+t]')
+      .between([ride.id, Dexie.minKey], [ride.id, Dexie.maxKey])
+      .last()
+    if (last) return { ride, last }
     // Nothing was recorded; close it quietly.
     await endRide(ride.id, ride.startedAt)
-    return null
   }
-  return { ride, last }
+  return null
 }

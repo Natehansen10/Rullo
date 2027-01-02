@@ -123,6 +123,18 @@ function loadPct(key: string, fallback: number): number {
   return raw !== null && raw !== '' && Number.isFinite(v) && v >= 0 && v <= 100 ? v : fallback
 }
 
+type Sample = Omit<recorder.SampleRow, 'rideId'>
+interface ToSave {
+  rows: Sample[]
+  /** The write under way. */
+  busy: Promise<void> | null
+}
+/** Seconds waiting to be saved before the rider is told. */
+const SAVE_BEHIND_S = 10
+/** How long End Ride waits for the last seconds to be saved. */
+const SAVE_WAIT_MS = 3000
+const NOT_SAVING = "This browser isn't saving your ride. Keep this tab open: the FIT file downloads when you press End Ride."
+
 /** `joules`: a watt held for a second is a joule. `turns`: the sum of the cadence of the seconds pedaled. */
 const noTotals = () => ({ seconds: 0, joules: 0, bestW: 0, pedaled: 0, turns: 0, bestRpm: 0 })
 
@@ -473,6 +485,16 @@ export class RideController {
   private totals = noTotals()
   private recovery: recorder.UnfinishedRide | null = null
   private recordingFailed = false
+  /** Recorded seconds the browser has not saved yet, oldest first. Normally empty a moment after each second. A new object per ride. */
+  private toSave: ToSave = { rows: [], busy: null }
+  /** The ride has ended and some of it could only be kept in this page: the FIT file has all of it, the saved ride does not. */
+  private partlySaved = false
+  /** What the rider is told about saving. Kept apart from `notice`, which a reconnect clears. */
+  private saveNotice: string | null = null
+  /** Saving is behind and the rider has been told. */
+  private saveTrouble = false
+  /** Lets go of this tab's mark on the ride (recorder.holdRide). */
+  private letGo: (() => void) | null = null
   private notice: string | null = null
   private pairing: PairKind | null = null
   private resistancePct = loadPct(RESISTANCE_KEY, DEFAULT_RESISTANCE_PCT)
@@ -613,10 +635,10 @@ export class RideController {
       resuming: this.phase === 'idle' && this.rideId !== null,
       canDownload: this.phase === 'ended' && this.rideId !== null && !this.recordingFailed,
       ended:
-        this.phase === 'ended' && this.rideRowId !== null && !this.recordingFailed
+        this.phase === 'ended' && this.rideRowId !== null && !this.recordingFailed && !this.partlySaved
           ? { id: this.rideRowId, name: this.rideName, origin: this.rideOrigin, strava: this.rideStrava }
           : null,
-      notice: this.notice,
+      notice: this.saveNotice ?? this.notice,
       resistancePct: this.resistancePct,
       mode: this.mode,
       modes: this.course ? ['resistance', 'erg', 'grade'] : ['resistance', 'erg'],
@@ -1093,6 +1115,7 @@ export class RideController {
   /** A message for the notice bar on the Workout and Profile tabs. */
   notify = (message: string | null) => {
     this.notice = message
+    if (message === null) this.saveNotice = null
     this.emit()
   }
 
@@ -1411,13 +1434,52 @@ export class RideController {
     this.zeroMark = null
     this.heldSamples = []
     this.tally(held)
-    if (held.length && this.rideId) {
-      void this.rideId.then((rideId) => {
-        // No ride row (the browser is not saving): nothing to write to, as in record().
-        if (rideId === NO_RIDE) return
-        for (const s of held) void recorder.recordSample({ rideId, ...s })
-      })
+    this.save(held)
+  }
+
+  /** Save recorded seconds. What the browser refuses is kept and goes with the next second, in order. */
+  private save(samples: Sample[]) {
+    if (!samples.length || !this.rideId) return
+    this.toSave.rows.push(...samples)
+    if (this.toSave.rows.length >= SAVE_BEHIND_S && !this.saveTrouble) {
+      this.saveTrouble = true
+      this.saveNotice = NOT_SAVING
     }
+    void this.flush()
+  }
+
+  /**
+   * Write what is waiting, one write at a time; resolves when that is done or refused. Without a ride row
+   * (the browser would not make one) it all stays in `toSave`, for the FIT file.
+   */
+  private flush(): Promise<void> {
+    const list = this.toSave
+    const ride = this.rideId
+    if (!ride) return Promise.resolve()
+    list.busy ??= this.write(list, ride).finally(() => {
+      list.busy = null
+    })
+    return list.busy
+  }
+
+  private async write(list: ToSave, ride: Promise<number>): Promise<void> {
+    const id = await ride
+    if (id === NO_RIDE) return
+    while (list.rows.length) {
+      const batch = list.rows.slice()
+      if (!(await recorder.recordSamples(batch.map((s) => ({ rideId: id, ...s }))))) return
+      list.rows.splice(0, batch.length)
+    }
+    if (this.saveTrouble && list === this.toSave) {
+      this.saveTrouble = false
+      this.saveNotice = null
+    }
+  }
+
+  /** This tab is done with the ride: another tab may have it. */
+  private release() {
+    this.letGo?.()
+    this.letGo = null
   }
 
   /** First reading with power or cadence after a pause. */
@@ -1481,8 +1543,15 @@ export class RideController {
     this.rideName = this.setupName()
     this.rideStrava = null
     this.rideRowId = null
-    this.rideId = recorder
-      .startRide(
+    this.toSave = { rows: [], busy: null }
+    this.partlySaved = false
+    this.saveTrouble = false
+    this.saveNotice = null
+    const held = recorder.holdRide(t).then((letGo) => {
+      this.release()
+      this.letGo = letGo
+    })
+    const row = [
         t,
         this.course?.id,
         this.course ? this.startOffsetM : undefined,
@@ -1490,15 +1559,18 @@ export class RideController {
         // A custom workout can be edited or deleted later; the ride keeps its own copy for recovery.
         this.workout?.source === 'custom' ? snapshotOf(this.workout) : undefined,
         { origin: this.rideOrigin, name: this.rideName, ftpW: this.profile.ftpW },
-      )
+    ] as const
+    // Marked as this tab's before it is saved, so another tab never sees it without its mark.
+    this.rideId = held
+      .then(() => recorder.startRide(...row))
       .then((id) => {
         this.rideRowId = id
         return id
       })
       .catch((err) => {
         console.error('Could not start recording:', err)
-        this.notice = "This browser isn't saving the ride, so there will be no FIT file. Check that site data is allowed."
-        this.recordingFailed = true
+        this.saveTrouble = true
+        this.saveNotice = NOT_SAVING
         this.emit()
         return NO_RIDE
       })
@@ -1582,10 +1654,7 @@ export class RideController {
       return
     }
     this.tally([...fills, sample])
-    void this.rideId.then((rideId) => {
-      if (rideId === NO_RIDE) return
-      for (const s of [...fills, sample]) void recorder.recordSample({ rideId, ...s })
-    })
+    this.save([...fills, sample])
   }
 
   /** Add recorded seconds to the totals of the ride. */
@@ -1888,24 +1957,45 @@ export class RideController {
     this.trainer.disconnect()
     this.emit()
     const id = await this.rideId
-    if (id === NO_RIDE) return
-    try {
-      await recorder.endRide(id, this.endedAt)
-    } catch (err) {
-      console.error('Could not close the ride:', err)
+    let closed = false
+    if (id !== NO_RIDE) {
+      // The last seconds first. A browser that has stopped answering does not hold up the FIT file.
+      await Promise.race([this.flush(), new Promise((r) => setTimeout(r, SAVE_WAIT_MS))])
+      try {
+        await recorder.endRide(id, this.endedAt)
+        closed = true
+      } catch (err) {
+        console.error('Could not close the ride:', err)
+      }
+    }
+    this.release()
+    if (!closed || this.toSave.rows.length > 0) {
+      this.partlySaved = true
+      this.saveNotice = "This browser couldn't save all of this ride. The FIT file has all of it, so keep that file."
     }
     await this.download()
+    this.emit()
   }
 
   download = async () => {
     if (!this.rideId) return
     const id = await this.rideId
-    if (id === NO_RIDE) return
+    const waiting = this.toSave.rows
     try {
-      const samples = await recorder.getSamples(id)
+      let saved: recorder.SampleRow[] = []
+      try {
+        if (id !== NO_RIDE) saved = await recorder.getSamples(id)
+      } catch (err) {
+        // Nothing can be read back. What this page still holds is better than no file.
+        if (waiting.length === 0) throw err
+        console.error('Could not read the saved seconds:', err)
+      }
+      const lastSaved = saved[saved.length - 1]?.t ?? 0
+      const samples = [...saved, ...waiting.filter((x) => x.t > lastSaved).map((x) => ({ rideId: id, ...x }))]
       if (samples.length === 0) {
         // Start was pressed but the rider never pedaled.
         this.recordingFailed = true
+        this.saveNotice = null
         this.notice = 'Nothing was recorded.'
         this.emit()
         return
@@ -1991,6 +2081,11 @@ export class RideController {
     this.rideName = 'Free ride'
     this.rideStrava = null
     this.recordingFailed = false
+    this.toSave = { rows: [], busy: null }
+    this.partlySaved = false
+    this.saveTrouble = false
+    this.saveNotice = null
+    this.release()
     this.startedAt = 0
     this.endedAt = 0
     this.distanceM = 0
@@ -2180,10 +2275,35 @@ export class RideController {
     this.emit()
   }
 
-  /** Keep adding to the unfinished ride. The rider presses Connect next. */
-  resumeRecovered = () => {
+  /** The unfinished ride, now this tab's. Null when another tab took it first, or something else began here. */
+  private async takeRecovered(): Promise<recorder.UnfinishedRide | null> {
     const rec = this.recovery
-    if (!rec?.last || this.phase !== 'idle') return
+    if (!rec?.last || this.phase !== 'idle' || this.rideId !== null) return null
+    const letGo = await recorder.holdRide(rec.ride.startedAt)
+    if (!letGo) {
+      this.recovery = null
+      this.notice = 'That ride is open in another tab.'
+      this.emit()
+      return null
+    }
+    // Ended, or ridden further, in another tab since this one looked?
+    const now = await recorder.getRide(rec.ride.id).catch(() => undefined)
+    const saved = await recorder.getSamples(rec.ride.id).catch(() => [])
+    if (this.recovery !== rec || this.phase !== 'idle' || this.rideId !== null || now?.status !== 'active') {
+      letGo()
+      if (this.recovery === rec && now?.status !== 'active') this.recovery = null
+      this.emit()
+      return null
+    }
+    this.release()
+    this.letGo = letGo
+    return { ride: now, last: saved[saved.length - 1] ?? rec.last }
+  }
+
+  /** Keep adding to the unfinished ride. The rider presses Connect next. */
+  resumeRecovered = async () => {
+    const rec = await this.takeRecovered()
+    if (!rec?.last) return
     this.rideId = Promise.resolve(rec.ride.id)
     this.adoptRow(rec.ride)
     this.startedAt = rec.ride.startedAt
@@ -2247,8 +2367,8 @@ export class RideController {
 
   /** Close the unfinished ride and download it. */
   endRecovered = async () => {
-    const rec = this.recovery
-    if (!rec?.last || this.phase !== 'idle') return
+    const rec = await this.takeRecovered()
+    if (!rec?.last) return
     this.recovery = null
     this.rideId = Promise.resolve(rec.ride.id)
     this.adoptRow(rec.ride)
@@ -2258,6 +2378,7 @@ export class RideController {
     this.distanceM = rec.last.distanceM
     this.phase = 'ended'
     await recorder.endRide(rec.ride.id, this.endedAt)
+    this.release()
     this.emit()
     await this.download()
   }

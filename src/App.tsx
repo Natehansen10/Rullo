@@ -1038,7 +1038,7 @@ export default function App() {
         title="Unfinished ride found"
         actions={
           <>
-            <Button onClick={ride.resumeRecovered}>Resume</Button>
+            <Button onClick={() => void ride.resumeRecovered()}>Resume</Button>
             <Button
               onClick={() =>
                 void ride
@@ -1061,7 +1061,8 @@ export default function App() {
     s.resuming && (
       <Notice title="Resuming your ride">Press Connect and pick your Kickr. Distance picks up where it left off.</Notice>
     ),
-    s.notice && <Notice title={s.notice} />,
+    // On the world a notice stands where the trainer's control is: the rider can send it away.
+    s.notice && <Notice title={s.notice} actions={s.phase === 'riding' && <Button onClick={() => ride.notify(null)}>Got it</Button>} />,
     worldLost && <Notice title="The world stopped drawing">Your ride is not affected. These are the same live numbers. Reload the page after your ride to get the world back.</Notice>,
     s.pairing && (
       <PairingStep
