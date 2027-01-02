@@ -13,6 +13,8 @@ Nate asked for a profile page where riders see and change their profile, with a 
 - **The road so far** (`src/lib/milestones.ts`): worked out from the saved rides each time, never stored. Deleting a ride can take a stone back.
 - **Totals and bests moved here from Home.** Each number is still in one place.
 
+- **Getting fitter** (Jan 2, 2027): a picture card that says where the rider stands and opens the Fitness page (`docs/fitness.md`).
+
 ### Calls
 
 - **Edit profile has an address** (`#/profile/edit`), is the first card under Settings, and is a button on every settings section, which also links back to Profile (Dec 28, 2026).

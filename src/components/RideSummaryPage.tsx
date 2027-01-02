@@ -242,7 +242,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
             <span className="pg-eyebrow">{finished ? 'Ride saved' : `${day}, ${time}`}</span>
             <h1>{race && race.mineMi > race.theirsMi ? `You beat ${race.name}.` : finished ? 'Arrivo.' : name}</h1>
             <p className="pg-facts">
-              {finished && <span>{name}</span>}
+              {finished && <span>{race ? `Race against ${race.name}` : name}</span>}
               <span>{hms(t.timerMs)}</span>
               {course && <span>{course}</span>}
             </p>
@@ -271,10 +271,11 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
             </span>
           </div>
           <div className="pg-output">
-            <span className="pg-eyebrow">Total output</span>
+            {/* A race is won by the gap. The output goes in the strip. */}
+            <span className="pg-eyebrow">{race ? `${race.mineMi >= race.theirsMi ? 'Ahead of' : 'Behind'} ${race.name} after 20 minutes` : 'Total output'}</span>
             <b>
-              <Rolling value={output} roll={arriving} />
-              <small>kJ</small>
+              <Rolling value={race ? Math.abs(race.mineMi - race.theirsMi).toFixed(2) : output} roll={arriving} />
+              <small>{race ? 'mi' : 'kJ'}</small>
             </b>
             {/* Its room is kept while the other rides are read, so the number never jumps. */}
             <span className="pg-gain" data-none={!gain || undefined}>
@@ -283,7 +284,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
           </div>
         </div>
         <div className="pg-strip">
-          {stats.map((x, i) => (
+          {(race ? [{ label: 'kJ', value: output }, ...stats] : stats).map((x, i) => (
             <span key={x.label} {...enterAt(arriving, i)}>
               <b>{x.value}</b>
               {x.label}

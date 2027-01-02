@@ -41,6 +41,9 @@
 .pg-fit-ridge b small { font-size: 15px; }
 .pg-fit-ridge span { bottom: calc(100% - var(--y) + 10px); font-size: 15px; font-weight: 700; color: var(--ww-accent); }
 .pg-fit-ridge span[data-down] { color: var(--ww-fg-muted); }
+/* Less than then: the number stands under its own line, or it would be read as the other one's. */
+.pg-fit-ridge [data-under] b { bottom: auto; top: calc(var(--y) + 14px); }
+.pg-fit-ridge [data-under] span { bottom: auto; top: calc(var(--y) + 48px); }
 .pg-fit-ridge i { bottom: 14px; font-size: 15px; font-style: normal; font-weight: 600; }
 
 .pg-fit-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
@@ -65,9 +68,9 @@
 .pg-fit-tests .pg-aside { color: var(--ww-fg-muted); }
 :is(.pg-fit-tests a, .pg-fit-door) svg { position: absolute; right: 20px; bottom: 30px; transition: translate 200ms var(--ww-ease); }
 :is(.pg-fit-tests a, .pg-fit-door):hover svg { translate: var(--ww-nudge); }
-.pg-fit-door { height: 320px; }
-.pg-fit-door::before { background: linear-gradient(to right, color-mix(in srgb, var(--pg-ink) 82%, transparent), transparent 62%), linear-gradient(to top, color-mix(in srgb, var(--pg-ink) 60%, transparent), transparent 55%); }
-.pg-fit-door img { object-position: 50% 42%; }
+a.pg-fit-door { height: 320px; }
+a.pg-fit-door::before { background: linear-gradient(to right, color-mix(in srgb, var(--pg-ink) 82%, transparent), transparent 62%), linear-gradient(to top, color-mix(in srgb, var(--pg-ink) 60%, transparent), transparent 55%); }
+a.pg-fit-door img { object-position: 50% 42%; }
 .pg-page .pg-fit-door h3 { font-family: var(--ww-font-display); font-style: italic; font-weight: 400; letter-spacing: -0.015em; font-size: clamp(40px, 5vw, 76px); line-height: 1; }
 .pg-fit-door span { max-width: 44ch; margin-top: 10px; font-size: 17px; font-weight: 500; }
 
@@ -91,8 +94,10 @@
   .pg-fit-pic > * { --w: max(100cqw, 46.2cqh + 35px); top: -44px; left: calc((100cqw - var(--w)) / 2); aspect-ratio: 900 / 1948; }
   .pg-fit-pic .pg-fit-rider { inset: 21.561% auto auto 48.889%; width: 40%; height: 39.014%; }
   .pg-fit-veil:is(*, [data-light='night']) { background: linear-gradient(color-mix(in srgb, var(--pg-ink) 50%, transparent), transparent 18%), linear-gradient(to top, var(--pg-ink) 12%, color-mix(in srgb, var(--pg-ink) 78%, transparent) 42%, transparent 66%); }
+  /* The ride's buttons take a row more up there. */
+  .pg-fit-done .pg-fit-pic > * { top: -14px; }
   .pg-fit-tags li { padding: 6px 10px; font-size: 13px; }
-  .pg-fit-tags li[data-up] { --stem: 52px; }
+  .pg-fit-tags li[data-up] { --stem: 62px; }
   .pg-fit-tags small { font-size: 12px; }
   .pg-fit-copy { gap: 12px; padding-bottom: 22px; }
   .pg-fit-copy > p { font-size: 17px; }
@@ -106,12 +111,14 @@
   .pg-fit-key { gap: 14px; font-size: 13px; }
   .pg-fit-ridge { height: 340px; }
   .pg-fit-ridge b { bottom: calc(100% - var(--y) + 27px); font-size: 19px; }
+  .pg-fit-ridge [data-under] b { top: calc(var(--y) + 14px); translate: -75% 0; }
+  .pg-fit-ridge [data-under] span { top: calc(var(--y) + 35px); translate: -75% 0; }
   .pg-fit-ridge b small { display: none; }
   .pg-fit-ridge :is(span, i) { font-size: 13px; }
   .pg-fit-tests .pg-shelf-head { flex-direction: column; gap: 6px; }
   .pg-fit-tests > div:last-child { grid-template-columns: 1fr; }
   .pg-fit-tests a { height: 210px; }
-  .pg-fit-door { height: 420px; }
-  .pg-fit-door::before { background: linear-gradient(to top, color-mix(in srgb, var(--pg-ink) 92%, transparent) 12%, transparent 62%); }
-  .pg-fit-door img { object-position: 76% 30%; }
+  a.pg-fit-door { height: 420px; }
+  a.pg-fit-door::before { background: linear-gradient(to top, color-mix(in srgb, var(--pg-ink) 92%, transparent) 12%, transparent 62%); }
+  a.pg-fit-door img { object-position: 76% 30%; }
 }

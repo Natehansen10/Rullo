@@ -12,6 +12,9 @@ import { RAMP_TEST_FTP_SHARE, TEST20_FTP_SHARE } from '../lib/workout'
 import { RiderAndGhosts } from './RiderAndGhosts'
 import { Rolling } from './Rolling'
 
+/** Watts either way that two tests can differ by and mean the same. */
+const SAME_W = 2
+
 /**
  * The top of the finish screen after an FTP test: the new number, whose it
  * beats, and one choice, to use it or not. Nothing changes the FTP but that.
@@ -52,22 +55,24 @@ export function TestFinish({
   })
   const [kept, setKept] = useState(false)
   const up = before.w === null ? null : ftpW - before.w
-  const settled = test.applied || kept || up === 0
+  /** A watt or two is the same legs: the test says keep going, not start over. */
+  const same = up !== null && Math.abs(up) <= SAME_W
+  const settled = test.applied || kept || same
   const who = before.here ? 'yourself' : before.when
   const title =
-    up === null || !who ? 'Now it is measured.' : up > 0 ? `You just passed ${who}.` : up === 0 ? 'Right where you were.' : before.here ? 'Not today.' : `${before.when} stays ahead, for now.`
+    same ? 'Right where you were.' : up === null || !who ? 'Now it is measured.' : up > 0 ? `You just passed ${who}.` : before.here ? 'Not today.' : `${before.when} stays ahead, for now.`
   const text = test.applied
     ? 'Saved. Every workout now follows it.'
     : kept
       ? `Your workouts stay at ${before.w} W.`
       : up === null
         ? 'Use it, and every workout is made for you.'
-        : up > 0
-          ? `Up ${up} W. Use it, and every workout moves up with you.`
-          : up === 0
-            ? 'The same FTP as before. Your workouts already fit you.'
+        : same
+          ? `${up === 0 ? 'The same FTP as before' : `Within ${Math.abs(up)} W of before`}. ${test.steady ? 'Something left at the end? Make it harder next time, and the number moves.' : 'Your workouts already fit you.'}`
+          : up > 0
+            ? `Up ${up} W. Use it, and every workout moves up with you.`
             : `Down ${-up} W. Heat, sleep and a hard week all count, so one low test is no verdict. Use it if your workouts have felt too hard.`
-  const past = up !== null && who && up !== 0 ? (up > 0 ? 'one' : 'ahead') : 'none'
+  const past = up !== null && who && !same ? (up > 0 ? 'one' : 'ahead') : 'none'
   const use = (
     <button type="button" className={up === null || up > 0 ? 'pg-cta' : 'pg-ghost'} onClick={ride.applyTestFtp}>
       Use {ftpW} W

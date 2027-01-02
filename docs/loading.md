@@ -33,7 +33,7 @@ Nate's laptop, the production build, Edge without a window, the middle of three 
 | What | How |
 | --- | --- |
 | Code, letters, films (`/assets`) | Kept. A changed file has a new name, so a release is seen at once |
-| Pictures (`/brand`, `/covers`, `/riders`), roads and workouts | Kept. A changed one with the same name is seen one visit late |
+| Pictures (`/brand`, `/covers`, `/fitness`, `/riders`), roads and workouts | Kept. A changed one with the same name is seen one visit late |
 | The pages, and the lists of roads and workouts (`index.json`) | Asked for every time |
 
 - Vercel takes `stale-while-revalidate` out of the header unless `Vercel-CDN-Cache-Control` is there too ([their docs](https://vercel.com/docs/caching/cache-control-headers)).

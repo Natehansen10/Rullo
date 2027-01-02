@@ -5,8 +5,7 @@ import type { Daylight } from '../lib/daylight'
 import { fitnessOf } from '../lib/fitness'
 import type { RideSummary } from '../lib/history'
 import { riderParams, type Profile } from '../lib/profile'
-import { standing } from './FitnessPage'
-import { ghostsUrl } from './RiderAndGhosts'
+import { ghostsUrl, standing } from './RiderAndGhosts'
 
 /** The way from Profile to the Fitness page: what it says at the top, on its own picture. The whole of it is the button. */
 export function FitnessDoor({ rides, profile, light, now }: { rides: RideSummary[]; profile: Profile; light: Daylight; now: number }) {

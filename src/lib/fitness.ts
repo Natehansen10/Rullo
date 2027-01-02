@@ -166,11 +166,18 @@ export function heartLine(t: HeartTrend): [number, number] {
   return [my + slope * (t.points[0].week - mx), my + slope * (t.points[n - 1].week - mx)]
 }
 
+/** Fewer beats than this either way is an ordinary day, not a fitter heart. */
+export const SAME_BEATS = 3
+/** Read in the last 4 weeks, so it says something about now. */
+export const isHeartRecent = (t: HeartTrend): boolean => t.points[t.points.length - 1].week >= WEEKS - 4
+
 const TESTS: readonly FtpSource[] = ['ramp', 'test20']
 export const isTest = (c: FtpChange): boolean => TESTS.includes(c.source)
 
 /** Every FTP the rider has had, oldest first, the one before the first change included. The last is the one they ride with now. */
 export function ftpSteps(history: FtpChange[], ftpW: number): { t: number | null; ftpW: number; source: FtpSource | null }[] {
   if (history.length === 0) return [{ t: null, ftpW, source: null }]
-  return [{ t: null, ftpW: history[0].fromW, source: null }, ...history.map((c) => ({ t: c.t, ftpW: c.ftpW, source: c.source }))]
+  const steps = [{ t: null as number | null, ftpW: history[0].fromW, source: null as FtpSource | null }, ...history.map((c) => ({ t: c.t, ftpW: c.ftpW, source: c.source }))]
+  // Changed without a line in the history, as by a restore: the last step is still the one they ride with.
+  return steps[steps.length - 1].ftpW === ftpW ? steps : [...steps, { t: Date.now(), ftpW, source: null }]
 }

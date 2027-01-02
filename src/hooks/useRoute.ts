@@ -7,7 +7,7 @@ import { leaveTo, previous, pushTo, replaceTo } from '../lib/nav'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan', 'road', 'fitness'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan', 'road', 'training', 'fitness'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -35,7 +35,11 @@ const HASH: Record<Route, string> = {
   road: '#/road',
   // Is the rider getting fitter (Jan 2, 2027). A side trip from Profile, not a tab.
   fitness: '#/fitness',
+  // The training plan (Jan 2, 2027): the Plan tab. `#/plan` was taken by planning a road.
+  training: '#/training',
 }
+/** Setting the training plan up, or changing it. */
+const TRAINING_SETUP = '#/training/setup'
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One workout's page: `#/workout/<id>`. `#/workout/build` is the builder. */
 const WORKOUT = /^#\/workout\/(?!build$)(.+)$/
@@ -74,6 +78,7 @@ function current(): Route {
   if (h === HASH.fitness) return 'fitness'
   // Also a link that was cut short: the page says so.
   if (h.startsWith(HASH.road)) return 'road'
+  if (h === HASH.training || h === TRAINING_SETUP) return 'training'
   return h === HASH.ride ? 'ride' : h === HASH.workout || WORKOUT.test(h) ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
@@ -211,4 +216,18 @@ function nameOf(hash: string): string {
 /** The name of the screen Back goes to. `fallback`: where it goes when this tab has no screen before this one. */
 export function useBackName(fallback: string): string {
   return nameOf(useSyncExternalStore(subscribe, previous) ?? fallback)
+}
+
+/** Whether the training plan is being set up, by the address. */
+export function useTrainingSetup(): boolean {
+  return useSyncExternalStore(subscribe, () => window.location.hash === TRAINING_SETUP)
+}
+
+export function goTrainingSetup(): void {
+  pushTo(TRAINING_SETUP)
+}
+
+/** Out of the plan's setup, which Back then does not open again. */
+export function leaveTrainingSetup(): void {
+  leaveTo(HASH.training, (h) => h === TRAINING_SETUP)
 }

@@ -12,7 +12,7 @@ import { useRiderLook } from '../hooks/useRiderLook'
 import { useTall } from '../hooks/useTall'
 import { useToday } from '../hooks/useToday'
 import { cardCover } from '../lib/covers'
-import { fitnessOf, ftpSteps, heartLine, isTest, LEVEL_MI, NOW_DAYS, type Fitness, type HeartTrend, type Past } from '../lib/fitness'
+import { fitnessOf, ftpSteps, heartLine, isHeartRecent, isTest, NOW_DAYS, SAME_BEATS, WEEKS, type Fitness, type HeartTrend, type Past } from '../lib/fitness'
 import { loadFtpHistory } from '../lib/ftpHistory'
 import { CURVE_S, loadHistory, peekHistory, type RideSummary } from '../lib/history'
 import { weeksInARow } from '../lib/milestones'
@@ -21,7 +21,7 @@ import { RACE_COURSE } from '../lib/race'
 import type { RideSnapshot } from '../lib/ride'
 import type { Daylight } from '../lib/daylight'
 import { addDays } from '../lib/training'
-import { RiderAndGhosts, type GhostTag, type PastPicture } from './RiderAndGhosts'
+import { RiderAndGhosts, standing } from './RiderAndGhosts'
 
 const EMPTY = '--'
 
@@ -33,56 +33,8 @@ interface FitnessPageProps {
 }
 
 const day = (t: number, now: number) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', ...(now - t > 300 * 86_400_000 ? { year: 'numeric' } : {}) })
-const gap = (mi: number) => `${Math.abs(mi).toFixed(2)} mi ${mi > 0 ? 'back' : 'ahead'}`
 
-/** What the top of the page says, and who is on the road. */
-export function standing(f: Fitness): { title: string; text: string; past: PastPicture; tags: GhostTag[] } {
-  const { then, between, now } = f
-  if (!then) {
-    return now.best20W === null
-      ? {
-          title: 'Your starting line',
-          text: 'Ride 20 minutes without a stop and Rullo starts keeping score. In a few weeks you race who you are today.',
-          past: 'none',
-          tags: [],
-        }
-      : {
-          title: 'Mark set',
-          text: `Your best 20 minutes is ${Math.round(now.best20W)} W. Keep riding: in about 4 weeks you can look back and see how far ahead of today you are.`,
-          past: 'none',
-          tags: [],
-        }
-  }
-  const mi = then.behindMi
-  const you = (fact: string): GhostTag => ({ name: `You in ${then.name}`, fact })
-  if (mi === null) {
-    return {
-      title: `${then.name}\nis waiting`,
-      text: `No 20 minutes without a stop in the last 4 weeks. Your best in ${then.name} was ${Math.round(then.best20W)} W. Go and see who is faster.`,
-      past: 'ahead',
-      tags: [you(`${Math.round(then.best20W)} W for 20 minutes`)],
-    }
-  }
-  if (Math.abs(mi) < LEVEL_MI) {
-    return { title: `Level with\n${then.name}`, text: `Your best 20 minutes takes you as far up the same 6% climb as it did in ${then.name}.`, past: 'one', tags: [you('On your wheel')] }
-  }
-  if (mi < 0) {
-    return {
-      title: `${then.name}\nis ahead`,
-      text: `In ${then.name} your best 20 minutes took you ${Math.abs(mi).toFixed(2)} miles farther up the same 6% climb. Go and get it back.`,
-      past: 'ahead',
-      tags: [you(gap(mi))],
-    }
-  }
-  return {
-    title: `Ahead of\n${then.name}`,
-    text: `Your best 20 minutes now takes you ${mi.toFixed(2)} miles farther up the same 6% climb.`,
-    past: between ? 'two' : 'one',
-    tags: [you(gap(mi)), ...(between?.behindMi ? [{ name: between.name, fact: gap(between.behindMi) }] : [])],
-  }
-}
-
-export function FitnessPage({ s, onBack, onRace }: FitnessPageProps) {
+export default function FitnessPage({ s, onBack, onRace }: FitnessPageProps) {
   const light = useDaylight()
   const today = useToday()
   const { look } = useRiderLook()
@@ -119,7 +71,7 @@ export function FitnessPage({ s, onBack, onRace }: FitnessPageProps) {
   const last = ftp[ftp.length - 1]
   const tested = ftp.some(isTest)
   const heart = f.heart && heartLine(f.heart)
-  const beats = heart ? Math.round(heart[1]) - Math.round(heart[0]) : null
+  const beats = heart && f.heart && isHeartRecent(f.heart) ? Math.round(heart[1]) - Math.round(heart[0]) : 0
   const week = rides.filter((r) => r.startedAt >= addDays(today, -6)).reduce((a, r) => a + r.movingMs, 0) / 3_600_000
   const weeks = weeksInARow(rides, today)
   const gain = then && f.now.best20W !== null ? Math.round(f.now.best20W) - Math.round(then.best20W) : null
@@ -163,14 +115,16 @@ export function FitnessPage({ s, onBack, onRace }: FitnessPageProps) {
               <b data-up={gain > 0 || undefined}>{signed(gain)}</b>watts for 20 min since {then.name}
             </span>
           )}
-          {!!beats && f.heart && (
+          {Math.abs(beats) >= SAME_BEATS && f.heart && (
             <span>
               <b data-up={beats < 0 || undefined}>{signed(beats)}</b>beats a minute at {f.heart.w} W
             </span>
           )}
-          <span>
-            <b>{week.toFixed(1)}</b>hours in 7 days
-          </span>
+          {rides.length > 0 && (
+            <span>
+              <b>{week.toFixed(1)}</b>hours in 7 days
+            </span>
+          )}
           {weeks > 0 && (
             <span>
               <b>{weeks}</b>
@@ -272,7 +226,8 @@ function smooth(p: [number, number][]): (x: number) => number {
 function Efforts({ f, then }: { f: Fitness; then: Past | null }) {
   const [ref, seen] = useSeen<HTMLDivElement>()
   // A phone needs more of its width for half a number at each end.
-  const room = useTall() ? 2 : 1.45
+  const tall = useTall()
+  const room = tall ? 2 : 1.45
   const points = (curve: (number | null)[]) => CURVE_S.flatMap((t, i): [number, number][] => (curve[i] === null ? [] : [[t, curve[i]!]]))
   const now = points(f.now.curve)
   /** Their longest effort lately, seconds. */
@@ -285,7 +240,9 @@ function Efforts({ f, then }: { f: Fitness; then: Past | null }) {
   const from = Math.log(5 / (room + 0.1))
   const to = Math.log(last * room)
   const x = (t: number) => ((Math.log(t) - from) / (to - from)) * RW
-  const y = (w: number) => TOP + ((max - w) / Math.max(1, max - min * 0.85)) * (RH - TOP - FOOT)
+  // And more under the line, where the numbers stand when they are less than then.
+  const foot = tall && was.length > 0 && was[was.length - 1][1] > now[now.length - 1][1] ? FOOT + 44 : FOOT
+  const y = (w: number) => TOP + ((max - w) / Math.max(1, max - min * 0.85)) * (RH - TOP - foot)
   const line = (p: [number, number][]) => {
     const [t1, w1] = p[p.length - 1]
     // To both edges of the page it goes on a little the way it came: a drawing, past the shortest and the longest effort.
@@ -302,7 +259,7 @@ function Efforts({ f, then }: { f: Fitness; then: Past | null }) {
     const i = CURVE_S.indexOf(Number(k) as (typeof CURVE_S)[number])
     const w = f.now.curve[i]
     const w0 = then?.curve[i] ?? null
-    return w === null ? [] : [{ t: Number(k), w: Math.round(w), up: w0 === null ? null : Math.round(w) - Math.round(w0), y: Math.min(y(w), w0 === null ? RH : y(w0)) }]
+    return w === null ? [] : [{ t: Number(k), w: Math.round(w), up: w0 === null ? null : Math.round(w) - Math.round(w0), y: y(w) }]
   })
   return (
     <section aria-label="Best efforts">
@@ -326,7 +283,7 @@ function Efforts({ f, then }: { f: Fitness; then: Past | null }) {
         </svg>
         <ol>
           {marks.map((m, i) => (
-            <li key={m.t} style={{ left: `${(x(m.t) / RW) * 100}%`, '--y': `${(m.y / RH) * 100}%`, '--i': i } as CSSProperties}>
+            <li key={m.t} data-under={(m.up !== null && m.up < 0) || undefined} style={{ left: `${(x(m.t) / RW) * 100}%`, '--y': `${(m.y / RH) * 100}%`, '--i': i } as CSSProperties}>
               <b>
                 {m.w} <small>W</small>
               </b>
@@ -382,20 +339,27 @@ function Ftp({ ftpW, own, history, now }: { ftpW: number; own: boolean; history:
       aside={n ? `${n} ${n === 1 ? 'test' : 'tests'}` : undefined}
       value={own ? String(ftpW) : EMPTY}
       unit="W"
-      say={!own ? 'Take a test and your workouts fit you' : steps.length < 2 ? 'Test again to see it move' : `${up === 0 ? 'The same as' : `${up > 0 ? 'Up' : 'Down'} ${Math.abs(up)} W from`} ${first.t === null ? 'where you began' : day(first.t, now)}`}
+      say={!own ? 'Take a test and your workouts fit you' : steps.length < 2 ? n ? 'Test again to see it move' : 'Take a test to see it move' : `${up === 0 ? 'The same as' : `${up > 0 ? 'Up' : 'Down'} ${Math.abs(up)} W from`} ${first.t === null ? 'where you began' : day(first.t, now)}`}
     >
       {steps.length > 1 && (
         <svg className="pg-fit-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Your FTP: ${steps.map((p) => `${p.ftpW} watts${p.t === null ? '' : ` from ${day(p.t, now)}`}`).join(', ')}`}>
           <path d={steps.map((p, i) => (i ? `H${at(i)}V${y(p.ftpW)}` : `M${at(0)} ${y(p.ftpW)}`)).join('')} fill="none" stroke="var(--ww-accent)" strokeWidth={4} strokeLinejoin="round" />
           {steps.map((p, i) => {
             const end = i === steps.length - 1
+            // After a step down the line comes from above, where the number would stand.
+            const down = i > 0 && steps[i - 1].ftpW > p.ftpW
             const write = end || i === 0 || (i === steps.length - 2 && steps.length === 3)
             return (
               <g key={i}>
-                <circle cx={at(i)} cy={y(p.ftpW)} r={8} fill="var(--ww-accent)" stroke="var(--ww-surface)" strokeWidth={3} />
+                {/* A gray ring: the one before anything was recorded. */}
+                {p.t === null ? (
+                  <circle cx={at(i)} cy={y(p.ftpW)} r={6} fill="var(--ww-surface)" stroke="var(--ww-fg-muted)" strokeWidth={3} />
+                ) : (
+                  <circle cx={at(i)} cy={y(p.ftpW)} r={8} fill="var(--ww-accent)" stroke="var(--ww-surface)" strokeWidth={3} />
+                )}
                 {write && (
                   <>
-                    <text data-v x={at(i) + (end ? 8 : -6)} y={y(p.ftpW) - 18} textAnchor={end ? 'end' : 'start'}>
+                    <text data-v x={at(i) + (down ? 14 : end ? 8 : -6)} y={y(p.ftpW) + (down ? (end ? 6 : -14) : -18)} textAnchor={end && !down ? 'end' : 'start'}>
                       {p.ftpW} W
                     </text>
                     <text x={at(i) + (end ? 8 : -6)} y={H - 8} textAnchor={end ? 'end' : 'start'}>
@@ -413,9 +377,8 @@ function Ftp({ ftpW, own, history, now }: { ftpW: number; own: boolean; history:
 }
 
 function Heart({ trend, line }: { trend: HeartTrend | null; line: [number, number] | null }) {
-  const sensor = 'Heat, sleep and coffee move this too. Needs a heart rate sensor.'
   if (!trend || !line) {
-    return <Panel title="Your heart at the same watts" value={EMPTY} unit="bpm" say="Ride with a heart rate sensor in two different weeks. A fitter heart beats slower for the same work." note={sensor} />
+    return <Panel title="Your heart at the same watts" value={EMPTY} unit="bpm" say="Ride with a heart rate sensor in two different weeks. A fitter heart beats slower for the same work." />
   }
   const p = trend.points
   const weeks = p[p.length - 1].week - p[0].week
@@ -430,8 +393,8 @@ function Heart({ trend, line }: { trend: HeartTrend | null; line: [number, numbe
       aside={`${weeks + 1} weeks`}
       value={String(b)}
       unit="bpm"
-      say={a === b ? 'The same for the same work' : `${Math.abs(a - b)} ${Math.abs(a - b) === 1 ? 'beat' : 'beats'} ${b < a ? 'fewer' : 'more'} for the same work`}
-      note={sensor}
+      say={Math.abs(a - b) < SAME_BEATS ? 'About the same for the same work' : `${Math.abs(a - b)} beats ${b < a ? 'fewer' : 'more'} for the same work`}
+      note="Heat, sleep and coffee move this too."
     >
       <svg className="pg-fit-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Average heart rate at ${trend.w} watts, from ${a} to ${b} beats a minute over ${weeks + 1} weeks`}>
         <path d={`M${x(p[0].week)} ${y(line[0])}L${x(p[p.length - 1].week)} ${y(line[1])}`} stroke="var(--ww-fg-muted)" strokeWidth={2} strokeDasharray="2 7" strokeLinecap="round" />
@@ -449,7 +412,7 @@ function Heart({ trend, line }: { trend: HeartTrend | null; line: [number, numbe
           {new Date(p[0].start).toLocaleDateString([], { month: 'short', day: 'numeric' })}
         </text>
         <text x={W} y={H - 8} textAnchor="end">
-          Now
+          {p[p.length - 1].week === WEEKS - 1 ? 'Now' : new Date(p[p.length - 1].start).toLocaleDateString([], { month: 'short', day: 'numeric' })}
         </text>
       </svg>
     </Panel>
@@ -461,25 +424,28 @@ function Work({ weeks, now }: { weeks: Fitness['weeks']; now: number }) {
   // This week is not over yet: the average is of the whole weeks before it.
   const whole = weeks.slice(0, -1)
   const avg = whole[whole.length - 1].avgWorkJ
+  /** The average says something from their third week on. */
+  const line = whole.map((w, i): [number, number] => [i, w.avgWorkJ]).filter(([, j]) => j > 0)
+  const any = weeks.some((w) => w.workJ > 0)
   const max = Math.max(1, ...weeks.map((w) => w.workJ))
   const bw = W / weeks.length
   const y = (j: number) => H - 30 - (j / max) * (H - 50)
   const mean = useId()
   return (
-    <Panel title="Work each week" aside={`${weeks.length} weeks`} value={kj(avg || weeks[weeks.length - 1].workJ).toLocaleString()} unit="kJ" say={avg ? 'A week, over the 6 weeks before this one' : 'So far this week, your first'}>
-      <svg className="pg-fit-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={mean}>
+    <Panel title="Work each week" aside={`${weeks.length} weeks`} value={kj(avg || weeks[weeks.length - 1].workJ).toLocaleString()} unit="kJ" say={avg ? `A week, over the 6 weeks before this one${line.length > 2 ? '. The line is that average' : ''}` : any ? 'So far this week, your first' : 'Every ride counts here'}>
+      {any && <svg className="pg-fit-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={mean}>
         <title id={mean}>{`Kilojoules each week, oldest first: ${weeks.map((w) => kj(w.workJ)).join(', ')}`}</title>
         {weeks.map((w, i) => (
           <rect key={w.start} x={i * bw + 5} y={y(w.workJ)} width={bw - 10} height={H - 30 - y(w.workJ)} rx={4} fill="var(--ww-accent)" fillOpacity={i === weeks.length - 1 ? 1 : 0.5} />
         ))}
-        <path d={`M${whole.map((w, i) => `${i * bw + bw / 2} ${y(w.avgWorkJ)}`).join('L')}`} fill="none" stroke="var(--ww-fg)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+        {line.length > 2 && <path d={`M${line.map(([i, j]) => `${i * bw + bw / 2} ${y(j)}`).join('L')}`} fill="none" stroke="var(--ww-fg)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />}
         <text x={4} y={H - 6}>
           {day(weeks[0].start, now)}
         </text>
         <text x={W - 4} y={H - 6} textAnchor="end">
           This week
         </text>
-      </svg>
+      </svg>}
     </Panel>
   )
 }

@@ -95,8 +95,10 @@ export interface RaceResult {
 
 /** How it went: both after 20 minutes of riding. Null: the ride was shorter than that. */
 export function raceResult(race: Race, course: Course, rider: RiderParams, samples: RideDetail['samples']): RaceResult | null {
-  const t0 = samples[0]?.t
-  const mark = samples.find((s) => s.t - t0 - (s.pausedMs ?? 0) >= RACE_S * 1000)
+  // Riding time: a wait before the first turn of the pedals is in `pausedMs` from the first second on.
+  const moving = (s: RideDetail['samples'][number]) => s.t - (s.pausedMs ?? 0)
+  const t0 = samples.length ? moving(samples[0]) : 0
+  const mark = samples.find((s) => moving(s) - t0 >= RACE_S * 1000)
   if (!mark) return null
   const at = placesOf(race, course, rider)
   // Never further than the road: both could pass its end only on a much shorter one.
