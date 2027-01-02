@@ -1,0 +1,47 @@
+# Every pull request is ridden before it is merged: docs/ride-tests.md.
+name: Ride tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run under way.
+concurrency:
+  group: rides-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  rides:
+    name: Ride tests
+    runs-on: ubuntu-latest
+    # Nate's limit: an answer in under 10 minutes.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Types and colors
+        run: npx tsc -b && npx tsc -p tests && npm run contrast
+      - name: Build the app, plain and with accounts
+        run: npm run build:test
+      - name: Get the browser
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Ride
+        run: npx playwright test --trace off
+      - name: Keep the pictures of a failed ride
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-rides
+          path: playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
