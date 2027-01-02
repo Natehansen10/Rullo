@@ -521,6 +521,7 @@ export class RideController {
   /** Heart rate sensor: its own connection. Readings from the last few seconds, newest last. */
   private readonly hrSensor: HeartRateSensor
   private hrStatus: HeartRateStatus = 'off'
+  private hrNotice: string | null = null
   private hrReadings: HeartRateReading[] = []
   /** From a sensor paired to the trainer itself, over the trainer's connection. */
   private trainerHrReadings: HeartRateReading[] = []
@@ -563,7 +564,7 @@ export class RideController {
     this.trainer = this.fake ? createFakeTrainer(handlers) : createBleTrainer(handlers)
     const hrHandlers = {
       onBpm: (t: number, bpm: number) => this.onHeartRate(this.hrReadings, t, bpm),
-      onStatus: (st: HeartRateStatus) => this.onHeartRateStatus(st),
+      onStatus: (st: HeartRateStatus, message?: string) => this.onHeartRateStatus(st, message),
     }
     this.hrSensor = this.fake ? createFakeHeartRate(hrHandlers, () => this.fakeEffortW()) : createBleHeartRate(hrHandlers)
     for (const key of OLD_SETUP_KEYS) storageSet(key, null)
@@ -596,6 +597,8 @@ export class RideController {
       live &&
       (this.connection.kind === 'reconnecting' ||
         this.connection.kind === 'failed' ||
+        // Reconnect was pressed: the numbers on screen are still from before the trainer was lost.
+        this.connection.kind === 'connecting' ||
         this.connection.kind === 'disconnected' ||
         (this.connection.kind === 'connected' &&
           this.lastDataAt > 0 &&
@@ -710,8 +713,12 @@ export class RideController {
     while (list.length > 1 && list[0].t < t - HR_FRESH_MS - MAX_SAMPLE_GAP_MS) list.shift()
   }
 
-  private onHeartRateStatus(st: HeartRateStatus) {
+  private onHeartRateStatus(st: HeartRateStatus, message?: string) {
     this.hrStatus = st
+    // What the last try said goes when the next one starts.
+    if (this.hrNotice !== null && this.notice === this.hrNotice) this.notice = null
+    this.hrNotice = message ?? null
+    if (message) this.notice = message
     if (st === 'off' || st === 'failed') this.hrReadings = []
     this.emit()
   }

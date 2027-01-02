@@ -12,13 +12,17 @@ import { RECONNECT_INTERVAL_MS, RECONNECT_MAX_TRIES } from '../config'
 import { GATT_CONNECT_TIMEOUT_MS, isTrainerDevice, sleep, withTimeout } from './ble'
 import { FTMS_SERVICE } from './ftms'
 import { HEART_RATE_MEASUREMENT, HEART_RATE_SERVICE, parseHeartRate } from './heartRatePacket'
-import { rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
+import { NoDevicePicked, pickDevice, rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
+
+const HEART_RATE_FAILED_MESSAGE =
+  'Could not connect the heart rate sensor. Check that it is on, or that your watch is broadcasting, and that no other app is using it. Then press Retry.'
 
 export type HeartRateStatus = 'off' | 'connecting' | 'connected' | 'reconnecting' | 'failed'
 
 export interface HeartRateHandlers {
   onBpm: (t: number, bpm: number) => void
-  onStatus: (s: HeartRateStatus) => void
+  /** `message`: why a connect the rider asked for failed, in words for them. */
+  onStatus: (s: HeartRateStatus, message?: string) => void
 }
 
 export interface HeartRateSensor {
@@ -104,13 +108,13 @@ export function createBleHeartRate(h: HeartRateHandlers): HeartRateSensor {
             filters: [{ services: [HEART_RATE_SERVICE] }],
             exclusionFilters: [{ services: [FTMS_SERVICE] }],
           }
-          device = await navigator.bluetooth.requestDevice(options)
+          device = await pickDevice(options)
         }
         if (isTrainerDevice(device)) {
           // It is the trainer after all. Sharing its connection would let this tile's Disconnect drop the trainer.
           device = null
           userClosed = true
-          h.onStatus('failed')
+          h.onStatus('failed', 'That is your trainer. Pick your strap or watch in the list instead.')
           return
         }
         device.removeEventListener('gattserverdisconnected', onDisconnected)
@@ -120,9 +124,10 @@ export function createBleHeartRate(h: HeartRateHandlers): HeartRateSensor {
         rememberDevice('heartRate', device.id)
       } catch (err) {
         userClosed = true
-        if (err instanceof DOMException && err.name === 'NotFoundError') {
-          // The rider closed the picker without choosing.
-          h.onStatus('off')
+        if (err instanceof NoDevicePicked) {
+          // The rider closed the list, or the browser could not open it and says why.
+          if (err.told) h.onStatus('failed', err.told)
+          else h.onStatus('off')
           return
         }
         console.warn('Heart rate connect failed:', err)
@@ -131,7 +136,7 @@ export function createBleHeartRate(h: HeartRateHandlers): HeartRateSensor {
         // Pick again next time: the remembered device may be the wrong one, or gone.
         device = null
         skipRemembered('heartRate')
-        h.onStatus('failed')
+        h.onStatus('failed', HEART_RATE_FAILED_MESSAGE)
       }
     },
     disconnect() {
