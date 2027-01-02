@@ -41,7 +41,7 @@ Nate asked for a road that is always right, with no land poking through it, one 
 
 Every road was ridden from end to end at 150 m a look, and the shapes on the graphics card were compared: 34 million spots. A second check looked from the camera to the rider and to their lane ahead, 185,603 times: nothing was in the way.
 
-Riders load their own roads too, so 88 made-up ones were ridden the same way: laps, zigzags, crossings, a spiral, and 70 random rides with the errors a GPS makes. 84 had no land on the road at all. Four had some, 1 to 27 cm deep: zigzags and spirals with no room between the turns, and rides whose heights were off by up to 6 m from one lap to the next. Of 1,500 random rides put through `makeRoad` alone, none made the rider jump; about 4 in 100 still have a steep bump or a tight corner somewhere, nearly all of them with a poor GPS.
+Riders load their own roads too, so 70 random ones with the errors a GPS makes were ridden the same way: laps, hill repeats, hairpins, crossings, out and backs, spirals. None had land on the road (69 million spots). In four of them another stretch of the ride's own road is in the way for a moment: a spiral, and roads folded over themselves with heights off by up to 6 m. Of 1,500 random rides put through `makeRoad` alone, none made the rider jump; about 7 in 100 still have a steep bump or a tight corner somewhere, most of them spirals, rides round the same few blocks and very poor heights.
 
 **A clear picture** (`src/world/detail.ts`, `post.ts`, `stage.ts`)
 
