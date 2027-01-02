@@ -284,14 +284,19 @@ export interface RideFile {
   /** Seconds recorded. */
   seconds: number
   name: string
+  /** The rider's own words about it, or nothing. */
+  note: string
   /** Stable for the ride, so Strava can tell a second upload of it. */
   externalId: string
 }
 
 const digits = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{1,20}$/.test(v) ? v : undefined)
 
+/** As long as a note may be. The server holds it to the same. */
+export const STRAVA_NOTE_MAX = 500
+
 /** A stored Strava mark is untrusted like everything read back from the browser: ids must be digits. */
-function cleanStravaMark(v: unknown): recorder.StravaMark | null {
+export function cleanStravaMark(v: unknown): recorder.StravaMark | null {
   if (!v || typeof v !== 'object') return null
   const m = v as Record<string, unknown>
   const uploadId = digits(m.uploadId)
@@ -302,18 +307,21 @@ function cleanStravaMark(v: unknown): recorder.StravaMark | null {
     ...(activityId ? { activityId } : {}),
     ...(m.duplicate === true ? { duplicate: true } : {}),
     ...(m.waiting === true ? { waiting: true } : {}),
+    ...(m.asked === true ? { asked: true } : {}),
+    ...(typeof m.name === 'string' && m.name.trim() ? { name: cleanName(m.name) } : {}),
+    ...(typeof m.note === 'string' && m.note.trim() ? { note: m.note.trim().slice(0, STRAVA_NOTE_MAX) } : {}),
     at: typeof m.at === 'number' && Number.isFinite(m.at) ? m.at : 0,
   }
 }
 
 /** Saved rides Strava does not have yet: waiting to be sent, or sent and not finished there. The newest first. */
-export async function ridesForStrava(): Promise<{ id: number; uploadId: string | null }[]> {
+export async function ridesForStrava(): Promise<{ id: number; uploadId: string | null; asked: boolean }[]> {
   const rides = await recorder.listEndedRides()
   return rides
     .map((r) => ({ id: r.id, startedAt: r.startedAt, origin: r.origin, mark: cleanStravaMark(r.strava) }))
     .filter(({ origin, mark }) => origin === 'trainer' && mark && !mark.activityId && !mark.duplicate)
     .sort((a, b) => b.startedAt - a.startedAt)
-    .map(({ id, mark }) => ({ id, uploadId: mark?.uploadId ?? null }))
+    .map(({ id, mark }) => ({ id, uploadId: mark?.uploadId ?? null, asked: mark?.asked === true }))
 }
 
 /**
@@ -327,17 +335,25 @@ export async function stravaFile(rideId: number): Promise<RideFile> {
   if (row.origin !== 'trainer') throw new Error('Only a ride made on a real trainer can be uploaded.')
   const samples = await recorder.getSamples(rideId)
   if (samples.length === 0) throw new Error('Nothing was recorded.')
+  const mark = cleanStravaMark(row.strava)
   return {
     rideId,
     bytes: buildFit(samples, 'trainer'),
     seconds: samples.length,
-    name: cleanName(row.name),
+    name: mark?.name ?? cleanName(row.name),
+    note: mark?.note ?? '',
     externalId: `weem-watts-${Math.round(samples[0].t / 1000)}`,
   }
 }
 
+/** What the rider wrote for Strava about a ride that is waiting to go. */
+export async function stravaWords(rideId: number): Promise<Pick<recorder.StravaMark, 'name' | 'note'>> {
+  const mark = cleanStravaMark((await recorder.getRide(rideId))?.strava)
+  return { name: mark?.name, note: mark?.note }
+}
+
 const cleanOrigin = (v: unknown): RideOrigin | null => (v === 'trainer' || v === 'fake' ? v : null)
-const cleanName = (v: unknown): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 100) : 'Free ride')
+export const cleanName = (v: unknown): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 100) : 'Free ride')
 
 /** The heart rate sensor, a second device beside the trainer. It never affects the ride or the trainer. */
 export interface HeartRateLive {
@@ -2069,11 +2085,11 @@ export class RideController {
    * buttons. Used when the rider comes back from connecting Strava: the
    * sign-in leaves the page, and the ride they wanted to upload must still be there.
    */
-  reopenEnded = async (id: number): Promise<boolean> => {
+  reopenEnded = async (id: number, withinMs: number): Promise<boolean> => {
     if (this.phase !== 'idle' || this.rideId !== null) return false
     try {
       const row = await recorder.getRide(id)
-      if (!row || row.status !== 'ended') return false
+      if (!row || row.status !== 'ended' || Date.now() - (row.endedAt ?? 0) > withinMs) return false
       const samples = await recorder.getSamples(id)
       const last = samples[samples.length - 1]
       if (!last || this.phase !== 'idle' || this.rideId !== null) return false

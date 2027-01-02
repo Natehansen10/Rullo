@@ -44,7 +44,9 @@ const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One workout's page: `#/workout/<id>`. `#/workout/build` is the builder. */
 const WORKOUT = /^#\/workout\/(?!build$)(.+)$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
-const SUMMARY = /^#\/rides\/(\d+)$/
+const SUMMARY = /^#\/rides\/(\d+)(?:\/post)?$/
+/** That summary with the Strava post open over it: `#/rides/12/post`, so Back closes it. */
+const POST = /^#\/rides\/\d+\/post$/
 /**
  * The Profile tab: `#/profile` is the rider's own page, and each group of
  * settings behind it has an address (`#/profile/data`). An unknown one is the first.
@@ -119,6 +121,19 @@ export function summaryHref(rideId: number): string {
 
 export function goSummary(rideId: number): void {
   pushTo(summaryHref(rideId))
+}
+
+/** Is the ride on screen being looked over for Strava? */
+export function usePosting(): boolean {
+  return useSyncExternalStore(subscribe, () => POST.test(window.location.hash))
+}
+
+export function postHref(rideId: number): string {
+  return `${summaryHref(rideId)}/post`
+}
+
+export function goPost(rideId: number): void {
+  pushTo(postHref(rideId))
 }
 
 /** The code in a friend's link, or null on any other screen. */

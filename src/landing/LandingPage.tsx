@@ -153,8 +153,8 @@ export default function LandingPage() {
                 </Rise>
                 <Rise>
                   <ToStrava />
-                  <h3>Automatic Strava uploads</h3>
-                  <p>Connect once. Every ride goes up when you finish.</p>
+                  <h3>Post to Strava in one press</h3>
+                  <p>Connect once. Post a ride when you finish, or let every ride post itself.</p>
                 </Rise>
                 <Rise className="ld-full">
                   <StreetMap />

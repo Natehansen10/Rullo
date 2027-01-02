@@ -13,6 +13,7 @@
 import type { Course } from './course'
 import { powerBars } from './powerBars'
 import type { SampleRow } from './recorder'
+import type { KeepsakeLook, KeepsakeSecond } from '../world/keepsake'
 
 const W = 1080
 const H = 1920
@@ -179,6 +180,24 @@ const LAYOUT = {
   Post: { h: 1350, titlePx: 170, titleTop: 214, lines: 1, model: 226, stats: 86 },
 } as const
 
+/** The ride as the model reads it. */
+export const modelSeconds = (samples: SampleRow[], onCourse: boolean): KeepsakeSecond[] => samples.map((s) => ({ m: (onCourse ? s.courseM : s.distanceM) ?? 0, w: s.powerW, lap: s.lap }))
+
+/** The model's colors, from the tokens. */
+export function modelLook(): KeepsakeLook {
+  const css = getComputedStyle(document.documentElement)
+  const color = (name: string) => css.getPropertyValue(`--ww-${name}`).trim()
+  return {
+    zones: [1, 2, 3, 4, 5, 6, 7].map((z) => color(`z${z}`)),
+    sun: color('keep-sun'),
+    sky: color('keep-air'),
+    bounce: color('keep-bounce'),
+    shade: color('keep-shade'),
+    flagLight: color('keep-flag'),
+    flagDark: color('keep-ink'),
+  }
+}
+
 /** Draws the model once and returns how to put it in either shape. Throws where the browser cannot draw 3D. */
 export async function makeModelPicture(p: ModelPicture): Promise<(shape: PictureShape) => HTMLCanvasElement> {
   const css = getComputedStyle(document.documentElement)
@@ -194,17 +213,9 @@ export async function makeModelPicture(p: ModelPicture): Promise<(shape: Picture
   ])
   const model = drawKeepsake(
     p.course,
-    p.samples.map((s) => ({ m: (p.course ? s.courseM : s.distanceM) ?? 0, w: s.powerW, lap: s.lap })),
+    modelSeconds(p.samples, !!p.course),
     p.ftpW,
-    {
-      zones: [1, 2, 3, 4, 5, 6, 7].map((z) => color(`z${z}`)),
-      sun: color('keep-sun'),
-      sky: color('keep-air'),
-      bounce: color('keep-bounce'),
-      shade: color('keep-shade'),
-      flagLight: color('keep-flag'),
-      flagDark: color('keep-ink'),
-    },
+    modelLook(),
     MODEL_W * SHARP,
     MODEL_H * SHARP,
   )

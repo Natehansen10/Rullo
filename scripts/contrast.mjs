@@ -65,6 +65,14 @@ const checks = []
 const add = (group, label, a, b, min, note = '') => checks.push({ group, label, a, b, min, note })
 const tok = (name) => (t) => rgb(t, name)
 
+// Posting to Strava (PostRide) is on the ride picture's sky, in both themes.
+for (const n of [1, 2, 3, 4]) {
+  add('Posting to Strava, 4.5:1', `keep-ink on keep-sky-${n}`, 'keep-ink', `keep-sky-${n}`, 4.5)
+  add('Posting to Strava, 4.5:1', `placeholder on keep-sky-${n}`, (t) => over(rgb(t, 'keep-ink'), 0.78, rgb(t, `keep-sky-${n}`)), `keep-sky-${n}`, 4.5)
+}
+add('Posting to Strava, 4.5:1', 'keep-flag on keep-ink (the button)', 'keep-flag', 'keep-ink', 4.5)
+add('Posting to Strava, 4.5:1', 'keep-flag on keep-on (the tick)', 'keep-flag', 'keep-on', 4.5)
+
 // Text: 4.5:1 on every background it sits on.
 for (const fg of ['fg', 'fg-muted', 'fg-subtle']) for (const g of GROUNDS) add('Text, 4.5:1', `${fg} on ${g}`, fg, g, 4.5)
 add('Text, 4.5:1', 'fg-muted on line (secondary button, hover)', 'fg-muted', 'line', null, 'no text is fg-muted on a hovered button; for reference')
