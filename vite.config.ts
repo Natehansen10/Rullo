@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -55,8 +58,33 @@ function early(): Plugin {
   }
 }
 
+/**
+ * Writes /sw.js, which keeps a copy of Rullo for when there is no internet (docs/offline.md): the app, the
+ * riding world, and the roads and workouts that come with it. Not the films or the pictures, which a ride
+ * does not need.
+ */
+function offline(): Plugin {
+  return {
+    name: 'offline',
+    apply: 'build',
+    writeBundle({ dir = 'dist' }, bundle) {
+      const built = Object.keys(bundle).filter((n) => /\.(js|css)$|-latin-(wdth|wght|400)-.*\.woff2$|\/road-.*\.bin$/.test(n) && !/LandingPage/.test(n))
+      const shipped = ['courses', 'workouts'].flatMap((d) => readdirSync(join(dir, d)).map((n) => `${d}/${n}`))
+      const files = [...built, ...shipped, 'brand/rullo-wordmark-solid.svg'].sort()
+      const hash = createHash('sha256').update(readFileSync(join(dir, 'index.html')))
+      files.forEach((n) => hash.update(n).update(readFileSync(join(dir, n))))
+      const put = (text: string, mark: string, by: string) => {
+        if (!text.includes(mark)) throw new Error(`offline: no ${mark} in sw.js`)
+        return text.replace(mark, () => by)
+      }
+      const sw = put(readFileSync('src/offline/sw.js', 'utf8'), '/*version*/', hash.digest('hex').slice(0, 12))
+      writeFileSync(join(dir, 'sw.js'), put(sw, '/*files*/ []', JSON.stringify(files.map((n) => '/' + n))))
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), early()],
+  plugins: [react(), tailwindcss(), early(), offline()],
   build: {
     // The app, the phone remote as a small page of its own, and the pages a ride invite and a sent road link to.
     rollupOptions: { input: { main: 'index.html', remote: 'remote.html', with: 'with/index.html', road: 'road/index.html' } },
