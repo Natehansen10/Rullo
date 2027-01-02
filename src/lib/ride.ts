@@ -560,6 +560,7 @@ export class RideController {
       onReading: (r: TrainerReading) => this.onReading(r),
       onStatus: (s: ConnectionStatus) => this.onStatus(s),
       onHeartRate: (t: number, bpm: number) => this.onHeartRate(this.trainerHrReadings, t, bpm),
+      keepTrying: () => this.phase === 'riding',
     }
     this.trainer = this.fake ? createFakeTrainer(handlers) : createBleTrainer(handlers)
     const hrHandlers = {
@@ -1224,6 +1225,9 @@ export class RideController {
       // seen spinning, and the current level or target is sent again.
       this.controlState = 'idle'
       this.lastSentGradePct = null
+      // What the last connection could not do may only have been that connection: ask again.
+      this.ergUnsupported = false
+      this.gradeUnsupported = false
       this.releaseErg()
       this.pushControl()
       if (this.phase === 'idle') {

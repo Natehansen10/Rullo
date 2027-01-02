@@ -115,7 +115,7 @@ function status(s: RideSnapshot): { tone: StatusTone; label: string; busy?: bool
   if (!s.supported) return { tone: 'error', label: 'Not supported' }
   if (s.phase === 'ended') return { tone: 'idle', label: 'Ride ended' }
   const c = s.connection
-  if (c.kind === 'reconnecting') return { tone: 'warn', label: `Reconnecting ${c.attempt}/${c.max}`, busy: true }
+  if (c.kind === 'reconnecting') return { tone: 'warn', label: c.attempt > c.max ? 'Reconnecting' : `Reconnecting ${c.attempt}/${c.max}`, busy: true }
   if (s.stale) {
     if (c.kind === 'failed' || c.kind === 'disconnected') return { tone: 'error', label: 'Disconnected' }
     return { tone: 'warn', label: 'Reconnecting', busy: true }
@@ -1047,6 +1047,9 @@ export default function App() {
     s.connection.kind === 'failed' && s.pairing !== 'trainer' && (
       // Lost while waiting for Start puts the ride back to idle, so the phase alone cannot tell the two apart.
       <Notice title={live || s.connection.lost ? 'Trainer lost' : 'Pairing failed'}>{s.connection.message}</Notice>
+    ),
+    s.phase === 'riding' && s.connection.kind === 'reconnecting' && s.connection.attempt > s.connection.max && (
+      <Notice title="Still looking for your trainer">Check that it has power, and spin the pedals to wake it. Your ride is saved and goes on when the trainer is back.</Notice>
     ),
     s.recovery && s.coursesLoaded && s.workoutsLoaded && s.phase === 'idle' && !s.resuming && (
       <Notice

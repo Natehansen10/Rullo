@@ -16,9 +16,9 @@
  *   J  jittery delivery, also ?fake=1&jitter=1: readings come 0.3 to 2.6 s
  *      apart, like a hidden tab or a trainer whose clock drifts (recording
  *      must still save one sample every second)
- *   X  lose the trainer for good: 3 reconnect attempts, 1 second apart, then
- *      the same "failed" status the real trainer gives when its 30 attempts
- *      run out (Trainer lost notice; Connect or Reconnect brings it back)
+ *   X  lose the trainer: 3 reconnect attempts, 1 second apart. Then, before a
+ *      ride, the same "failed" status the real trainer gives when its 30
+ *      attempts run out; during one it goes on looking. X again brings it back
  */
 import { ERG_RELEASE_W } from '../config'
 import { TRAINER_LOST_MESSAGE } from './ble'
@@ -56,6 +56,8 @@ export function createFakeTrainer(h: TrainerHandlers): Trainer {
   let cadence = 0
   /** Bumped by connect and disconnect, so a running loss (X) stops. */
   let generation = 0
+  /** Lost with X. */
+  let gone = false
 
   /** The connection drops and never comes back, like a trainer that lost power. */
   const lose = async () => {
@@ -63,10 +65,16 @@ export function createFakeTrainer(h: TrainerHandlers): Trainer {
     clearTimeout(timer)
     timer = null
     const gen = ++generation
-    for (let attempt = 1; attempt <= LOSE_TRIES; attempt++) {
+    gone = true
+    for (let attempt = 1; attempt <= LOSE_TRIES || h.keepTrying?.(); attempt++) {
       h.onStatus({ kind: 'reconnecting', attempt, max: LOSE_TRIES })
       await new Promise((r) => setTimeout(r, LOSE_INTERVAL_MS))
       if (gen !== generation) return
+      if (!gone) {
+        h.onStatus({ kind: 'connected', protocol: 'Fake' })
+        run()
+        return
+      }
     }
     h.onStatus({ kind: 'failed', message: TRAINER_LOST_MESSAGE, lost: true })
   }
@@ -79,7 +87,10 @@ export function createFakeTrainer(h: TrainerHandlers): Trainer {
     if (k === 'c') lowCadenceUntil = Date.now() + LOW_CADENCE_MS
     if (k === 's') stopped = !stopped
     if (k === 'j') jitter = !jitter
-    if (k === 'x') void lose()
+    if (k === 'x') {
+      if (timer) void lose()
+      else gone = false
+    }
   }
 
   const tick = () => {
@@ -140,6 +151,7 @@ export function createFakeTrainer(h: TrainerHandlers): Trainer {
       t0 = Date.now()
       lastTick = 0
       dropUntil = 0
+      gone = false
       stopped = false
       cadence = 0
       simGradePct = null
