@@ -35,6 +35,8 @@ const CHUNK = 128
 const RANGE = 1000
 const SEG = 40
 const GRASS_SEG = 10
+/** A wall under the road is told from the road by its place across it: this, and then how far down, meters. */
+const WALL = 7
 /** The most pieces of road there are at once. The ones on the rider's way come first, then other stretches close by. */
 const MOST_SEGS = 64
 const MILE_M = 1609.344
@@ -534,7 +536,13 @@ export class World {
     const land = this.mat(
       { vertexColors: true },
       {
-        color: `{ float d=length(vRel); float a=vn(vW.xz*.9), b=vn(vW.xz*.17), c=vn(vW.xz*vec2(5.,5.)); float k=1.-smoothstep(60.,420.,d); diffuseColor.rgb*=1.+((a-.5)*.42+(c-.5)*.4)*k+(b-.5)*.36; }`,
+        // The patches lie on the map. On a steep face they would be stripes all the way down, so there they lie on the face.
+        // Far off only the large ones show, so only those are worked out.
+        fPars: 'float onFace(float size, float w){ if(w<=0.) return vn(vW.xy*size); if(w>=1.) return vn(vW.zy*size); return mix(vn(vW.xy*size),vn(vW.zy*size),w); }',
+        color: `{ float k=1.-smoothstep(60.,420.,length(vRel)), a=.5, b=vn(vW.xz*.17), c=.5; if(k>0.){ a=vn(vW.xz*.9); c=vn(vW.xz*5.); }
+          vec3 n=abs((vec4(normalize(vNormal),0.)*viewMatrix).xyz); float steep=smoothstep(.88,.68,n.y);
+          if(steep>0.){ float w=smoothstep(.35,.65,n.x/(n.x+n.z+1e-4)); b=mix(b,onFace(.17,w),steep); if(k>0.){ a=mix(a,onFace(.9,w),steep); c=mix(c,onFace(5.,w),steep); } }
+          diffuseColor.rgb*=1.+((a-.5)*.42+(c-.5)*.4)*k+(b-.5)*.36; }`,
       },
       'land',
     )
@@ -545,9 +553,19 @@ export class World {
         vert: 'vR=road;',
         fPars: 'varying vec2 vR;',
         color: `{
-        float x=vR.x, ax=abs(x), y=vR.y, fw=fwidth(x)*.75+.004, dist=length(vRel), near=1.-smoothstep(15.,90.,dist);
+        float x=vR.x, ax=abs(x), y=vR.y, fw=fwidth(x)*.75+.004, dist=length(vRel), near=1.-smoothstep(15.,90.,dist); vec3 c;
+        if(ax>${WALL.toFixed(1)}-.5){ // the wall that holds the road up: cut stone, and far down bare rock
+          float q=ax-${WALL.toFixed(1)}, deep=smoothstep(4.5,7.5,q+3.*vn(vec2(y*.12,7.))); vec3 stone, rock;
+          if(deep<1.){ float blur=smoothstep(25.,150.,dist), row=q/.46, k=floor(row), a=y/.95+.5*mod(k,2.)+.35*h21(vec2(k,3.));
+            vec2 f=vec2(fract(a),fract(row)), e=min(f,1.-f)*vec2(.95,.46);
+            stone=vec3(.235,.215,.185)*mix(.62+.62*h21(vec2(floor(a),k)),.93,blur)*(.86+.28*vn(vec2(y*7.,q*7.)));
+            stone*=(1.-.6*(1.-.7*blur)*(1.-smoothstep(.012,.05+dist*.0012,min(e.x,e.y))))*mix(1.25,1.,smoothstep(.2,.4,q)); }
+          if(deep>0.){ vec2 r=vec2(y+.3*q,q-.2*y); float ledge=vn(r*vec2(.5,.9))-vn(r*vec2(.5,.9)+vec2(0.,.3)); if(near>0.) ledge+=.6*(vn(r*vec2(1.7,2.6))-vn(r*vec2(1.7,2.6)+vec2(0.,.4)));
+            rock=vec3(.2,.183,.16)*(.55+.45*vn(r*.23)+.35*vn(r*vec2(1.1,.8))+.25*vn(r*3.3))*(1.+.8*ledge); }
+          c=deep<=0.?stone:deep>=1.?rock:mix(stone,rock,deep);
+        } else {
         float g=vn(vec2(x*22.,y*22.)), g2=vn(vec2(x*70.,y*70.)), big=vn(vec2(x*.7,y*.045)), patchy=vn(vec2(x*.25+9.,y*.02));
-        vec3 c=vec3(.082,.08,.079)*(.9+.24*big)*(1.+((g-.5)*.32+(g2-.5)*.5)*near);
+        c=vec3(.082,.08,.079)*(.9+.24*big)*(1.+((g-.5)*.32+(g2-.5)*.5)*near);
         c*=1.+.17*(exp(-pow((ax-1.75)*1.9,2.)));                       // lanes polished by tires
         c*=mix(1.,.8,smoothstep(.62,.7,patchy)*.6);
         float wear=.72+.28*vn(vec2(x*9.,y*2.3));
@@ -557,7 +575,7 @@ export class World {
         c=mix(c,vec3(.62,.61,.57),edge*.9); c=mix(c,vec3(.62,.4,.05),mid*.95);
         float rag=3.72+.16*vn(vec2(y*1.7,sign(x)*4.))+.05*g;
         vec3 gravel=vec3(.27,.235,.18)*(.72+.6*g*near+.28*(1.-near));
-        c=mix(c,gravel,smoothstep(rag-.04,rag+.05,ax));
+        c=mix(c,gravel,smoothstep(rag-.04,rag+.05,ax)); }
         diffuseColor.rgb=c; }`,
         emit: `{ vec3 v=normalize(vRel); float f=pow(1.-max(-v.y,0.),7.)*step(abs(vR.x),3.7); float pool=uWet*smoothstep(.25,.6,vn(vW.xz*vec2(.35,.35))); outgoingLight*=1.-.35*uWet*step(abs(vR.x),3.7); outgoingLight+=skyBase(normalize(vec3(v.x,abs(v.y)+.05,v.z)))*(f*.2+step(abs(vR.x),3.7)*(uWet*.05+.34*pool)*pow(1.-max(-v.y,0.),4.)); }`,
       },
@@ -991,27 +1009,51 @@ export class World {
       const more = clamp(Math.ceil(Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz)) / 0.035), 1, 16)
       for (let i = 1; i <= more; i++) rows.push(s0 + m + (step * i) / more)
     }
+    /** From this row to the next one there is road to draw. */
+    const here = (r: number) => r < rows.length - 1 && !(this.again(rows[r]) && this.again(rows[r + 1]))
     rows.forEach((s, r) => {
-      const p = Math.round(s / STEP_M),
-        // Where it meets an earlier stretch that one lies on top, by a little: two in one place would flicker.
-        under = path.woven ? 0.012 * (1 - ss(7.5, 9.5, path.woven.off[p])) : 0
+      // Where it meets an earlier stretch that one lies on top, by a little: two in one place would flicker.
+      const under = path.woven ? 0.012 * (1 - ss(7.5, 9.5, path.woven.off[Math.round(s / STEP_M)])) : 0
       path.at(s, q)
       cols.forEach((c, i) => {
-        const x = q.x - q.dz * c,
-          z = q.z + q.dx * c
-        let y = q.y + drop[i] - under
-        // Beside a lower stretch the land is as low as that one. The side of the road goes all the way down to it.
-        if ((i === 0 || i === w - 1) && land.other(x, z, p) < 60) y = Math.min(y, land.height(x, z, 4) - 0.2, land.height(x, z, 16) - 0.2)
-        P.push(x - o.x, y - o.y, z - o.z)
+        P.push(q.x - q.dz * c - o.x, q.y + drop[i] - under - o.y, q.z + q.dx * c - o.z)
         N.push(0, 1, 0)
         UV.push(c, (s0 % 1200) + s - s0)
       })
-      if (r === rows.length - 1 || (this.again(s) && this.again(rows[r + 1]))) return
+      if (!here(r)) return
       for (let i = 0; i < w - 1; i++) {
         const a = r * w + i
         I.push(a, a + 1, a + w, a + 1, a + w + 1, a + w)
       }
     })
+    // Beside a lower stretch, and in a steep bend, the land is lower than the edge of the road. There a wall holds it up.
+    const corners = new Map<number, number>()
+    for (const i of [0, w - 1]) {
+      const deep = rows.map((_, r) => {
+        const [x, y, z] = P.slice((r * w + i) * 3, (r * w + i) * 3 + 3),
+          [near, mid, far] = [4, 8, 16].map((res) => o.y + y - land.drawn(o.x + x, o.z + z, res, corners))
+        // The land far off always lies a little lower.
+        return near > 0.02 || mid > 0.1 || far > 0.4 ? Math.max(near, mid, far) : 0
+      })
+      if (!deep.some((d) => d > 0)) continue
+      const side = Math.sign(cols[i]),
+        first = P.length / 3
+      rows.forEach((s, r) => {
+        const e = r * w + i
+        path.at(s, q)
+        // Well into the ground: it may be lower still between two rows.
+        const foot = Math.max(deep[r], deep[r - 1] ?? 0, deep[r + 1] ?? 0) + 2
+        for (const d of [0, foot]) {
+          P.push(P[e * 3], P[e * 3 + 1] - d, P[e * 3 + 2])
+          N.push(-q.dz * side, 0, q.dx * side)
+          UV.push(side * (WALL + d), UV[e * 2 + 1])
+        }
+        if (!here(r) || !(deep[r] + deep[r + 1])) return
+        const a = first + r * 2
+        if (side > 0) I.push(a + 1, a + 3, a, a + 3, a + 2, a)
+        else I.push(a, a + 3, a + 1, a, a + 2, a + 3)
+      })
+    }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3))
@@ -1026,7 +1068,7 @@ export class World {
       path.at(s, q)
       const x = q.x - q.dz * off,
         z = q.z + q.dx * off
-      return { at: new THREE.Vector3(x - o.x, land.height(x, z, 4) - o.y, z - o.z), free: !this.again(s) && land.other(x, z, s / STEP_M) > 7.5 }
+      return { at: new THREE.Vector3(x - o.x, land.height(x, z, 4) - o.y, z - o.z), free: !this.again(s) && land.other(x, z, s / STEP_M) > 7.5 && land.near(x, z).d > 7.5 }
     }
     // All the posts of a piece are drawn at once, and so are all its wires.
     const posts: THREE.Matrix4[] = [],

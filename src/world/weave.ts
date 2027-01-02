@@ -8,6 +8,7 @@
  * - a sharp corner gets round, and a short way in and out again goes (`unkink`)
  * - a stretch that is ridden again is found (`again`) and lies exactly on the road that is there already (`lay`)
  * - in a tight hairpin, and where the course goes back the way it came, there is a bend wide enough to ride (`wayRound`)
+ * - where the arms of hairpins lie closer together than the road is wide, they move apart (`part`)
  * - where two stretches meet or cross they are at one height (`level`)
  *
  * The road is put down in the order it is ridden, so what a later stretch meets is where it will stay. Between its own
@@ -38,6 +39,12 @@ const REACH_M = 24
 /** Stretches closer than this touch, so they need one height, meters. Further apart in height than this, one goes over the other. */
 const TOUCH_M = 9.5
 const OVER_M = 15
+/** What two arms of hairpins need from middle to middle, meters, over how many points the road gives way to get it, and how far it goes at most. */
+const ROOM_M = 11.5
+const GIVE = 8
+const MOVE_M = 25
+/** From one arm round to the next is no further than this, meters. */
+const HAIRPIN_M = 500
 
 export interface Woven {
   x: Line
@@ -633,6 +640,129 @@ function lay(x: Line, z: Line, runs: Again[], bends: Tip[], loop: boolean): Line
   return twin
 }
 
+/** Two arms of hairpins that come close and go apart again: the points of the later one, the place on the other that each is next to, and the side they belong on, 1 or -1. */
+interface Pair {
+  from: number
+  on: number[]
+  side: number
+}
+
+/** The way to the right of the road at point f. */
+function right(x: Line, z: Line, f: number): [number, number] {
+  const k = clamp(Math.floor(f), 1, x.length - 3)
+  const dx = x[k + 2] - x[k - 1]
+  const dz = z[k + 2] - z[k - 1]
+  const l = Math.hypot(dx, dz) || 1
+  return [-dz / l, dx / l]
+}
+/** How far point j is to the right of the road at point f, meters. */
+function aside(x: Line, z: Line, j: number, f: number): number {
+  const [rx, rz] = right(x, z, f)
+  const k = Math.min(x.length - 2, Math.floor(f))
+  return (x[j] - lerp(x[k], x[k + 1], f - k)) * rx + (z[j] - lerp(z[k], z[k + 1], f - k)) * rz
+}
+
+/** Finds all that come within REACH_M. Not where the two cross for good, nor where one goes over onto the other: there is no side to go to. And not laps, which go the same way. */
+function pairs(x: Line, z: Line, twin: Line): Pair[] {
+  const n = x.length
+  const s = lengths(x, z)
+  const squares = new Squares(x, z)
+  const out: Pair[] = []
+  /** The ones that go on up to here. `off`: how far to the right at each point. */
+  let open: { from: number; on: number[]; off: number[] }[] = []
+  const shut = (q: (typeof open)[number]) => {
+    const [a, b] = [q.off[0], q.off[q.off.length - 1]]
+    const mid = q.off.length >> 1
+    const [j, k] = [q.from + mid, q.on[mid]]
+    const [[ax, az], [bx, bz]] = [right(x, z, j), right(x, z, k)]
+    // Apart at both ends, on the same side, and not so far over on the other one that it is no mistake of the GPS.
+    if (a * b <= 0 || Math.min(Math.abs(a), Math.abs(b)) < 5 || q.off.some((d) => d * Math.sign(a) < -ROOM_M)) return
+    if (ax * bx + az * bz < 0 && s[j] - curve(s, k) < HAIRPIN_M) out.push({ from: q.from, on: q.on, side: Math.sign(a) })
+  }
+  for (let j = 0, next = 0; j < n; j++) {
+    for (; next < j && s[j] - s[next] > APART_M; next++) if (twin[next] < 0) squares.add(next)
+    const near = twin[j] >= 0 ? [] : squares.near(j).sort((a, b) => a - b)
+    const on: typeof open = []
+    for (let a = 0, b = 0; a < near.length; a = b + 1) {
+      for (b = a; b + 1 < near.length && near[b + 1] - near[b] <= 4; ) b++
+      const [k] = foot(x, z, x[j], z[j], near[a] - 1, Math.min(next, near[b] + 1))
+      // Before the first point of the ride, or so near along the road that it is the same bend, it is not beside anything.
+      if (k < 0.5 || k > next - 0.5) continue
+      const q = open.find((o) => !on.includes(o) && Math.abs(o.on[o.on.length - 1] - k) < 7) ?? { from: j, on: [], off: [] }
+      q.on.push(k)
+      q.off.push(aside(x, z, j, k))
+      on.push(q)
+    }
+    for (const q of open) if (!on.includes(q)) shut(q)
+    open = on
+  }
+  open.forEach(shut)
+  return out
+}
+
+/**
+ * Makes room. On a steep hill hairpins lie closer together than they are wide here, and a GPS puts them closer still, so
+ * one road would hang over the next. Both move aside, and the road before and after gives way with them. A road that is
+ * ridden again stays where it is. Returns whether anything moved.
+ */
+function part(x: Line, z: Line, twin: Line, loop: boolean): boolean {
+  const n = x.length
+  const all = pairs(x, z, twin)
+  if (!all.length) return false
+  /** How far each point can move, meters. Not at all where one stretch lies on another, nor where a loop closes, and little close to there. */
+  const room = new Float64Array(n).fill(MOVE_M)
+  const hold = (k: number) => (room[clamp(k, 0, n - 1)] = 0)
+  for (let k = 0; k < n; k++) if (twin[k] >= 0) [k, Math.floor(twin[k]), Math.ceil(twin[k])].forEach(hold)
+  if (loop) [0, n - 1].forEach(hold)
+  for (let k = 1; k < n; k++) room[k] = Math.min(room[k], room[k - 1] + 1.2)
+  for (let k = n - 2; k >= 0; k--) room[k] = Math.min(room[k], room[k + 1] + 1.2)
+  const [ownX, ownZ] = [x.slice(), z.slice()]
+
+  /** How far each point has to go, added up, and for how many others. Then the same, spread out along the road. */
+  const [px, pz, many, gx, gz] = [0, 0, 0, 0, 0].map(() => new Float64Array(n))
+  const soft = Array.from({ length: 2 * GIVE + 1 }, (_, m) => (Math.cos((Math.PI * (m - GIVE)) / (GIVE + 1)) + 1) / 2 / (GIVE + 1))
+  for (let pass = 0; pass < 80; pass++) {
+    let most = 0
+    const pushed: number[] = []
+    const push = (k: number, vx: number, vz: number) => {
+      if (!many[k]++) pushed.push(k)
+      px[k] += vx
+      pz[k] += vz
+    }
+    for (const q of all)
+      for (let i = 0; i < q.on.length; i++) {
+        const j = q.from + i
+        const [f] = foot(x, z, x[j], z[j], q.on[i] - 3, q.on[i] + 3)
+        q.on[i] = f
+        const k = Math.round(f)
+        const lack = ROOM_M - aside(x, z, j, f) * q.side
+        const both = room[j] + room[k]
+        if (lack <= 0 || both < 1) continue
+        most = Math.max(most, lack)
+        const go = (q.side * lack) / both
+        const [rx, rz] = right(x, z, f)
+        push(j, rx * go * room[j], rz * go * room[j])
+        push(k, -rx * go * room[k], -rz * go * room[k])
+      }
+    if (most < 0.15) return pass > 0
+    for (const k of pushed) {
+      for (let m = Math.max(0, k - GIVE); m <= Math.min(n - 1, k + GIVE); m++) {
+        gx[m] += (px[k] / many[k]) * soft[m - k + GIVE]
+        gz[m] += (pz[k] / many[k]) * soft[m - k + GIVE]
+      }
+      px[k] = pz[k] = many[k] = 0
+    }
+    for (const p of pushed)
+      for (let k = Math.max(0, p - GIVE); k <= Math.min(n - 1, p + GIVE); k++) {
+        const [dx, dz] = [x[k] + gx[k] - ownX[k], z[k] + gz[k] - ownZ[k]]
+        const all = Math.min(1, room[k] / (Math.hypot(dx, dz) || 1))
+        x[k] = ownX[k] + dx * all
+        z[k] = ownZ[k] + dz * all
+        gx[k] = gz[k] = 0
+      }
+  }
+  return true
+}
 /** For every point that lies on no other, the closest stretch that was there before it: which point of that, or -1, and how far off. */
 function beside(x: Line, z: Line, twin: Line, loop: boolean): { by: Line; off: Line } {
   const n = x.length
@@ -705,7 +835,8 @@ export function weave(course: { x: Line; z: Line; e: Line }, loop: boolean): Wov
   unkink(x, z, e)
   const { runs, bends } = again(x, z, e, loop, turns(x, z, e).tips)
   const twin = lay(x, z, runs, bends, loop)
-  const { by, off } = beside(x, z, twin, loop)
+  let { by, off } = beside(x, z, twin, loop)
+  if (off.some((d) => d < ROOM_M) && part(x, z, twin, loop)) ({ by, off } = beside(x, z, twin, loop))
   level(e, twin, by, off, loop)
   const last = runs[runs.length - 1]
   const end = last && last.to === x.length - 1 ? { at: last.on[last.on.length - 1], dir: last.dir } : null

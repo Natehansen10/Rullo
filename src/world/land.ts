@@ -107,6 +107,8 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
   /** All the road within LEG_M of that place in pieces of 10 m, where there is more than one stretch: how far off each is, and how high the land beside it may be. */
   const P = { d: new Float64Array(MOST_PIECES), e: new Float64Array(MOST_PIECES) }
   let D2 = new Float64Array(0)
+  /** The road around that place, and how far off each of its points is (squared). */
+  let around: Int32Array = new Int32Array(0)
   function near(x: number, z: number) {
     if (x === N.x && z === N.z) return N
     N.x = x
@@ -116,6 +118,7 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     const here = gather(Math.floor(x / CELL), Math.floor(z / CELL))
     if (!here) return N
     const { at: all, twice } = here
+    around = all
     let best = 1e18,
       bi = -1
     for (let a = 0; a < all.length; a++) {
@@ -208,6 +211,29 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     for (let a = 0; a < N.pieces; a++) {
       const far = ss(LEG_M * 0.6, LEG_M, Math.max(N.next, P.d[a]))
       if (far < 1) h = Math.min(h, P.e[a] - low + (Math.max(0, P.d[a] - flat) * BANK) / (1 - far))
+    }
+    return h
+  }
+  /**
+   * h, or less in a steep bend. The ground is made of flat triangles, and one that lies across the bend would rise over
+   * the road there. None does when each corner stays under the road as it would go straight on from every piece of it that
+   * the triangle can reach. On a straight road, however steep, that asks for nothing.
+   */
+  function under(h: number, x: number, z: number, res: number, low: number): number {
+    const reach = res * 1.42 + 4.6
+    if (N.d > reach) return h
+    for (let a = 0; a < around.length; a++) {
+      if (D2[a] > (reach + STEP_M) ** 2) continue
+      for (let p = around[a]; p < Math.min(n, around[a] + 2); p++) {
+        const dx = x - PX[p],
+          dz = z - PZ[p]
+        if (dx * dx + dz * dz > reach * reach) continue
+        const q = Math.max(0, p - 1),
+          r = Math.min(n - 1, p + 1),
+          ux = PX[r] - PX[q],
+          uz = PZ[r] - PZ[q]
+        h = Math.min(h, PE[p] - low + ((PE[r] - PE[q]) * (dx * ux + dz * uz)) / (ux * ux + uz * uz || 1))
+      }
     }
     return h
   }
@@ -344,7 +370,7 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     if (r.d >= REACH) return h
     const flat = 5.2 + res * 1.42,
       low = 0.22 + res * 0.035
-    return clear(lerp(bed(flat) - low, h, ss(flat, REACH - 4, r.d)), flat, low)
+    return under(clear(lerp(bed(flat) - low, h, ss(flat, REACH - 4, r.d)), flat, low), x, z, res, low)
   }
   const trees = real ? treeline(real.lat) : 0
   /** Too high for trees, or in the sea. h is as drawn. */
@@ -373,7 +399,7 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
         low = 0.22 + res * 0.035,
         road = bed(flat)
       h = lerp(road - low, h + (h - road > 0 ? 2 : -1) * ss(0, 30, d), ss(flat, REACH - 4, d))
-      h = clear(h + 0.35 * noise(x / 7, z / 7) * ss(flat, flat + 10, d), flat, low)
+      h = under(clear(h + 0.35 * noise(x / 7, z / 7) * ss(flat, flat + 10, d), flat, low), x, z, res, low)
     } else h += 0.35 * noise(x / 7, z / 7)
     for (const L of lakesBy(x, z)) {
       const dl = Math.hypot(x - L.x, z - L.z) / (L.r * (1 + 0.28 * noise(x / 90, z / 90)))
@@ -383,6 +409,28 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
       h = lerp(h, L.level + (dl - 1) * 7, (1 - ss(0.85, 1.4, dl)) * keep)
     }
     return h
+  }
+
+  /** The height the ground is drawn at with this mesh spacing: flat triangles go straight from corner to corner of the grid. The corners asked for are kept in `known`, for the next place asked about. */
+  function drawn(x: number, z: number, res: number, known: Map<number, number>): number {
+    const i = Math.floor(x / res),
+      j = Math.floor(z / res),
+      u = x / res - i,
+      v = z / res - j
+    const corner = (a: number, b: number): number => {
+      const k = key(a, b) * 32 + res
+      let h = known.get(k)
+      if (h === undefined) known.set(k, (h = height(a * res, b * res, res)))
+      return h
+    }
+    const e = corner(i + 1, j),
+      s = corner(i, j + 1)
+    if (u + v < 1) {
+      const o = corner(i, j)
+      return o + u * (e - o) + v * (s - o)
+    }
+    const o = corner(i + 1, j + 1)
+    return o + (1 - u) * (s - o) + (1 - v) * (e - o)
   }
 
   /** 0 to 1: how wooded it is here. */
@@ -426,5 +474,5 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
   /** Between a lake and the road: kept open so the water shows. */
   const view = (x: number, z: number) => lakesBy(x, z).some((L) => Math.hypot(x - L.x, z - L.z) < L.r * 1.75) && near(x, z).d < 90
 
-  return { floor, view, near, other, height, color, forest, lakes, wet, bare, sea, real: real !== null }
+  return { floor, view, near, other, height, drawn, color, forest, lakes, wet, bare, sea, real: real !== null }
 }
