@@ -1,6 +1,7 @@
 import { Children, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
+import { PageGuard } from './components/Guards'
 import { HomePage } from './components/HomePage'
 import { RideWorld } from './components/RideWorld'
 import { RideSummaryPage } from './components/RideSummaryPage'
@@ -574,6 +575,13 @@ export default function App() {
   }, [])
   // No sync while a ride is being recorded. It runs when the ride ends, which is also when there is a new ride to send.
   useEffect(() => sync.setRideOn(s.phase === 'riding'), [s.phase])
+  // Closing or reloading the tab in the middle of a ride asks first. The words are the browser's own.
+  useEffect(() => {
+    if (s.phase !== 'riding' || isDemo()) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [s.phase])
 
   const onDeleteAccount = () => {
     const id = account.getSnapshot().user?.id
@@ -1190,9 +1198,11 @@ export default function App() {
 
   if (route === 'welcome') {
     return (
-      <Suspense fallback={null}>
-        <LandingPage />
-      </Suspense>
+      <PageGuard>
+        <Suspense fallback={null}>
+          <LandingPage />
+        </Suspense>
+      </PageGuard>
     )
   }
 
@@ -1232,20 +1242,22 @@ export default function App() {
   // Planning a road, or looking at one a friend sent: the land is the whole window.
   if (route === 'plan' || route === 'road') {
     return (
-      <Suspense fallback={null}>
-        <PlanPage
-          s={s}
-          sent={roadCode}
-          me={me.asked ? me.name : ''}
-          signedOut={!open}
-          onRide={() => {
-            confirm(null)
-            setAtLine(true)
-            takeDrop()
-            go('ride')
-          }}
-        />
-      </Suspense>
+      <PageGuard>
+        <Suspense fallback={null}>
+          <PlanPage
+            s={s}
+            sent={roadCode}
+            me={me.asked ? me.name : ''}
+            signedOut={!open}
+            onRide={() => {
+              confirm(null)
+              setAtLine(true)
+              takeDrop()
+              go('ride')
+            }}
+          />
+        </Suspense>
+      </PageGuard>
     )
   }
 
