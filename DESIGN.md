@@ -462,7 +462,7 @@ Nate picked "The whole phone is the control". `remote.html`, `RemotePage`, `src/
 Nate picked the living card. `docs/link-card.md`.
 
 - **The name stands in the world.** The wordmark is an object on the horizon: hills, trees and the rider pass in front of it. It is the only text in the picture; the words go in the title and description, where they stay readable.
-- **It moves where it can:** 7 seconds, the name rises over the hill, then a ring of light from the rider turns day to night. The still is the night.
+- **It moves where it can:** 7 seconds, the name rises over the hill, then night spreads from the moon across the day, with a soft edge and no ring. The still is the night, with the moon beside the name.
 - **A ride invite has its own:** two riders, "Ride with me." in the wordmark's hand.
 - **In stills the word fits the middle square,** because some apps cut the picture to one.
 

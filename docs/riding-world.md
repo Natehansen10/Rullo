@@ -108,7 +108,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 - **Lit windows** far off are `src/world/villages.ts`: one draw call, up to 64 points for each 1,300 m of road, always in the same places, never closer to the road than 170 m.
 - **The trail follows the wheel.** It gets a point once a second. Its end used to jump to the rider each time; now it is led along in every frame (`lead` in `world.ts`).
 - **What it costs:** in software, at the plainest level, no difference from the night before it, or from day, that stands out from the noise (about 390 ms a frame either way). Not measured on a graphics card.
-- **Pictures:** `public/covers/night`, `public/riders/night` and `public/fitness/night` were shot again in this light. The shared link's card and film (`public/brand`) still show the old night.
+- **Pictures:** `public/covers/night`, `public/riders/night` and `public/fitness/night` were shot again in this light. So were the shared link's card and film (`public/brand`, `docs/link-card.md`).
 - **The trail holds about 15 miles.** Past that the oldest half goes.
 - **The first world's three lights are gone** (golden, midday, dusk). A saved one reads as By the clock.
 
