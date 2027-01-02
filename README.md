@@ -41,6 +41,13 @@ npm run build
 npm run preview
 ```
 
+Ride tests (whole rides on the fake trainer, run on every pull request; [docs/ride-tests.md](docs/ride-tests.md)):
+
+```bash
+npm run build:test
+npm run test:rides
+```
+
 ## Ride without the bike: `?fake=1`
 
 Open http://localhost:5173/?fake=1 and press **Connect** (it takes you to the Ride tab). A fake trainer sends power and cadence once a second. The first 3 seconds are 0 W (rider getting on). Power, cadence and speed are live at once; the status reads "Not recording" and time and distance stay at zero until you press **Start ride** (or **Start workout**).
