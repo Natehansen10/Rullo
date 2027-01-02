@@ -71,7 +71,7 @@ The land itself is the same, tree for tree and blade for blade: the old code and
 
 ## Not done
 
-- A service worker. It can hold on to an old version of the app, and the browser's own store does the job.
+- A service worker for speed. It can hold on to an old version of the app, and the browser's own store does the job. Since Jan 2, 2027 there is one for no internet only (`docs/offline.md`).
 - Starting the riding world out of sight while another page is open. That page would stutter.
 
 ## Measure it again

@@ -4,12 +4,14 @@ import { AppGuard } from './components/Guards'
 import { DemoBar } from './components/DemoBar'
 import { useRide } from './hooks/useRide'
 import { isDemo } from './lib/demo'
+import { keepOfflineCopy } from './lib/offline'
 import { startTogether } from './lib/togetherRide'
 
 startTogether()
 
 /** The app, apart from the landing page: its own download. A demo ride adds a bar of its own. */
 export default function AppEntry() {
+  useEffect(keepOfflineCopy, [])
   return <AppGuard>{isDemo() ? <Demo /> : <App />}</AppGuard>
 }
 
