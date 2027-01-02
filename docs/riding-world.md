@@ -12,7 +12,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 
 | Step | What | State |
 | --- | --- | --- |
-| 1 | Day and night by the clock. The rider and bike, a camera that reacts to the road, rings and a trail of light at night, a sign and flags at each summit, the new layout, the fps readout | Built, ride test pending |
+| 1 | Day and night by the clock. The rider and bike, a camera that reacts to the road, a trail of light at night, a sign and flags at each summit, the new layout, the fps readout | Built, ride test pending |
 | 2 | The big moments: rain and cloud on a big climb, a sea of clouds at the top, a finish line with a crowd, confetti and, at night, fireworks | Built, ride test pending |
 | 3 | Your past rides as ghost riders on the road, and a shorter loading screen | Built, ride test pending |
 | 4 | Landmarks, and light that changes over the ride | Not started |
@@ -52,7 +52,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 
 - **No location is asked for.** The time zone and the date give the sun's height to within about half an hour. Night starts a little after sunset (4 degrees under). Past the arctic circle or far from the middle of a time zone it will be off; the rider can pick Day or Night.
 - **The light never changes mid ride on its own.** Changing it rebuilds the land, which would put a loading screen in front of a rider.
-- **One ring a turn of the pedals.** One a leg is 3 a second at 90 rpm, which is where flicker starts to be a problem for some people.
+- **No rings.** Each turn of the pedals used to send a ring of light over the land at night. Nate did not like the flashing and had it taken out on Jan 2, 2027, with the one big wave at the finish. The land is now lit in the zone's color by a light that holds still (`NIGHT_GLSL` in `src/world/looks.ts`), at about the brightness the rings averaged. The night pictures in `public/covers/night` were shot before that and still show rings.
 - **The trail holds about 15 miles.** Past that the oldest half goes.
 - **The first world's three lights are gone** (golden, midday, dusk). A saved one reads as By the clock.
 - **The picture starts at 2560 x 1440 at most,** and steps down under 48 frames a second.
