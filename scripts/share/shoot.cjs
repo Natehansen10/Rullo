@@ -9,16 +9,18 @@ const NIGHT = [0.55, 0.52, 0.47]
 // m: where the rider is at 0 seconds, meters along the road · cam, at: the camera and what it looks at, meters ahead of the rider, to their right and up · sun: its bearing from there, or the moon's, degrees · bright: how many times its own light
 // word: d meters off, y its place in the picture (-1 to 1), up: it rises to there from this far below, w its share of the width · friend: what they wear, on top of what a rider has until they choose · acts: [second, 'rider' or 'friend', what]
 const BEHIND = { cam: [-3.9, 1.75, 1], at: [3, -0.35, 1.78], fov: 46, sun: 12 }
+// The moon stands clear of the word, to its right.
+const MOON = 31
 const RISES = { d: 400, y: 0.42, up: 0.74, w: 0.62 }
 const BEN = { kit: 'celeste', bike: 'nero', skin: '5', beard: 'beard', hairColor: 'black', lens: 'amber', gloves: 'white', shoes: 'black' }
 const JOBS = {
   stills: [
-    { n: 'share-card', light: 'night', m: 5672, ...BEHIND, word: { d: 400, y: 0.45, w: 0.53, color: NIGHT } },
-    { n: 'share-invite', light: 'night', m: 13300, cam: [4.8, 0.72, 0.72], at: [0, 0.72, 1.42], fov: 44, sun: 140, bright: 2, friend: BEN, acts: [[-1.8, 'rider', 'wave']], word: { d: 60, y: 0.58, w: 0.53, color: NIGHT, text: 'Ride with me.' } },
+    { n: 'share-card', light: 'night', m: 5672, ...BEHIND, sun: MOON, word: { d: 400, y: 0.45, w: 0.53, color: NIGHT } },
+    { n: 'share-invite', light: 'night', m: 13300, cam: [4.8, 0.72, 0.72], at: [0, 0.72, 1.42], fov: 44, sun: -27, bright: 2.8, friend: BEN, acts: [[-1.8, 'rider', 'wave']], word: { d: 60, y: 0.58, w: 0.53, color: NIGHT, text: 'Ride with me.' } },
   ],
   // The two overlap where pack.cjs turns day to night, so both start at 0 and do the same.
   day: [{ n: 'day', light: 'day', m: 5640, ...BEHIND, from: 0, to: 4.3, word: { ...RISES, color: DAY } }],
-  night: [{ n: 'night', light: 'night', m: 5640, ...BEHIND, from: 2.8, to: 7, word: { ...RISES, color: NIGHT } }],
+  night: [{ n: 'night', light: 'night', m: 5640, ...BEHIND, sun: MOON, from: 2.8, to: 7, word: { ...RISES, color: NIGHT } }],
 }
 const [W, H, TAKES, OPEN] = what === 'stills' ? [2400, 1260, 32, 0.12] : [1200, 630, 16, 0.5]
 
