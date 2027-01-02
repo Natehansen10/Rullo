@@ -106,18 +106,24 @@ const TEST_MIN = 30
 const TEST_EVERY = 4
 /** What it costs to give out a workout again 0, 1, 2 or 3 weeks later, in minutes away from the length wanted. */
 const AGAIN = [30, 16, 9, 4, 0]
+/** Two hours is the longest ride, but for the long day of a race that takes longer: minutes, by goal. */
+const TOP_MIN = 120
+export const LONGEST: Record<PlanGoal, number> = { long: 240, half: 180, short: TOP_MIN, fit: TOP_MIN }
+const BIG_MIN = 180
+/** A ride over two hours is at most this many times the longest one so far. */
+const LONG_STEP = 1.34
 const OPENERS = 'race-openers'
 const TEST = 'ramp-test'
 
 const FAMILY = {
   recovery: ['quick-15-recovery-flush', 'spin-ups-15', 'cadence-ladder'],
-  endurance: ['quick-15-zone-2-spin', 'easy-street', 'cadence-ladder', 'easy-waves', 'the-road-home', 'two-speeds-60', 'endurance-60', 'negative-split-90', 'long-haul-iii', 'long-ride-pickups', 'the-causeway-iv', 'the-long-road-v', 'the-levee-iv', 'coastal-cruise-v'],
+  endurance: ['quick-15-zone-2-spin', 'easy-street', 'cadence-ladder', 'easy-waves', 'the-road-home', 'two-speeds-60', 'endurance-60', 'negative-split-90', 'long-haul-iii', 'long-ride-pickups', 'the-causeway-iv', 'the-long-road-v', 'the-levee-iv', 'coastal-cruise-v', 'endurance-150', 'endurance-180', 'endurance-240'],
   sweet: ['quick-15-sweet-spot-hit', 'iron-will', 'tempo-surges-30', 'no-retreat', 'the-grinder', 'big-gear-climbs', 'sweet-spot-ladder', 'rolling-hills', 'sweet-spot-3x12', 'the-forge-iv', 'sweet-spot-4x15'],
   threshold: ['quick-15-sweet-spot-hit', 'red-line', 'threshold-3x6', 'test-of-will', 'over-unders-3x9', 'the-crucible-ring', 'threshold-2x20', 'four-by-eight', 'over-unders-4x12'],
   vo2: ['quick-thirties', 'three-twos', 'vo2-pyramid-30', 'thirty-thirties', 'forty-twenties', 'minute-repeats', 'vo2-5x3', 'long-fours'],
   racing: ['quick-thirties', 'vo2-pyramid-30', 'minute-repeats', 'frnkln-jan-6', 'crit-race'],
   pushed: ['the-road-home', 'sprint-eights', 'three-passes', 'fast-finish'],
-  longPace: ['quick-15-ironman-race-pace', 'iron-will', 'rolling-hills', 'ironman-pace-3x20', 'fast-finish', 'sweat-factory-v'],
+  longPace: ['quick-15-ironman-race-pace', 'iron-will', 'rolling-hills', 'ironman-pace-3x20', 'fast-finish', 'sweat-factory-v', 'race-pace-3x35', 'race-pace-4x35', 'race-pace-3x60'],
   halfPace: ['quick-15-tempo-bursts', 'no-retreat', 'sweet-spot-ladder', 'the-forge-iv', 'half-distance-rehearsal'],
 } as const
 type Family = keyof typeof FAMILY
@@ -190,9 +196,10 @@ function hardFamilies(phase: PlanPhase, goal: PlanGoal): [Family, Family] {
 }
 
 /** The long day. In the last block it is ridden at the pace of the race. */
-function longFamily(phase: PlanPhase, goal: PlanGoal, week: number): Family {
+function longFamily(phase: PlanPhase, goal: PlanGoal, week: number, minutes: number): Family {
   if (phase === 'specific') return goal === 'long' ? 'longPace' : goal === 'half' ? 'halfPace' : 'endurance'
-  return phase === 'build' && week % 2 === 1 ? 'pushed' : 'endurance'
+  // Nothing pushed is over two hours: a longer day stays steady.
+  return phase === 'build' && week % 2 === 1 && minutes <= TOP_MIN + 15 ? 'pushed' : 'endurance'
 }
 
 /**
@@ -246,8 +253,8 @@ export function buildPlan(setup: PlanSetup, workouts: Map<string, PlanWorkout>, 
   const given = new Map<string, number>()
   let week = 0
   /** The workout of a family nearest to the time wanted, that fits the day, and has not been ridden too often. */
-  const pick = (family: Family, cap: number, minutes: number, harder: number): PlanWorkout | null => {
-    const list = FAMILY[family].map((id) => workouts.get(id)).filter((w): w is PlanWorkout => !!w && w.minutes <= cap)
+  const pick = (family: Family, cap: number, minutes: number, harder: number, top = TOP_MIN): PlanWorkout | null => {
+    const list = FAMILY[family].map((id) => workouts.get(id)).filter((w): w is PlanWorkout => !!w && w.minutes <= Math.min(cap, top))
     if (list.length === 0) return null
     const hardness = (w: PlanWorkout) => w.load / w.minutes
     const lo = Math.min(...list.map(hardness))
@@ -261,6 +268,8 @@ export function buildPlan(setup: PlanSetup, workouts: Map<string, PlanWorkout>, 
 
   /** The week of the last ramp test. An FTP the rider trusts counts as one the day the plan is made. */
   let tested = setup.testFirst ? -99 : 0
+  /** The longest ride so far, planned or ridden, minutes. One that was missed does not count. */
+  let longest = Math.max(0, ...rides.filter((r) => r.startedAt < start && r.startedAt >= addDays(start, -42)).map((r) => r.movingMs / 60000))
   const weeks: PlanWeek[] = []
   for (let i = 0; i < count; i++) {
     week = i
@@ -313,10 +322,16 @@ export function buildPlan(setup: PlanSetup, workouts: Map<string, PlanWorkout>, 
       const at = hard.indexOf(d)
       // In the taper the hard ride keeps its edge and loses its length.
       if (at >= 0) return give('hard', pick(easeIn ? 'sweet' : families[at % 2 === (hard.length === 1 ? i % 2 : 0) ? 0 : 1], free[d], free[d] * share, harder))
-      if (d === long) return give('long', pick(easeIn || s.recovery ? 'endurance' : longFamily(s.phase, setup.goal, i), free[d], free[d] * share, harder) ?? pick('endurance', free[d], free[d] * share, harder))
+      if (d === long) {
+        // Over three hours takes days to get over: not in the base weeks, and never two weeks in a row.
+        const big = s.phase !== 'base' && !before?.days.some((x) => x.minutes > BIG_MIN) ? Infinity : BIG_MIN
+        const most = Math.min(LONGEST[setup.goal], big, Math.max(TOP_MIN, longest * LONG_STEP))
+        const time = Math.min(free[d], most) * share
+        return give('long', pick(easeIn || s.recovery ? 'endurance' : longFamily(s.phase, setup.goal, i, time), free[d], time, harder, most) ?? pick('endurance', free[d], time, harder, most))
+      }
       // The day after a hard one is the lightest.
       const tired = hard.includes((d + 6) % 7) && days >= 5
-      return give('easy', pick(tired && share < 0.9 ? 'recovery' : 'endurance', free[d], free[d] * share * (tired ? 0.75 : 0.9), 0))
+      return give('easy', pick(tired && share < 0.9 ? 'recovery' : 'endurance', free[d], Math.min(free[d], TOP_MIN) * share * (tired ? 0.75 : 0.9), 0))
     })
 
     // What was ridden. Any ride of about the right length counts, and one stopped after a minute does not: the plan is a guide, not a test of obedience.
@@ -331,6 +346,7 @@ export function buildPlan(setup: PlanSetup, workouts: Map<string, PlanWorkout>, 
       d.missed = !d.done && d.start < now
     }
     move(out, free, now, race)
+    longest = Math.max(longest, ...out.filter((d) => !d.missed).map((d) => d.minutes))
 
     weeks.push({
       index: i,
