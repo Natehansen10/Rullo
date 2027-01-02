@@ -33,7 +33,7 @@ const MAX_SETTING_CHARS = 4000
 
 export const PROFILE_KEY = 'ww.profile'
 /** Settings that travel with a backup. Each is restored only where this browser has none saved. */
-export const SETTING_KEYS = [PROFILE_KEY, 'ww.resistancePct', 'ww.mode', 'ww.gradeFeelPct', 'ww.ergW', 'ww.builderUnit', 'ww.builderList', 'ww.ftpHistory', 'ww.intervalSounds', 'ww.appearance', 'ww.rideView', 'ww.worldLight', 'ww.ghosts', 'ww.stravaAuto', LOOK_KEY, PHOTO_KEY] as const
+export const SETTING_KEYS = [PROFILE_KEY, 'ww.resistancePct', 'ww.mode', 'ww.gradeFeelPct', 'ww.ergW', 'ww.builderUnit', 'ww.builderList', 'ww.ftpHistory', 'ww.plan', 'ww.intervalSounds', 'ww.appearance', 'ww.rideView', 'ww.worldLight', 'ww.ghosts', 'ww.stravaAuto', LOOK_KEY, PHOTO_KEY] as const
 /** The longest value a setting may have, here and in the account. Only the rider's photo is ever long. */
 export const maxSettingChars = (key: string): number => (key === PHOTO_KEY ? MAX_PHOTO_CHARS : MAX_SETTING_CHARS)
 

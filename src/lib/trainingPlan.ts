@@ -8,7 +8,7 @@
  * docs/training-plan.md. Nothing here touches the ride or the trainer.
  */
 import { addDays, dayKey, dayStart } from './training'
-import { totalS, wattsAt, type Interval } from './workout'
+import { targetPct, totalS, type Interval } from './workout'
 
 /** What the rider is training for. It decides the last block before the taper. */
 export type PlanGoal = 'long' | 'half' | 'short' | 'fit'
@@ -22,6 +22,8 @@ export interface PlanSetup {
   name: string
   /** The day it was made, "2027-01-04". */
   start: string
+  /** The race's own road, when Rullo has it: the long rides are ridden on it. */
+  courseId: string | null
   /** Race day. Null with the goal "fit": 8 weeks that end in a test. */
   race: string | null
   /** Minutes free on each weekday, Monday first, from a day on. A change adds an entry, so days gone by keep theirs. */
@@ -83,6 +85,8 @@ export interface Plan {
 }
 
 export const MAX_PLAN_WEEKS = 52
+/** Race day is at most this far from the start, so it always falls inside the plan's weeks. */
+export const MAX_PLAN_DAYS = (MAX_PLAN_WEEKS - 1) * 7
 export const FIT_WEEKS = 8
 /** A recovery week is this much of a normal one. */
 const RECOVERY_SHARE = 0.6
@@ -125,11 +129,15 @@ export function workoutLoad(intervals: Interval[]): number {
   // Power smoothed over 30 seconds and raised to the 4th, so surges count for more than their average.
   let smooth = 0
   let sum = 0
-  for (let t = 0; t < T; t++) {
-    smooth += (wattsAt(intervals, t, 200) - smooth) / 30
-    sum += smooth ** 4
+  for (const iv of intervals) {
+    const from = targetPct(iv.from, 200)
+    const to = targetPct(iv.to, 200)
+    for (let s = 0; s < iv.durS; s++) {
+      smooth += (from + ((to - from) * s) / iv.durS - smooth) / 30
+      sum += smooth ** 4
+    }
   }
-  const share = (sum / T) ** 0.25 / 200
+  const share = (sum / T) ** 0.25 / 100
   return Math.round((share * share * T) / 36)
 }
 
@@ -363,6 +371,16 @@ export function planDayAt(plan: Plan, t: number): { week: PlanWeek; day: PlanDay
   return null
 }
 
+/** "32 weeks to Montana": the last stretch is counted in days. */
+export function countdown(plan: Plan, today: number): string {
+  const days = Math.round((plan.end - today) / 86400000)
+  const what = plan.setup.race === null ? 'your test' : plan.setup.name.replace(/^ironman /i, '') || 'race day'
+  if (days < 0) return plan.setup.race === null ? 'The plan is done' : 'The race is ridden'
+  if (days === 0) return plan.setup.race === null ? 'Test day' : 'Race day'
+  if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} to ${what}`
+  return `${Math.round(days / 7)} weeks to ${what}`
+}
+
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/
 const isDay = (v: unknown): v is string => typeof v === 'string' && KEY_RE.test(v) && dayKey(dayOf(v)) === v
 const GOALS: readonly PlanGoal[] = ['long', 'half', 'short', 'fit']
@@ -375,7 +393,7 @@ export function cleanSetup(v: unknown): PlanSetup | null {
   if (p.v !== 1 || !GOALS.includes(p.goal as PlanGoal) || !isDay(p.start) || !Array.isArray(p.free)) return null
   const goal = p.goal as PlanGoal
   const race = goal === 'fit' ? null : isDay(p.race) && p.race > p.start ? p.race : undefined
-  if (race === undefined) return null
+  if (race === undefined || (race !== null && daysBetween(dayOf(p.start), dayOf(race)) > MAX_PLAN_DAYS)) return null
   const free = (p.free as unknown[])
     .filter((f): f is { from: string; minutes: number[] } => {
       const e = f as { from?: unknown; minutes?: unknown } | null
@@ -386,5 +404,5 @@ export function cleanSetup(v: unknown): PlanSetup | null {
     .slice(-MAX_CHANGES)
   if (free.length === 0 || !free.some((f) => f.minutes.some((m) => m > 0))) return null
   const share = typeof p.startShare === 'number' && Number.isFinite(p.startShare) ? Math.min(1, Math.max(0.6, p.startShare)) : 0.6
-  return { v: 1, goal, name: typeof p.name === 'string' ? p.name.trim().slice(0, 60) : '', start: p.start, race, free, startShare: share, testFirst: p.testFirst === true }
+  return { v: 1, goal, courseId: race !== null && typeof p.courseId === 'string' && p.courseId ? p.courseId.slice(0, 200) : null, name: typeof p.name === 'string' ? p.name.trim().slice(0, 60) : '', start: p.start, race, free, startShare: share, testFirst: p.testFirst === true }
 }

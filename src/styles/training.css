@@ -1,0 +1,110 @@
+/*
+ * The training plan (#/training; Jan 2, 2027). Nate picked "The mountains":
+ * every week is a ridge, race day is the summit. Always dark, like the pages.
+ * One primary: the white pill (.pg-cta). docs/training-plan.md.
+ */
+.tp {
+  --tp-over: color-mix(in srgb, var(--pg-ink) 60%, transparent);
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column;
+  height: 100svh; min-height: 640px;
+  background: var(--pg-ink); font-variant-numeric: tabular-nums;
+}
+.tp button { cursor: pointer; }
+.tp button:disabled { cursor: default; opacity: 0.45; }
+.tp small { display: block; font-size: 14px; font-weight: 600; }
+.tp-range { position: absolute; inset: 0; z-index: -1; }
+.tp-range canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+
+.tp-head { position: absolute; top: 112px; left: var(--pg-pad); max-width: min(620px, 56vw); pointer-events: none; text-shadow: 0 1px 24px var(--tp-over); }
+.tp .tp-head h1 { max-width: none; font-size: clamp(48px, min(7.4vw, 12.4vh), 128px); }
+.tp-head p { margin-top: 14px; font-size: 18px; font-weight: 600; }
+
+.tp-flag { position: absolute; translate: 0 -100%; display: flex; pointer-events: none; }
+.tp-flag i { position: relative; width: 2px; height: 54px; background: var(--ww-fg); }
+.tp-flag i::before { content: ''; position: absolute; top: 0; left: 2px; width: 20px; height: 13px; background: var(--ww-fg); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tp-flag span { margin: -4px 0 0 27px; font-weight: 700; line-height: 1.25; text-shadow: 0 1px 14px var(--tp-over); white-space: nowrap; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.tp-month { position: absolute; right: var(--pg-pad); translate: 0 -50%; font-size: 14px; font-weight: 700; text-shadow: 0 0 10px var(--pg-ink); pointer-events: none; }
+.tp-dot { position: absolute; width: 13px; height: 13px; border-radius: 50%; translate: -50% -50%; background: var(--ww-fg); box-shadow: 0 0 0 6px color-mix(in srgb, var(--ww-fg) 30%, transparent); pointer-events: none; }
+
+/* The days of the week in front, under its peaks. */
+.tp-days { opacity: 0; }
+.tp-days[data-still] { opacity: 1; transition: opacity 160ms var(--ww-ease); }
+.tp-days li { position: absolute; width: 12.8vw; max-width: 196px; translate: -50% 0; text-align: center; }
+.tp-days li > * { display: block; width: 100%; padding: 6px 8px 9px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1.25; }
+.tp-days b { display: block; font-size: 15px; font-weight: 700; text-wrap: balance; }
+.tp-days button:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.tp-days [data-kind='rest'] { color: var(--ww-fg-muted); }
+.tp-days [data-gone] { color: var(--ww-fg-muted); }
+.tp-days [data-gone] b { text-decoration: line-through; }
+.tp-days [data-today] > * { background: var(--ww-fg); color: var(--pg-ink); }
+.tp-icon { display: inline-block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tp-days .tp-icon { width: 15px; height: 15px; margin: -3px 2px 0 0; stroke-width: 3; vertical-align: middle; }
+
+.tp-foot { display: flex; align-items: center; gap: 24px; margin-top: auto; padding: 60px var(--pg-pad) 26px; background: linear-gradient(transparent, color-mix(in srgb, var(--pg-ink) 94%, transparent) 46%); }
+.tp-foot, .tp-foot > * { position: relative; }
+.tp-now { min-width: 0; }
+.tp-now p { margin-top: 4px; font-size: 16px; font-weight: 600; }
+.tp-walk { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
+.tp-walk > p { min-width: 142px; text-align: center; line-height: 1.25; }
+.tp-walk > p small { color: var(--ww-fg-muted); }
+.tp-step, .tp-pill { display: grid; place-items: center; height: 48px; border-radius: 24px; font-weight: 600; background: color-mix(in srgb, var(--ww-fg) 14%, var(--pg-ink)); transition: scale 120ms var(--ww-ease); }
+.tp-step { width: 48px; }
+.tp-pill { margin-left: 10px; padding: 0 22px; font-size: 15px; white-space: nowrap; }
+:is(.tp-step, .tp-pill):not(:disabled):hover { background: color-mix(in srgb, var(--ww-fg) 22%, var(--pg-ink)); }
+:is(.tp-step, .tp-pill, .tp-free button):not(:disabled):active { scale: 0.96; }
+
+/* Setting it up: a sentence whose underlined words are the controls. */
+.tp .tp-say { position: absolute; top: 108px; left: var(--pg-pad); width: min(860px, 64vw); max-width: none; font-size: clamp(32px, min(3.7vw, 6.4vh), 64px); line-height: 1.26; text-shadow: 0 1px 24px var(--tp-over); text-wrap: wrap; }
+.tp-word, .tp-name { position: relative; display: inline-block; line-height: 1.06; border-bottom: 3px solid var(--ww-fg); }
+.tp-word:hover, .tp-name:hover { border-color: var(--ww-accent-on-dark); }
+.tp-word:focus-within, .tp-name:focus-within { outline: 2px solid var(--ww-fg); outline-offset: 5px; border-radius: 2px; }
+.tp-word :is(select, input) { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.tp-word option { color: var(--ww-fg); background: var(--ww-surface); }
+/* As wide as what is typed: the same words behind it hold the room. */
+.tp-name { display: inline-grid; max-width: 100%; }
+.tp-name::after { content: attr(data-name); grid-area: 1 / 1; visibility: hidden; overflow: hidden; white-space: pre; padding-right: 0.08em; }
+.tp-name input { grid-area: 1 / 1; width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; line-height: inherit; }
+.tp-name input::placeholder { color: var(--ww-fg); opacity: 0.62; }
+.tp-free > p { margin-bottom: 12px; font-size: 16px; font-weight: 600; }
+.tp-free > div { display: flex; gap: 10px; }
+.tp-free button { display: grid; place-content: center; width: 84px; height: 84px; border-radius: 50%; font-weight: 700; line-height: 1.2; text-align: center; background: var(--ww-raised); transition: scale 120ms var(--ww-ease); }
+.tp-free button:hover { background: var(--ww-line); }
+.tp-free button[data-on] { background: var(--ww-fg); color: var(--pg-ink); }
+.tp .tp-sum { margin-inline: 18px; text-align: right; font-weight: 600; }
+
+@media (max-width: 1180px) {
+  .tp-setup .tp-foot { flex-wrap: wrap; }
+  .tp-free button { width: 72px; height: 72px; }
+}
+@media (max-width: 760px) {
+  .tp { height: auto; min-height: 100svh; }
+  .tp-range { bottom: auto; height: 100svh; min-height: 600px; }
+  .tp-head { top: 132px; max-width: 86vw; }
+  .tp .tp-head h1 { font-size: 46px; }
+  .tp-head p { margin-top: 8px; font-size: 16px; }
+  .tp-flag span, .tp-month { display: none; }
+  .tp-foot { flex-wrap: wrap; gap: 14px; margin-top: max(440px, 70svh); padding: 8px 20px 22px; background: linear-gradient(transparent, var(--pg-ink) 60px); }
+  .tp-now { order: -1; width: 100%; }
+  .tp-foot > .pg-cta { width: 100%; }
+  .tp-walk { width: 100%; margin: 0; justify-content: space-between; }
+  .tp-walk > p { min-width: 0; }
+  .tp-pill { margin: 0; padding: 0 16px; }
+  /* No room under the peaks: the days are a list under the mountains. */
+  .tp-days { order: 2; padding: 0 20px 32px; background: var(--pg-ink); opacity: 1; }
+  .tp-days li { position: static; width: auto; max-width: none; translate: none; border-top: 1px solid var(--ww-line); text-align: left; }
+  .tp-days li > * { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; min-height: 52px; padding: 8px 10px; border-radius: 0; font-size: 15px; }
+  .tp-days li > * > span:nth-child(2) { grid-column: 2 / 4; }
+  .tp-days [data-today] > * { border-radius: 12px; }
+  .tp .tp-say { position: relative; top: 0; left: 0; width: auto; margin: 132px 20px 0; font-size: 30px; }
+  .tp-setup { min-height: 100svh; }
+  .tp-setup .tp-foot { margin-top: auto; }
+  .tp-setup .tp-range { bottom: 0; height: auto; }
+  .tp-free { width: 100%; }
+  .tp-free > div { gap: 5px; }
+  .tp-free button { flex: 1; width: auto; height: 62px; border-radius: 16px; font-size: 14px; }
+  .tp-free button small { font-size: 12px; }
+  .tp .tp-sum { margin: 0; text-align: left; font-size: 15px; }
+  .tp-setup .tp-walk { flex-wrap: wrap; gap: 12px; }
+  .tp-setup .pg-cta { min-width: 0; padding: 0 28px; }
+}
