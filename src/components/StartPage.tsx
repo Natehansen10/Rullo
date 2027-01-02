@@ -21,7 +21,7 @@ import { loadHistory, peekHistory, type RideSummary } from '../lib/history'
 import { LB_TO_KG, METERS_PER_MILE } from '../lib/physics'
 import { hasSavedProfile, PROFILE_LIMITS, riderParams } from '../lib/profile'
 import { hasPortrait, photoOf, saveLook, savedLook, type Outfit } from '../lib/riderLook'
-import { finding, previewRide, type Preview } from '../lib/ridePreview'
+import { finding, previewRide, rideTime as clock, type Preview } from '../lib/ridePreview'
 import type { RideSnapshot, WorkoutOption } from '../lib/ride'
 import { ghostsOn, prefersLessMotion, setGhostsOn } from '../lib/rideView'
 import { remoteAvailable } from '../lib/remote'
@@ -32,10 +32,10 @@ import { inviteLink, planOf } from '../lib/togetherRide'
 import { targetPct, zoneAt, type Interval } from '../lib/workout'
 import { LENGTHS, lengthOf, type LengthId } from '../lib/workoutLength'
 import type { Table } from '../world/table'
-import { CardProfile } from './CardProfile'
 import { PhonePanel } from './PhoneRemote'
 import { RiderOnRoad } from './RiderOnRoad'
 import { JerseyPicker, PicturePicker } from './RiderPickers'
+import { RoadRange, RoadWords } from './RoadRange'
 import { beforeStart, useCopy, type MyName } from './Together'
 import { levelOf, minutes, shortName } from './WorkoutCard'
 
@@ -154,20 +154,24 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
     together.setPlan(JSON.parse(planKey))
   }, [planKey, t.host, t.status])
 
+  const onRoad = step === 'road'
   const onSetup = !step || SETUP.includes(step)
   const effort = workout && !workout.rampTest ? effortPct : 100
   const { ftpW } = s.profile
   const rider = useMemo(() => riderParams(s.profile), [s.profile])
-  /** The road step shows the road alone the first time: the workout has not been picked. */
-  const bare = step === 'road' && kept.far < 1
-  const startMi = bare ? 0 : (road?.startMi ?? 0)
-  const intervals = bare ? null : (workout?.intervals ?? null)
+  const startMi = road?.startMi ?? 0
+  const intervals = workout?.intervals ?? null
   const preview = useMemo(
-    () => (onSetup ? null : previewRide({ course, intervals, startMi, effortPct: effort, ftpW, rider })),
-    [onSetup, course, intervals, startMi, effort, ftpW, rider],
+    () => (onSetup || onRoad ? null : previewRide({ course, intervals, startMi, effortPct: effort, ftpW, rider })),
+    [onSetup, onRoad, course, intervals, startMi, effort, ftpW, rider],
   )
 
   // --- the model ---
+
+  // It is drawn from the next step on, so it is fetched while the road is picked.
+  useEffect(() => {
+    if (onRoad) void import('../world/table').catch(() => {})
+  }, [onRoad])
 
   const [flat, setFlat] = useState(false)
   const [falling, setFalling] = useState(false)
@@ -180,8 +184,8 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
     preview,
     ftpW,
     // A short ride on a long road: the stretch it covers, with a little either side.
-    window: (step === 'road' || share > 0.45 || from + share > 1 ? [0, 1] : [Math.max(0, from - share * 0.06), Math.min(1, from + share * 1.12)]) as [number, number],
-    key: [course?.id, bare ? '-' : workout?.id, effort, startMi, ftpW, s.profile.riderLb].join(),
+    window: (share > 0.45 || from + share > 1 ? [0, 1] : [Math.max(0, from - share * 0.06), Math.min(1, from + share * 1.12)]) as [number, number],
+    key: [course?.id, workout?.id, effort, startMi, ftpW, s.profile.riderLb].join(),
   }
 
   const finish = () => {
@@ -247,7 +251,15 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
         </div>
       </>
     ),
-    road: () => <RoadStep s={s} go={go} />,
+    road: () => (
+      <>
+        <RoadWords c={s.courses.find((c) => c.id === road?.course.id) ?? null} timeS={road ? ride.courseTimeS(road.course.id) : 0} startMi={startMi} />
+        {go()}
+        <a className="st-link rr-plan" href={href('plan')}>
+          Plan a road anywhere
+        </a>
+      </>
+    ),
     workout: () => <WorkoutStep s={s} fresh={fresh} go={go} />,
     riders: () => <RidersStep s={s} me={me} hasPlan={!!plan} go={go} />,
     settings: () => <SettingsStep s={s} withFriend={t.host && beforeStart(t)} effortPct={effortPct} onEffort={setEffortPct} go={go} />,
@@ -270,8 +282,9 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
   }
 
   return (
-    <main ref={appRef} className="st-app" data-light={light} data-model={(!onSetup && !flat) || undefined} data-falling={falling || undefined}>
-      {(onSetup || flat) && (step === 'name' ? <RiderOnRoad outfit={look} light={light} /> : <Backdrop s={s} light={light} waking={step === 'trainer'} />)}
+    <main ref={appRef} className="st-app" data-light={light} data-model={(!onSetup && (!flat || onRoad)) || undefined} data-range={onRoad || undefined} data-falling={falling || undefined}>
+      {(onSetup || (flat && !onRoad)) && (step === 'name' ? <RiderOnRoad outfit={look} light={light} /> : <Backdrop s={s} light={light} waking={step === 'trainer'} />)}
+      {onRoad && <RoadRange courses={s.courses} picked={road?.course.id ?? null} startMi={startMi} onPick={(id) => void ride.stageCourse(id)} />}
       {table && !flat && (
         <Model
           ride={table}
@@ -318,7 +331,7 @@ export function StartPage({ s, me, onName, onRide, onLeave, onBusy }: StartPageP
         {view[step]()}
       </form>
 
-      {preview && <Side preview={preview} course={course} workout={bare ? null : workout} bare={bare} />}
+      {preview && <Side preview={preview} course={course} workout={workout} />}
       {preview && <Foot preview={preview} ftpW={ftpW} tableRef={tableRef} live={!flat} />}
     </main>
   )
@@ -558,39 +571,6 @@ function Backdrop({ s, light, waking }: { s: RideSnapshot; light: 'day' | 'night
 }
 
 // --- the ride ---
-
-function RoadStep({ s, go }: { s: RideSnapshot; go: Go }) {
-  const id = s.staged.course?.course.id ?? null
-  return (
-    <>
-      <h1>Which road?</h1>
-      <a className="pg-ghost st-small pl-entry" href={href('plan')}>
-        Plan a road anywhere
-      </a>
-      <div className="st-list" role="radiogroup" aria-label="Road" onKeyDown={onArrows}>
-        {s.courses.map((c) => (
-          <Choice key={c.id} on={id === c.id} onPick={() => id !== c.id && void ride.stageCourse(c.id)}>
-            <CardProfile points={c.profile} />
-            <span>
-              <b>{c.name}</b>
-              <i>
-                {c.lengthMi.toFixed(1)} mi · {Math.round(c.ascentFt).toLocaleString()} ft
-              </i>
-            </span>
-          </Choice>
-        ))}
-        <Choice on={id === null} onPick={() => void ride.stageCourse(null)}>
-          <Flat />
-          <span>
-            <b>Flat road</b>
-            <i>no hills</i>
-          </span>
-        </Choice>
-      </div>
-      {go()}
-    </>
-  )
-}
 
 const Flat = () => (
   <svg viewBox="0 0 100 48" preserveAspectRatio="none" aria-hidden>
@@ -863,12 +843,7 @@ function SettingsStep({ s, withFriend, effortPct, onEffort, go }: { s: RideSnaps
 
 // --- what the ride comes to ---
 
-const clock = (s: number) => {
-  const m = Math.round(s / 60)
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
-}
-
-function Side({ preview: p, course, workout, bare }: { preview: Preview; course: Course | null; workout: WorkoutOption | null; bare: boolean }) {
+function Side({ preview: p, course, workout }: { preview: Preview; course: Course | null; workout: WorkoutOption | null }) {
   const found = useMemo(() => (workout?.rampTest ? null : finding(p)), [p, workout])
   // A ramp test is as long as the rider lasts: there is nothing true to add up.
   const facts: [string, string][] = workout?.rampTest
@@ -894,7 +869,7 @@ function Side({ preview: p, course, workout, bare }: { preview: Preview; course:
         ))}
       </div>
       {says && <p>{says}</p>}
-      {!workout && !bare && <p>{course ? 'The hills set the load.' : 'You set the load.'}</p>}
+      {!workout && <p>{course ? 'The hills set the load.' : 'You set the load.'}</p>}
     </aside>
   )
 }

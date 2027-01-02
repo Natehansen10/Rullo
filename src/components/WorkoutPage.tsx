@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useDaylight } from '../hooks/useDaylight'
 import { href, useBackName, workoutHref } from '../hooks/useRoute'
+import { ride } from '../hooks/useRide'
 import { useTogether } from '../hooks/useTogether'
 import { cardCover, coversFor, heroCover } from '../lib/covers'
 import { goBack, previous, pushTo } from '../lib/nav'
 import { METERS_PER_MILE } from '../lib/physics'
+import { rideTime } from '../lib/ridePreview'
 import { together } from '../lib/together'
 import { planOf } from '../lib/togetherRide'
 import type { RideSnapshot, StagedCourse, WorkoutOption } from '../lib/ride'
@@ -321,10 +323,20 @@ function Detail({ s, notice, w, cover, onBack, onStageCourse, onStartMi, onRide,
   )
 }
 
+/** How long a road takes, at the easy pace its row shows. */
+const TIMES = [
+  { label: 'All', holds: () => true },
+  { label: 'Under 1 h', holds: (h: number) => h < 1 },
+  { label: '1 to 2 h', holds: (h: number) => h >= 1 && h <= 2 },
+  { label: 'Over 2 h', holds: (h: number) => h > 2 },
+]
+
 /** The road to ride it on: flat, or a course, and where on it to start. */
 function Roads({ s, onStageCourse, onStartMi }: { s: RideSnapshot; onStageCourse: (id: string | null) => void; onStartMi: (mi: number) => void }) {
   const road = s.staged.course
   const list = useRef<HTMLDivElement>(null)
+  const [time, setTime] = useState(TIMES[0])
+  const roads = s.courses.map((c) => ({ c, timeS: ride.courseTimeS(c.id) })).filter((r) => time.holds(r.timeS / 3600))
   // Back from the planner with a new road, which is last in the list: it is in sight.
   useEffect(() => {
     const picked = list.current?.querySelector<HTMLElement>('[aria-checked="true"]')
@@ -333,19 +345,27 @@ function Roads({ s, onStageCourse, onStartMi }: { s: RideSnapshot; onStageCourse
   return (
     <div className="pg-roads">
       <span className="pg-eyebrow">Ride it on</span>
+      <div className="pg-roads-times" role="group" aria-label="How long">
+        {TIMES.map((t) => (
+          <button key={t.label} type="button" aria-pressed={t === time} onClick={() => setTime(t)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
       <div role="radiogroup" aria-label="Road" className="pg-roads-list" ref={list}>
         <button type="button" role="radio" aria-checked={!road} onClick={() => onStageCourse(null)}>
           <span className="pg-road-line" />
           <b>Flat road</b>
           <i>no hills</i>
         </button>
-        {s.courses.map((c) => (
+        {roads.map(({ c, timeS }) => (
           <button key={c.id} type="button" role="radio" aria-checked={road?.course.id === c.id} onClick={() => onStageCourse(c.id)}>
             <CardProfile points={c.profile} />
             <b>{c.name}</b>
             <i>
               {c.lengthMi.toFixed(1)} mi · {Math.round(c.ascentFt).toLocaleString()} ft
             </i>
+            <em title="At an easy pace">{rideTime(timeS)}</em>
           </button>
         ))}
       </div>

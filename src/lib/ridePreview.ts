@@ -86,6 +86,17 @@ export function previewRide({ course, intervals, startMi, effortPct, ftpW, rider
   return { at, startM, lengthM, seconds: t, miles: (m - startM) / METERS_PER_MILE, feet: up * FEET_PER_METER, intervals, effortPct, roadEndsS }
 }
 
+const times = new WeakMap<Course, { key: string; seconds: number }>()
+/** A whole course at the easy pace, seconds. Worked out once per course and rider: lists of roads ask for all of them. */
+export function easySeconds(course: Course, ftpW: number, rider: RiderParams): number {
+  const key = JSON.stringify([ftpW, rider])
+  const had = times.get(course)
+  if (had?.key === key) return had.seconds
+  const { seconds } = previewRide({ course, intervals: null, startMi: 0, effortPct: 100, ftpW, rider })
+  times.set(course, { key, seconds })
+  return seconds
+}
+
 const CLIMB_PCT = 3.5
 const MIN_CLIMB_M = 500
 /** A dip shorter than this does not end a climb. */
@@ -131,4 +142,10 @@ export function finding(p: Preview): string | null {
   if (main === 0 && p.intervals.length > 1) return `You warm up on the ${where}.`
   if (main === p.intervals.length - 1 && p.intervals.length > 1) return `You cool down on the ${where}.`
   return hard.length ? `An easier stretch lands on the ${where}.` : `Look out for the ${where}.`
+}
+
+/** 52 min, 3 h 58. */
+export const rideTime = (s: number) => {
+  const m = Math.round(s / 60)
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
 }
