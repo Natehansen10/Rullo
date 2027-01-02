@@ -784,7 +784,7 @@ export default function App() {
   /** A course or workout row is showing: the tiles and control row tighten so everything fits 1280x720. */
   const dense = !!(s.course || s.workout)
   const both = !!(s.course && s.workout)
-  const pad = dense ? 'px-6 py-4' : 'p-6'
+  const pad = dense ? 'px-6 py-4 max-sm:px-4' : 'p-6 max-sm:p-4'
   const pill = status(s)
   const live = s.phase === 'ready' || s.phase === 'riding'
   const dimLive = !live || s.stale || s.paused
@@ -1288,8 +1288,8 @@ export default function App() {
   return (
     <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>
       {/* The picture runs up behind the bar. */}
-      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${overPicture ? 'pg-top-over' : ''}`}`}>
-        <div className="flex items-center gap-8">
+      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4 max-md:flex-wrap max-md:gap-3 max-sm:px-4' : `pg-top ${overPicture ? 'pg-top-over' : ''}`}`}>
+        <div className={`flex items-center gap-8 ${route === 'ride' ? 'max-sm:flex-wrap max-sm:gap-3' : ''}`}>
           <a href={home} className="flex items-center no-underline">
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
             <span className="ww-wordmark" role="img" aria-label="Rullo" />
@@ -1417,7 +1417,7 @@ export default function App() {
           <PrivacyPage onBack={() => goBack(open ? profileHref('account') : href('welcome'))} />
         </main>
       ) : route === 'builder' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main className="flex flex-1 flex-col px-8 py-6 max-sm:px-4">
           <WorkoutBuilder
             ftpW={s.profile.ftpW}
             locked={!s.canChooseCourse}
@@ -1449,7 +1449,7 @@ export default function App() {
           />
         </main>
       ) : (
-        <main className="flex flex-1 flex-col gap-4 px-8 py-4">
+        <main className="flex flex-1 flex-col gap-4 px-8 py-4 max-sm:px-4 ww-numbers">
           <h1 className="sr-only">Ride</h1>
           {rideNotices}
           {(t.status === 'open' || t.status === 'joining') && <TogetherRow s={s} t={t} />}
@@ -1490,8 +1490,8 @@ export default function App() {
               }
             />
             {/* Top row: three tiles, Cadence a little wider for its cue. Bottom row: two, which need the width (112.34 mi, 1:23:45). */}
-            <div className="grid grid-rows-2">
-              <div className="grid grid-cols-[9fr_8fr_8fr]">
+            <div className="grid grid-rows-2 max-sm:grid-rows-none">
+              <div className="grid grid-cols-[9fr_8fr_8fr] max-sm:grid-cols-[5fr_6fr]">
               <MetricTile
                 label="Cadence"
                 value={cadence}
@@ -1522,10 +1522,10 @@ export default function App() {
                 dense={dense}
                 empty={speed === EMPTY}
                 enterDelayMs={FIRST_DATA_STAGGER_MS * 2}
-                className={`border-b border-line ${pad}`}
+                className={`border-b border-line max-sm:col-span-2 ${pad}`}
               />
               </div>
-              <div className="grid grid-cols-2">
+              <div className="grid grid-cols-2 max-sm:grid-cols-[6fr_5fr]">
               <MetricTile
                 label="Distance"
                 value={s.distanceMi.toFixed(2)}
