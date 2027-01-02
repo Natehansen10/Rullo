@@ -17,7 +17,7 @@ import type { Shapes } from './figure/load'
 import type { Dress } from './figure/look'
 import { coatName } from './figure/paint'
 import { GLSL_NOISE, GLSL_SKY } from './glsl'
-import { lookGlsl, NIGHT_SKY, PULSES, type Kind } from './looks'
+import { lookGlsl, NIGHT_SKY, type Kind } from './looks'
 import { Post } from './post'
 import { finishLine, summit, tops, type Finish } from './marks'
 import { airy, makeUniforms, type Edits, type Uniforms } from './surface'
@@ -47,8 +47,6 @@ const RIDE_SIDE = 1.35
 /** The trail of light: points it holds, and the most meters between two (so it bends with the road). About 15 miles. */
 const TRAIL_POINTS = 8192
 const TRAIL_STEP = 3
-/** How far each wave of light has got in a picture, meters. */
-const WAVES = [7, 26, 60, 115, 200, 330, 520, 800]
 
 /** The longest a ride waits for the faces of its riders, milliseconds, once all else is there. From the second ride on they are there by then. After that they come when they come: from behind nobody can tell. */
 const FACE_MS = 400
@@ -143,9 +141,6 @@ export class World {
   private readonly trail = { n: 0, s: 0, w: 0, c: new THREE.Color() }
   private readonly ribbon: THREE.Mesh
   private readonly zone = C(0.4, 0.5, 0.7)
-  private lastBeat = 0
-  private beat = 0
-  private readonly beats = Array.from({ length: PULSES }, () => ({ r: 0, a: 0 }))
   /** Where the sun stands, as an angle on the map. Null until the first `fill`, which puts it ahead of the rider. */
   sunAz: number | null = null
   /** Somebody else's camera (studio.ts). Called in every picture, once the rider is in place: it moves the camera and sets its lens. */
@@ -374,14 +369,6 @@ export class World {
     if (!this.director.calm) this.party.start(this.s + 3, this.U.uTime.value)
     this.rider.do('cheer', 0.4)
     this.director.finish()
-    this.shock()
-  }
-
-  /** At night: one big wave of light. */
-  private shock() {
-    const b = this.beats[this.beat++ % PULSES]
-    b.r = 0
-    b.a = this.director.calm ? 0 : 2.6
   }
 
   /** One reading of the ride: where, how hard, in the color of its zone. At night the road keeps it as light. */
@@ -412,14 +399,12 @@ export class World {
   private readonly color = new THREE.Color()
   private readonly tint = new THREE.Color()
 
-  /** For a picture at s: the light the rider laid on the way there, and the waves of it over the land, as after some minutes of riding. */
+  /** For a picture at s: the light the rider laid on the way there. */
   lay(s: number, watts: number, zone: THREE.Color) {
     this.trail.n = 0
     for (let m = Math.max(0, s - 320); m <= s; m += TRAIL_STEP) this.mark(m, watts, zone)
     this.mark(s, watts, zone)
     this.U.uZone.value.copy(this.zone)
-    this.lastBeat = 0
-    WAVES.forEach((r, i) => Object.assign(this.beats[i], { r, a: 1 }))
   }
 
   /** Adds one point to the trail. When it is full, the older half goes. */
@@ -1491,7 +1476,6 @@ export class World {
     U.uRider.value.set(this.cam.x, this.cam.y + 0.7, this.cam.z)
     U.uAhead.value.set(h.dx, (this.path.ele(s + 5) - this.path.ele(s)) / 5, h.dz).normalize()
     this.rider.ride({ dt, v, grade: this.gradeAt(s), drawn: (this.path.ele(s + 1) - this.path.ele(s - 1)) / 2, ahead: this.bend, lean: this.lean, ...this.work }, phase, s, Math.min(1, Math.abs(v) / 4), time)
-    this.pulse(phase, dt)
     U.uS.value = s
     this.weather.step(h.y, this.gradeAt(s), Math.max(dt, 1e-4), this.director.calm)
     this.light()
@@ -1551,22 +1535,6 @@ export class World {
     this.post.render(this.scene, camera, time)
   }
 
-  /** At night each turn of the pedals sends a wave of light over the land. One a turn, not one a leg: faster would flicker. */
-  private pulse(phase: number, dt: number) {
-    if (this.style !== 'night') return
-    const n = Math.floor(phase / (2 * Math.PI))
-    if (n !== this.lastBeat) {
-      this.lastBeat = n
-      const b = this.beats[this.beat++ % PULSES]
-      b.r = 0
-      b.a = this.director.calm ? 0 : 1
-    }
-    this.beats.forEach((b, i) => {
-      b.r += dt * (13 + b.r * 0.45)
-      if (b.r > 2600) b.a = 0
-      this.U.uPulse.value[i].set(b.r, b.a)
-    })
-  }
   /** w, h: the size on the page. ratio: screen pixels to one of those. The 3D picture itself may be drawn smaller (see Detail). */
   resize(w: number, h: number, ratio: number) {
     this.size = { w, h, ratio }
