@@ -44,6 +44,8 @@ const RIDER_KEYS = [
   // The rider's FTP over time, and the suggested FTP they turned down.
   'ww.ftpHistory',
   'ww.ftpSuggestionDismissedW',
+  // Who they were, riding beside them (race.ts).
+  'ww.race',
   // The heart rate sensor that connected last (`pairing.ts`): worn by one rider. The trainer's is shared on purpose.
   'ww.hrDeviceId',
   // Interval sounds on or off.

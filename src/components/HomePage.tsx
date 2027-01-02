@@ -239,7 +239,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
                 </>
               ) : (
                 <>
-                  {workout && <span>{workout.workout.rampTest ? 'Ramp test' : `${Math.round(workout.totalS / 60)} min`}</span>}
+                  {workout && <span>{workout.workout.rampTest && !workout.workout.rampTest.steady ? 'Ramp test' : `${Math.round(workout.totalS / 60)} min`}</span>}
                   {picked && levelOf(picked) && <span>{levelOf(picked)}</span>}
                   <span>{unset ? 'Pick a road and a workout' : (course?.name ?? 'Flat road')}</span>
                   {course && <span>{(course.lengthM / METERS_PER_MILE).toFixed(1)} mi</span>}

@@ -17,6 +17,16 @@ export const BEST_LABEL: Record<BestWindow, string> = { 5: '5 s', 60: '1 min', 3
 export type Bests = Record<BestWindow, number | null>
 export const LAST_DAYS = 7
 
+/** The lengths the Fitness page draws the rider's best power over, seconds. */
+export const CURVE_S = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600] as const
+/** What the Fitness page needs of a ride beyond its totals. */
+export interface RideFitness {
+  /** Best average power over each of CURVE_S, or null. */
+  curve: (number | null)[]
+  /** Heart rate at steady power: watts to the nearest 10, seconds ridden there, average bpm. Empty without a sensor. */
+  heart: [w: number, s: number, bpm: number][]
+}
+
 export interface RideSummary {
   id: number
   /** Time of the first sample, the same start the FIT file has. */
@@ -33,6 +43,8 @@ export interface RideSummary {
   workJ?: number
   /** Best average power over 5 s, 1 min, 5 min and 20 min without a stop. */
   bests: Bests
+  /** Absent only on a summary saved before Jan 2, 2027, and only until the read that follows works it out. */
+  fit?: RideFitness
   courseId?: string
   workoutId?: string
   /** The name saved with the ride (custom workouts keep a copy), for when the workout has since been renamed or deleted. */
@@ -75,6 +87,38 @@ export function bestsOf(samples: SampleRow[]): Bests {
   return { 5: bestPowerW(samples, 5), 60: bestPowerW(samples, 60), 300: bestPowerW(samples, 300), 1200: bestPowerW(samples, 1200) }
 }
 
+/** Heart rate settles on a new effort after about 2 minutes, and legs and heart are warm after 10. Past an hour it drifts up on its own. */
+const STEADY_S = 120
+const WARM_S = 600
+const DRIFT_S = 3600
+/** Steady: the last half minute is within this share of the last 2 minutes. */
+const STEADY_SHARE = 0.06
+const MIN_AT_W_S = 60
+
+/** Heart rate against power, only where the power had been steady long enough for the heart to answer it. */
+export function steadyHeart(samples: SampleRow[]): RideFitness['heart'] {
+  const at = new Map<number, { s: number; bpm: number }>()
+  let run = 0
+  let long = 0
+  let short = 0
+  for (let i = 0; i < samples.length && i < DRIFT_S; i++) {
+    const s = samples[i]
+    if (i > 0 && stoppedBetween(samples[i - 1], s)) run = long = short = 0
+    run++
+    long += s.powerW - (run > STEADY_S ? samples[i - STEADY_S].powerW : 0)
+    short += s.powerW - (run > STEADY_S / 4 ? samples[i - STEADY_S / 4].powerW : 0)
+    if (i < WARM_S || run < STEADY_S || s.heartRateBpm === undefined) continue
+    const w = long / STEADY_S
+    if (w < 40 || Math.abs(short / (STEADY_S / 4) - w) > w * STEADY_SHARE) continue
+    const key = Math.round(w / 10) * 10
+    const a = at.get(key) ?? { s: 0, bpm: 0 }
+    a.s++
+    a.bpm += s.heartRateBpm
+    at.set(key, a)
+  }
+  return [...at].filter(([, a]) => a.s >= MIN_AT_W_S).map(([w, a]) => [w, a.s, Math.round((a.bpm / a.s) * 10) / 10])
+}
+
 function summarize(ride: recorder.RideRow, samples: SampleRow[]): RideSummary | null {
   // Start pressed, never pedaled: an ended ride with nothing in it.
   if (samples.length === 0) return null
@@ -89,6 +133,7 @@ function summarize(ride: recorder.RideRow, samples: SampleRow[]): RideSummary | 
     ascentM: t.ascentM,
     workJ: t.workJ,
     bests: bestsOf(samples),
+    fit: { curve: CURVE_S.map((w) => bestPowerW(samples, w)), heart: steadyHeart(samples) },
     ...(ride.courseId ? { courseId: ride.courseId } : {}),
     ...(ride.workoutId ? { workoutId: ride.workoutId } : {}),
     ...(snap && typeof snap.name === 'string' && snap.name.trim() ? { workoutName: snap.name.trim().slice(0, 80) } : {}),
@@ -121,6 +166,13 @@ interface Saved {
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
+function cleanFit(v: unknown): RideFitness | null {
+  const f = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>
+  if (!Array.isArray(f.curve) || f.curve.length !== CURVE_S.length || !Array.isArray(f.heart)) return null
+  const heart = f.heart.filter((h): h is [number, number, number] => Array.isArray(h) && h.length === 3 && h.every(isNum))
+  return { curve: f.curve.map((w) => (isNum(w) ? w : null)), heart }
+}
+
 /** A saved entry, rebuilt field by field: localStorage is as untrusted as a file. */
 function cleanSaved(id: number, v: unknown): Saved | null {
   if (typeof v !== 'object' || v === null) return null
@@ -132,6 +184,7 @@ function cleanSaved(id: number, v: unknown): Saved | null {
   if (!isNum(r.startedAt) || !isNum(r.movingMs) || !isNum(r.distanceM) || !isNum(r.avgPowerW) || !isNum(r.ascentM)) return null
   if (typeof r.bests !== 'object' || r.bests === null) return null
   const b = r.bests as Record<string, unknown>
+  const fit = cleanFit(r.fit)
   const best = (w: BestWindow) => (isNum(b[w]) ? (b[w] as number) : null)
   return {
     rideStartedAt: e.rideStartedAt,
@@ -145,6 +198,7 @@ function cleanSaved(id: number, v: unknown): Saved | null {
       ascentM: r.ascentM,
       ...(isNum(r.workJ) ? { workJ: r.workJ } : {}),
       bests: { 5: best(5), 60: best(60), 300: best(300), 1200: best(1200) },
+      ...(fit ? { fit } : {}),
       ...(typeof r.courseId === 'string' ? { courseId: r.courseId } : {}),
       ...(typeof r.workoutId === 'string' ? { workoutId: r.workoutId } : {}),
       ...(typeof r.workoutName === 'string' ? { workoutName: r.workoutName.slice(0, 80) } : {}),
@@ -226,8 +280,8 @@ export async function loadHistory(onPartial?: (rides: RideSummary[]) => void): P
   for (const r of rides) {
     if (cache.has(r.id)) continue
     const e = saved.get(r.id)
-    // A summary saved before work was kept is drawn at first (peekHistory) and read again here, once.
-    if (e && e.rideStartedAt === r.startedAt && e.endedAt === (r.endedAt ?? -1) && (e.summary === null || e.summary.workJ !== undefined)) {
+    // A summary saved before all of this was kept is drawn at first (peekHistory) and read again here, once.
+    if (e && e.rideStartedAt === r.startedAt && e.endedAt === (r.endedAt ?? -1) && (e.summary === null || (e.summary.workJ !== undefined && e.summary.fit !== undefined))) {
       cache.set(r.id, e.summary)
     }
   }

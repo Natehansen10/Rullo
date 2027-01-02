@@ -67,6 +67,22 @@ export const BUILTIN_WORKOUTS: Workout[] = [
       { type: 'steady', durS: 600, target: { w: 90 }, label: 'Cool-down' },
     ],
   },
+  {
+    id: 'test-20',
+    name: '20 minute FTP test',
+    tag: 'hard',
+    description:
+      'One steady effort for 20 minutes. FTP is 95% of your average. It starts at what your FTP says you can hold: make it harder or easier as you go, and do not stop.',
+    source: 'builtin',
+    rampTest: { windowS: 1200, steady: { from: 8 } },
+    steps: [
+      ramp(8, 50, 75, 'Warm-up'),
+      { type: 'repeat', times: 3, steps: [steady(1, 100, 'Wake the legs'), steady(1, 55, 'Easy')] },
+      steady(3, 50, 'Get ready'),
+      steady(20, 105, 'Test'),
+      ramp(8, 55, 45, 'Cool-down'),
+    ],
+  },
   ...INTERVAL_WORKOUTS,
   {
     id: 'test-intervals',
@@ -97,6 +113,19 @@ export const BUILTIN_WORKOUTS: Workout[] = [
     steps: [
       { type: 'steady', durS: 15, target: { w: 100 }, label: 'Warm-up' },
       ...rampSteps(10, 120, 20, 30),
+      { type: 'steady', durS: 120, target: { w: 90 }, label: 'Cool-down' },
+    ],
+  },
+  {
+    id: 'test-steady',
+    name: 'Test Steady',
+    description: 'The 20 minute test in 30 seconds, for testing with the fake trainer.',
+    source: 'builtin',
+    fakeOnly: true,
+    rampTest: { windowS: 30, steady: { from: 1 } },
+    steps: [
+      { type: 'steady', durS: 10, target: { w: 100 }, label: 'Warm-up' },
+      { type: 'steady', durS: 30, target: { pct: 105 }, label: 'Test' },
       { type: 'steady', durS: 120, target: { w: 90 }, label: 'Cool-down' },
     ],
   },

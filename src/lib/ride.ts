@@ -56,6 +56,7 @@ import {
   flatten,
   indexAt,
   RAMP_TEST_FTP_SHARE,
+  TEST20_FTP_SHARE,
   targetWatts,
   totalS,
   wattsAt,
@@ -215,14 +216,22 @@ export interface WorkoutOption {
 /** Outcome of saving a built workout. `conflict`: the saved copy changed in another tab. */
 export type SaveWorkoutResult = { ok: true; id: string } | { ok: false; conflict: boolean; message: string }
 
+const STEADY_TEST_SLACK_MS = 2000
+
 /** Tabs tell each other when the custom workout list changes. */
 const WORKOUTS_CHANNEL = 'ww.workouts'
 
 export interface RampTestLive {
   /** The test is over (failed, ended, or ran out of steps); the cool-down is on. */
   ended: boolean
-  /** Best average power over the test window so far. */
+  /** Best average power over the test window so far. In a 20 minute test, null until its 20 minutes are full. */
   bestW: number | null
+  /** A 20 minute test: the average of the effort so far. */
+  avgW: number | null
+  /** The effort itself is on: between the warm-up and the end. */
+  on: boolean
+  /** The 20 minute test, not a ramp. */
+  steady: boolean
   /** FTP estimate from bestW, once the test has ended. */
   ftpW: number | null
   /** The estimate has been saved to the profile. */
@@ -821,7 +830,9 @@ export class RideController {
     const next = done ? null : (this.intervals[index + 1] ?? null)
     const ftp = this.profile.ftpW
     const targetW = this.plannedW() ?? 0
-    const ftpEstimate = this.testBestW === null ? null : Math.round(this.testBestW * RAMP_TEST_FTP_SHARE)
+    const ftpEstimate = this.testBestW === null ? null : Math.round(this.testBestW * (w.rampTest?.steady ? TEST20_FTP_SHARE : RAMP_TEST_FTP_SHARE))
+    // End Ride in the middle of a ramp is how many riders stop: that is the end of the test too.
+    const testOver = this.testEnded || (this.phase === 'ended' && this.inRamp())
     return {
       workout: w,
       intervals: this.intervals,
@@ -840,16 +851,29 @@ export class RideController {
       canStart: !this.workoutStarted && this.phase === 'riding',
       intensityPct: this.intensityPct,
       rampTest: w.rampTest
-        ? { ended: this.testEnded, bestW: this.testBestW, ftpW: this.testEnded ? ftpEstimate : null, applied: this.testApplied }
+        ? {
+            ended: testOver,
+            bestW: this.testBestW,
+            avgW: w.rampTest.steady && this.testWindow.length ? Math.round(this.testWindow.reduce((a, x) => a + x.w, 0) / this.testWindow.length) : null,
+            on: this.workoutStarted && !testOver && this.inRamp(),
+            steady: !!w.rampTest.steady,
+            ftpW: testOver ? ftpEstimate : null,
+            applied: this.testApplied,
+          }
         : null,
     }
   }
 
-  /** In the ramp of a ramp test: past the warm-up, before the cool-down. */
+  /** Where a test's effort begins: after the warm-up. */
+  private testFrom(): number {
+    return this.workout?.rampTest?.steady?.from ?? 1
+  }
+
+  /** In the ramp of a ramp test, or the effort of a 20 minute one: past the warm-up, before the cool-down. */
   private inRamp(): boolean {
     if (!this.workout?.rampTest || this.testEnded) return false
     const i = indexAt(this.intervals, this.workoutS)
-    return i > 0 && i < this.intervals.length - 1
+    return i >= this.testFrom() && i < this.intervals.length - 1
   }
 
   private advanceWorkout(dtS: number, t: number, powerW: number) {
@@ -861,17 +885,20 @@ export class RideController {
     const cue = intervalCue(this.intervals, beforeS, this.workoutS)
     if (cue) playCue(cue)
     const test = this.workout.rampTest
-    if (test && !this.testEnded && dtS > 0) {
+    // A 20 minute test counts its effort alone: an easy minute before it must not fill up one that was cut short.
+    const counts = !test?.steady || beforeS >= this.intervals[this.testFrom()].startS
+    if (test && !this.testEnded && dtS > 0 && counts) {
       const win = this.testWindow
       win.push({ t, w: powerW })
       while (win.length && win[0].t <= t - test.windowS * 1000) win.shift()
       // A full window only (one sample per second, so windowS - 1 seconds apart).
-      if (win.length && t - win[0].t >= (test.windowS - 1) * 1000) {
+      // Over 20 minutes the readings drift off the second, and a hair short must not cost the rider the test.
+      if (win.length && t - win[0].t >= (test.windowS - 1) * 1000 - (test.steady ? STEADY_TEST_SLACK_MS : 0)) {
         const avg = win.reduce((a, x) => a + x.w, 0) / win.length
         if (this.testBestW === null || avg > this.testBestW) this.testBestW = Math.round(avg)
       }
       // Ran out of ramp steps.
-      if (indexAt(this.intervals, this.workoutS) === this.intervals.length - 1 && this.workoutS > this.intervals[1].startS) {
+      if (indexAt(this.intervals, this.workoutS) === this.intervals.length - 1 && this.workoutS > this.intervals[this.testFrom()].startS) {
         this.endRampTest()
       }
     }
@@ -948,14 +975,14 @@ export class RideController {
 
   stepIntensity = (delta: number) => this.setIntensity(this.intensityPct + delta)
 
-  /** Save the ramp test's FTP estimate. Allowed mid-ride: the cool-down is in watts. */
+  /** Save the test's FTP estimate. Allowed mid-ride: the cool-down is in watts. */
   applyTestFtp = () => {
     const live = this.workoutLive()?.rampTest
     if (!live?.ftpW) return
     const fromW = this.profile.ftpW
     this.profile = normalizeProfile({ ...this.profile, ftpW: live.ftpW })
     saveProfile(this.profile)
-    logFtpChange(fromW, this.profile.ftpW, 'ramp')
+    logFtpChange(fromW, this.profile.ftpW, live.steady ? 'test20' : 'ramp')
     this.testApplied = true
     this.emit()
   }
@@ -996,7 +1023,8 @@ export class RideController {
       source: w.source,
       tag: w.tag,
       durationS: totalS(intervals),
-      rampTest: !!w.rampTest,
+      // The 20 minute test has a length and targets like any workout.
+      rampTest: !!w.rampTest && !w.rampTest.steady,
       intervals,
       }
     })
@@ -1732,8 +1760,8 @@ export class RideController {
     const stopped = this.stoppedSince !== null && t - this.stoppedSince >= ERG_STOPPED_AFTER_MS
     if (low || stopped) {
       this.releaseErg()
-      // Can't hold the ramp any more: that's the end of the test.
-      if (this.inRamp()) this.endRampTest()
+      // Can't hold the ramp any more: that's the end of the test. A 20 minute test goes on when the rider does.
+      if (this.inRamp() && !this.workout?.rampTest?.steady) this.endRampTest()
       this.pushControl()
     }
   }

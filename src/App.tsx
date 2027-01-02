@@ -10,6 +10,7 @@ import { RiderProfile } from './components/RiderProfile'
 import { MetricTile } from './components/MetricTile'
 import { AccountBlock } from './components/AccountBlock'
 import { PairingStep } from './components/PairingStep'
+import { FitnessPage } from './components/FitnessPage'
 import { PrivacyPage } from './components/PrivacyPage'
 import { PowerTrace } from './components/PowerTrace'
 import { PhonePanel } from './components/PhoneRemote'
@@ -63,6 +64,7 @@ import { useStrava } from './hooks/useStrava'
 import { ridesForStrava, stravaFile, type RideSnapshot } from './lib/ride'
 import type { StravaMark } from './lib/recorder'
 import { AUTO_UPLOAD_MIN_S, autoUploadOn, strava } from './lib/strava'
+import { RACE_COURSE, setRace, type Race } from './lib/race'
 import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
 
@@ -321,7 +323,7 @@ function WorkoutActions({ s }: { s: RideSnapshot }) {
       {w.canStart && <Button onClick={ride.startWorkout}>Start workout</Button>}
       {skip && (
         <Button onClick={ride.skipInterval} disabled={s.phase !== 'riding'}>
-          {test && !test.ended && w.index > 0 ? 'End test' : 'Skip interval'}
+          {test?.on ? 'End test' : 'Skip interval'}
         </Button>
       )}
     </div>
@@ -797,7 +799,7 @@ export default function App() {
   /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
   /** The page opens on a picture that runs up behind the top bar. */
-  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with'
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with' || route === 'fitness'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
@@ -805,6 +807,7 @@ export default function App() {
     route === 'workout' ||
     route === 'builder' ||
     route === 'with' ||
+    route === 'fitness' ||
     // Signing in has its own primary.
     (route === 'profile' && (profileSection === 'account' || profileSection === 'overview')) ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
@@ -903,6 +906,8 @@ export default function App() {
 
   /** The staged picks go to the Ride tab: the only way a setup gets there. An invite follows what the host rides. */
   const confirm = (workoutId?: string | null) => {
+    // Another setup: whoever was to be raced goes home.
+    setRace(null)
     ride.confirmSetup(workoutId)
     if (t.host && beforeStart(t)) {
       // A road or workout the friend does not have ends the invite.
@@ -912,10 +917,24 @@ export default function App() {
     }
   }
 
+  /** Race who they were: the climb from its foot, the hills setting the load, and the other rider on the road. */
+  const onRace = (r: Pick<Race, 'name' | 'powerW'>) => {
+    if (!s.canChooseCourse) return goRiding()
+    // It sets the start to where they last stopped on this road, a moment later: the race is from the foot.
+    void ride.stageCourse(RACE_COURSE.id).then(() => {
+      ride.setStartMi(0)
+      confirm(null)
+      setRace({ ...r, courseId: RACE_COURSE.id, startM: 0 })
+      setAtLine(true)
+      goRiding()
+    })
+  }
+
   const onNewRide = () => {
     // New ride lands where Confirm end was: a double click there must not clear the ride just ended.
     if (Date.now() - endedAtRef.current < START_GUARD_MS) return
     strava.clearMessage()
+    setRace(null)
     ride.newRide()
     // From the finish screen the next ride starts where rides do. From any other page the rider stays put, as before.
     if (finished) go('ride')
@@ -961,7 +980,7 @@ export default function App() {
 
   /** Where the wordmark goes. A demo is the ride alone, and signed out there is no app to go to: the landing page. */
   const home = isDemo() || !open ? href('welcome') : href('home')
-  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' || route === 'road' ? 'workout' : route} />
+  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' || route === 'fitness' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' || route === 'road' ? 'workout' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1308,6 +1327,10 @@ export default function App() {
             onOpen={(id) => pushTo(workoutHref(id))}
             onDeleted={onRideDeleted}
           />
+        </main>
+      ) : route === 'fitness' ? (
+        <main>
+          <FitnessPage s={s} onBack={() => goBack(href('profile'))} onRace={onRace} />
         </main>
       ) : route === 'summary' && summaryId !== null ? (
         <main>
