@@ -23,7 +23,7 @@ const VERSUS: { what: string; rullo: string; note?: string; zwift: string }[] = 
   { what: 'First ride', rullo: 'Free account, no card', zwift: '14 days free, with a payment method on file' },
   { what: 'Setup', rullo: 'Open a browser tab', zwift: 'Download the app for Mac, Windows, iOS, Android or Apple TV' },
   { what: 'Roads', rullo: 'Yours', note: 'Load any GPX file and ride it', zwift: '12 virtual worlds' },
-  { what: 'Workouts', rullo: '73, plus your own', zwift: 'Over 1,000' },
+  { what: 'Workouts', rullo: '74, plus your own', zwift: 'Over 1,000' },
   { what: 'Company', rullo: 'One friend, by link', zwift: 'Group rides and races' },
 ]
 
@@ -129,7 +129,7 @@ export default function LandingPage() {
                 <Rise className="ld-wide">
                   <Builder />
                   <h3>Build your own workouts</h3>
-                  <p>Drag a block to make it harder or easier. Or pick one of the 73 that are ready to ride.</p>
+                  <p>Drag a block to make it harder or easier. Or pick one of the 74 that are ready to ride.</p>
                 </Rise>
                 <Rise>
                   <Phone />

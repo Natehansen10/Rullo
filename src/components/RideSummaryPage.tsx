@@ -5,6 +5,8 @@ import { dayOrNight } from '../lib/daylight'
 import { downloadFit, fitFileName } from '../lib/fit'
 import { BEST_LABEL, BEST_WINDOWS_S, deleteRide, loadHistory, peekHistory, prGainsOf, type BestWindow, type RideSummary } from '../lib/history'
 import type { RideSnapshot } from '../lib/ride'
+import { riderParams } from '../lib/profile'
+import { raceOn, raceResult, RACE_COURSE } from '../lib/race'
 import { loadRideDetail, type RideDetail } from '../lib/rideDetail'
 import { dateOf, feet, hms, miles, setupOf } from '../lib/rideFormat'
 import { ZONES } from '../lib/workout'
@@ -14,6 +16,7 @@ import { RideCharts } from './RideCharts'
 import { RidePictureCard, type PictureOfRide } from './RidePictureCard'
 import { Rolling } from './Rolling'
 import { PowerSkyline } from './Skyline'
+import { TestFinish } from './TestFinish'
 import { Stat } from './Stat'
 import { shortName } from './WorkoutCard'
 
@@ -102,6 +105,12 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     return () => clearTimeout(t)
   }, [confirmDelete])
 
+  // They set out to race who they were: how that went, once it is the ride that just ended.
+  const raceRoad = s.course?.course ?? null
+  const race = useMemo(() => {
+    const on = finished && detail && raceRoad && raceRoad.id === detail.ride.courseId ? raceOn(raceRoad.id, detail.ride.startOffsetM ?? 0) : null
+    return on && detail && raceRoad ? raceResult(on, raceRoad, riderParams(s.profile), detail.samples) : null
+  }, [finished, detail, raceRoad, s.profile])
   const gains = useMemo(() => (history ? prGainsOf(history, rideId) : []), [history, rideId])
   const prs = useMemo(() => gains.map((g) => g.win), [gains])
 
@@ -121,6 +130,9 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   }
 
   const t = detail.totals
+  /** The ride that just ended was an FTP test with a result: that is what the top of the page is about. */
+  const live = finished ? s.workout?.rampTest : null
+  const test = live?.ended && live.ftpW !== null && live.bestW !== null ? live : null
   const { day, time } = dateOf(t.startT, now)
   const snap = detail.ride.workoutSnapshot as { name?: unknown } | null | undefined
   const savedName = snap && typeof snap.name === 'string' ? snap.name.trim().slice(0, 80) : undefined
@@ -212,6 +224,9 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   return (
     <div className="pg-page">
       {picture && <RidePictureCard ride={picture} onClose={() => setPicture(null)} />}
+      {test ? (
+        <TestFinish s={s} test={test} detail={detail} notice={notice} message={message} arriving={arriving} onPicture={onPicture} />
+      ) : (
       <section aria-label="Ride summary" className="pg-hero pg-hero-full pg-summary">
         <img className="pg-hero-pic" {...heroCover(cover, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
@@ -225,12 +240,21 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
               </button>
             )}
             <span className="pg-eyebrow">{finished ? 'Ride saved' : `${day}, ${time}`}</span>
-            <h1>{finished ? 'Arrivo.' : name}</h1>
+            <h1>{race && race.mineMi > race.theirsMi ? `You beat ${race.name}.` : finished ? 'Arrivo.' : name}</h1>
             <p className="pg-facts">
-              {finished && <span>{name}</span>}
+              {finished && <span>{race ? `Race against ${race.name}` : name}</span>}
               <span>{hms(t.timerMs)}</span>
               {course && <span>{course}</span>}
             </p>
+            {race && (
+              <p className="pg-facts">
+                <span>20 minutes up {RACE_COURSE.name}</span>
+                <span>You {race.mineMi.toFixed(2)} mi</span>
+                <span>
+                  {race.name} {race.theirsMi.toFixed(2)} mi
+                </span>
+              </p>
+            )}
             <div className="pg-actions">
               <button type="button" className="pg-cta" onClick={onPicture}>
                 Save as a picture
@@ -247,10 +271,11 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
             </span>
           </div>
           <div className="pg-output">
-            <span className="pg-eyebrow">Total output</span>
+            {/* A race is won by the gap. The output goes in the strip. */}
+            <span className="pg-eyebrow">{race ? `${race.mineMi >= race.theirsMi ? 'Ahead of' : 'Behind'} ${race.name} after 20 minutes` : 'Total output'}</span>
             <b>
-              <Rolling value={output} roll={arriving} />
-              <small>kJ</small>
+              <Rolling value={race ? Math.abs(race.mineMi - race.theirsMi).toFixed(2) : output} roll={arriving} />
+              <small>{race ? 'mi' : 'kJ'}</small>
             </b>
             {/* Its room is kept while the other rides are read, so the number never jumps. */}
             <span className="pg-gain" data-none={!gain || undefined}>
@@ -259,7 +284,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
           </div>
         </div>
         <div className="pg-strip">
-          {stats.map((x, i) => (
+          {(race ? [{ label: 'kJ', value: output }, ...stats] : stats).map((x, i) => (
             <span key={x.label} {...enterAt(arriving, i)}>
               <b>{x.value}</b>
               {x.label}
@@ -268,6 +293,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
         </div>
         <PowerSkyline powerW={detail.powerW} ftpW={detail.zoneFtpW} draw={arriving} />
       </section>
+      )}
 
       <div className="pg-body">
         <section className="flex flex-col gap-6">

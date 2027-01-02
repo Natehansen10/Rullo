@@ -8,7 +8,7 @@ There were 35. Most of the ZWO files are a warm-up, one or two steady blocks and
 
 ## What was added
 
-32 workouts in `src/lib/intervalWorkouts.ts`, 67 in all (the two test workouts are not counted). Six more on Jan 2, 2027, 73 in all: see "Over 2 hours".
+32 workouts in `src/lib/intervalWorkouts.ts`, 67 in all (the two test workouts are not counted). Six more on Jan 2, 2027, 73 in all: see "Over 2 hours". The 20 minute FTP test made it 74 (`docs/fitness.md`).
 
 | Length | Easy | Medium | Hard |
 | --- | --- | --- | --- |

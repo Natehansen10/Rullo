@@ -65,6 +65,7 @@ import { useStrava } from './hooks/useStrava'
 import { ridesForStrava, stravaFile, type RideSnapshot } from './lib/ride'
 import type { StravaMark } from './lib/recorder'
 import { AUTO_UPLOAD_MIN_S, autoUploadOn, strava } from './lib/strava'
+import { RACE_COURSE, setRace, type Race } from './lib/race'
 import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
 
@@ -76,6 +77,7 @@ const LandingPage = lazy(() => import('./landing/LandingPage'))
 /** The road planner. Its own file, so the app starts without it. */
 const PlanPage = lazy(() => import('./components/PlanPage'))
 /** The training plan, its own download for the same reason. */
+const FitnessPage = lazy(() => import('./components/FitnessPage'))
 const TrainingPage = lazy(() => import('./components/TrainingPage'))
 
 // The app puts each screen where it was left (see scrollOnArrival), once its lists are drawn.
@@ -198,6 +200,7 @@ function controlDetail(s: RideSnapshot): string | null {
   if (s.phase === 'ready') return `Press ${startLabel(s)}.`
   if (grade) return `Hill feel · trainer ${s.trainerGradePct.toFixed(1)}%`
   if (erg && s.ergEasing) return 'Easing in to target'
+  if (erg && started && s.workout?.rampTest?.on && s.workout.rampTest.steady) return 'More in your legs? Turn it up.'
   if (erg && started) return s.workout?.done ? 'Holding the last target' : 'Intensity, every target'
   if (erg) return `${Math.round((s.ergTargetW / s.profile.ftpW) * 100)}% FTP`
   if (s.controlState === 'sending') return 'Setting'
@@ -326,7 +329,7 @@ function WorkoutActions({ s }: { s: RideSnapshot }) {
       {w.canStart && <Button onClick={ride.startWorkout}>Start workout</Button>}
       {skip && (
         <Button onClick={ride.skipInterval} disabled={s.phase !== 'riding'}>
-          {test && !test.ended && w.index > 0 ? 'End test' : 'Skip interval'}
+          {test?.on ? 'End test' : 'Skip interval'}
         </Button>
       )}
     </div>
@@ -802,7 +805,7 @@ export default function App() {
   /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
   /** The page opens on a picture that runs up behind the top bar. */
-  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with' || route === 'training'
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with' || route === 'training' || route === 'fitness'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
@@ -810,6 +813,7 @@ export default function App() {
     route === 'workout' ||
     route === 'builder' ||
     route === 'with' ||
+    route === 'fitness' ||
     route === 'training' ||
     // Signing in has its own primary.
     (route === 'profile' && (profileSection === 'account' || profileSection === 'overview')) ||
@@ -917,6 +921,8 @@ export default function App() {
 
   /** The staged picks go to the Ride tab: the only way a setup gets there. An invite follows what the host rides. */
   const confirm = (workoutId?: string | null) => {
+    // Another setup: whoever was to be raced goes home.
+    setRace(null)
     ride.confirmSetup(workoutId)
     if (t.host && beforeStart(t)) {
       // A road or workout the friend does not have ends the invite.
@@ -926,10 +932,24 @@ export default function App() {
     }
   }
 
+  /** Race who they were: the climb from its foot, the hills setting the load, and the other rider on the road. */
+  const onRace = (r: Pick<Race, 'name' | 'powerW'>) => {
+    if (!s.canChooseCourse) return goRiding()
+    // It sets the start to where they last stopped on this road, a moment later: the race is from the foot.
+    void ride.stageCourse(RACE_COURSE.id).then(() => {
+      ride.setStartMi(0)
+      confirm(null)
+      setRace({ ...r, courseId: RACE_COURSE.id, startM: 0 })
+      setAtLine(true)
+      goRiding()
+    })
+  }
+
   const onNewRide = () => {
     // New ride lands where Confirm end was: a double click there must not clear the ride just ended.
     if (Date.now() - endedAtRef.current < START_GUARD_MS) return
     strava.clearMessage()
+    setRace(null)
     ride.newRide()
     // From the finish screen the next ride starts where rides do. From any other page the rider stays put, as before.
     if (finished) go('ride')
@@ -975,7 +995,7 @@ export default function App() {
 
   /** Where the wordmark goes. A demo is the ride alone, and signed out there is no app to go to: the landing page. */
   const home = isDemo() || !open ? href('welcome') : href('home')
-  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' || route === 'road' ? 'workout' : route} />
+  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' || route === 'fitness' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' || route === 'road' ? 'workout' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1324,6 +1344,14 @@ export default function App() {
             onDeleted={onRideDeleted}
           />
         </main>
+      ) : route === 'fitness' ? (
+        <PageGuard>
+          <Suspense fallback={null}>
+            <main>
+              <FitnessPage s={s} onBack={() => goBack(href('profile'))} onRace={onRace} />
+            </main>
+          </Suspense>
+        </PageGuard>
       ) : route === 'training' ? (
         <PageGuard>
           <Suspense fallback={null}>

@@ -411,6 +411,18 @@ The training plan at `#/training`. Nate picked "The mountains": every week is a 
 - On a phone the days are a list under the mountains, and the flag and months are left out.
 - Colors are the `--ww-season-*` tokens. Zone colors are the power zones' own.
 
+## The Fitness page (Jan 2, 2027)
+
+`#/fitness`, opened from Profile. Nate picked "Ahead of who you were". Code: `FitnessPage.tsx`, `RiderAndGhosts.tsx`, `TestFinish.tsx`, `fitness.css`; `docs/fitness.md`. The rules of "The pages" hold, and:
+
+- **The rider's past is see-through and white,** the rider is in full color in their own jersey on their own bike. Past riders are behind when the rider is stronger now, and ahead when they are not. Each has a dark tag over the head: who, and how far.
+- The title is the answer in two or three words ("Ahead of October"), and the one primary is the race against them.
+- **Olive is what was gained or ridden.** A number that got worse is plain, never red.
+- **The ridge:** best efforts from 5 seconds to an hour drawn as a hill that runs off both edges of the page. The lit band on top is the gain. It draws in once, when it is first on screen.
+- An FTP test ends on its number, up to 210px, with a line in the title hand over it. The one choice under it is to use it or not.
+- An estimate is called an estimate on the page that shows it.
+- Motion: the picture settles, then the tags rise. No loops. Off with reduced motion.
+
 ## The landing page (Dec 28, 2026; redone Dec 29, 2026)
 
 Nate turned down the scrolled ride (not smooth, hard to read) and picked "Hold to ride". `#/welcome`, and the bare address for a new visitor; `src/landing/`, `docs/landing-page.md`.

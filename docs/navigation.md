@@ -37,6 +37,7 @@ Change screens with `src/hooks/useRoute.ts` and `src/lib/nav.ts`, or a plain `#/
 | Ride setup | `#/start/<step>` | Login | the step before, then the page it began on |
 | Ride summary | `#/rides/<id>` | Login | the page before (Home or Profile), else Home |
 | Profile | `#/profile` | Login | the page before |
+| Fitness | `#/fitness` | Login | the page before, else Profile |
 | Edit profile | `#/profile/edit` | Login | the page before, else Profile |
 | Settings | `#/profile/numbers`, `account`, `riders`, `files`, `data` | Login | "← Profile" |
 

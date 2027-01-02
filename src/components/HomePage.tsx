@@ -288,7 +288,7 @@ export function HomePage({ s, riderName, onSetup, onRide, onRidePlanned, onChang
                 </>
               ) : (
                 <>
-                  {workout && <span>{workout.workout.rampTest ? 'Ramp test' : `${Math.round(workout.totalS / 60)} min`}</span>}
+                  {workout && <span>{workout.workout.rampTest && !workout.workout.rampTest.steady ? 'Ramp test' : `${Math.round(workout.totalS / 60)} min`}</span>}
                   {picked && levelOf(picked) && <span>{levelOf(picked)}</span>}
                   {due && planned && <span>{due.minutes} min</span>}
                   {planned && levelOf(planned) && <span>{levelOf(planned)}</span>}

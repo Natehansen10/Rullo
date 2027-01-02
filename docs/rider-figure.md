@@ -80,6 +80,7 @@ About two minutes. It writes `road.bin`, `close.bin` and `measures.ts`; commit a
 - The landing page's films and its three step pictures: `scripts/landing` (`docs/landing-page.md`)
 - What a shared link shows: `scripts/share` (`docs/link-card.md`). These need new file names
 - The covers `start` and `finish`: `scripts/covers` (`docs/app-look.md`). On the other covers the rider is not in sight
+- The Fitness page: `scripts/fitness` (`docs/fitness.md`). Also when a jersey or a bike is added
 
 ## Checked
 

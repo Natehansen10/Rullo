@@ -22,6 +22,7 @@ import { feet, miles } from '../lib/rideFormat'
 import { hasPortrait, outfitKey, photoOf, saveLook, savePortrait, type Outfit } from '../lib/riderLook'
 import { fetchEarly, onPictureShot } from '../lib/riderPictures'
 import { dayKey } from '../lib/training'
+import { FitnessDoor } from './FitnessDoor'
 import { LiveRider, type LiveHandle, type LiveState } from './LiveRider'
 import { kj, RideCard } from './RideCard'
 import { FIRST_STAND, RiderEditor, wearsOn, type Draft } from './RiderEditor'
@@ -219,6 +220,7 @@ export function RiderProfile(p: RiderProfileProps) {
 
       <div className="pg-body">
         <RoadSoFar rides={rides} now={today} look={shown.look} photo={shown.photo} />
+        {rides && <FitnessDoor rides={rides} profile={p.profile} light={light} now={today} />}
         <div className="pg-me-two">
           <Month rides={rides} today={today} weeks={weeks} />
           <Bests rides={rides} now={now} />

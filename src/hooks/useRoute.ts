@@ -7,7 +7,7 @@ import { leaveTo, previous, pushTo, replaceTo } from '../lib/nav'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan', 'road', 'training'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan', 'road', 'training', 'fitness'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -33,6 +33,8 @@ const HASH: Record<Route, string> = {
   plan: '#/plan',
   // A road a friend sent: `#/road/<code>`, the whole road in the address (Dec 31, 2026). Opened from a link, not a tab.
   road: '#/road',
+  // Is the rider getting fitter (Jan 2, 2027). A side trip from Profile, not a tab.
+  fitness: '#/fitness',
   // The training plan (Jan 2, 2027): the Plan tab. `#/plan` was taken by planning a road.
   training: '#/training',
 }
@@ -73,6 +75,7 @@ function current(): Route {
   if (h === HASH.welcome) return 'welcome'
   if (START.test(h)) return 'start'
   if (h === HASH.plan) return 'plan'
+  if (h === HASH.fitness) return 'fitness'
   // Also a link that was cut short: the page says so.
   if (h.startsWith(HASH.road)) return 'road'
   if (h === HASH.training || h === TRAINING_SETUP) return 'training'
@@ -204,6 +207,7 @@ function nameOf(hash: string): string {
   if (hash === HASH.profile || hash === EDIT_PROFILE) return 'Profile'
   if (PROFILE.test(hash)) return 'Settings'
   if (hash === HASH.plan) return 'Planner'
+  if (hash === HASH.fitness) return 'Fitness'
   if (hash.startsWith(HASH.road)) return 'The road'
   if (START.test(hash)) return 'Setup'
   return 'Back'
