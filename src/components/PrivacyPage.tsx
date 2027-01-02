@@ -49,7 +49,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>You approve it on Strava's own page. Strava then gives Rullo permission to upload, and your name and athlete number. Rullo reads nothing else.</Item>
             <Item>
-              Rullo sends Strava the ride: its name and start time, and power, cadence, speed, distance, elevation, calories and, with a sensor, heart rate. Strava
+              When you press Post to Strava, or when a ride ends if you let every ride post itself, Rullo sends Strava the ride: the name and note you gave it, its start time, and power, cadence, speed, distance, elevation, calories and, with a sensor, heart rate. Strava
               keeps it under{' '}
               <a className="ww-link" href="https://www.strava.com/legal/privacy" target="_blank" rel="noopener noreferrer">
                 its own privacy policy

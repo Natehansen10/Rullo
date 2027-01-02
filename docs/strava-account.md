@@ -2,6 +2,8 @@
 
 Built Dec 23, 2026. Nate asked for the Strava connection and its data to be used by several apps, then chose to share Rullo's own rides rather than the Strava connection. Research: Claude Doc "Rullo: Strava across several apps".
 
+> Changed Jan 1, 2027: a ride goes when the rider presses Post to Strava, and posting by itself is off until they turn it on. See `docs/strava-post.md`; where the two differ, that one is current.
+
 ## Why the Strava connection is not shared
 
 Strava's [API Agreement](https://www.strava.com/legal/api) and [API Policy](https://www.strava.com/legal/api_policy) (both effective June 1, 2026) allow one token per application, bar a proxy or aggregator in front of their API, and cap cached Strava data at 7 days. So:

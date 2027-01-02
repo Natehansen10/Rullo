@@ -181,17 +181,17 @@ Everything is saved in this browser only. Clearing site data wipes it, and anoth
 
 ## Strava
 
-After a ride, **Upload to Strava** sends the ride to your Strava account. It happens on its own when a ride of 2 minutes or more ends; turn that off on the Profile tab to use the button instead.
+After a ride, **Post to Strava** shows the ride as it will go: change its name, add a note, then post it. To skip that, turn on **Post every ride by itself** there or on the Profile tab: each ride of 2 minutes or more then goes when it ends.
 
 1. **Connect once.** Open **Profile**, scroll to **Strava**, and press **Connect with Strava**. Strava asks you to allow Rullo to upload activities. That is the only permission it asks for; it reads nothing from your account. Leave the box checked and approve.
 2. **Ride**, then press **End Ride** and **Confirm end**.
-3. The ride uploads. The button beside Download FIT reads "Uploading to Strava", then "Strava is processing", then turns into **View on Strava**, a link to the activity.
+3. The ride posts while its watts stand up around the road. Then **View on Strava** is a link to the activity.
 
 - **What the activity contains:** the same FIT file Download FIT gives you. Power, cadence, speed, distance, one lap per workout interval, moving time, heart rate if a sensor was connected, work and calories, and elevation on a course. It is posted as a Virtual Ride on a trainer, named after the setup ("Sweet Spot 3x12 on Test Hills", or "Free ride").
 - **Turn off Strava's Apple Health import for rides.** If your Apple Watch workouts sync to Strava through Apple Health, each ride will show up twice: once from the watch and once from Rullo. In the Strava app's settings, find the Apple Health connection and turn the automatic workout import off, or delete the watch's copy after each ride. (The exact menu was not checked here; it has moved between app versions.)
-- **Uploaded twice?** Strava spots it. The button reads "Already on Strava" with the link.
+- **Uploaded twice?** Strava spots it. It says "It's already on Strava" with the link.
 - **If it fails** the reason is shown in plain words. If the trouble was the connection or Strava, the ride goes on its own the next time Rullo is open and online. If you close the tab early, the same happens. Download FIT is still there too.
-- **Not connected** when you end a ride? The button reads "Connect Strava to upload" and takes you to Profile. After you connect, that ride uploads.
+- **Not connected** when you end a ride? Post to Strava has the Connect button. After you connect, you are back on that ride, ready to post.
 - **Disconnect** (Profile, Strava) removes the connection from Rullo and from your Strava account.
 - Rides made with `?fake=1` cannot be uploaded.
 - Signed in to Rullo, your Strava connection is kept with your account and works in any browser you sign in on. Signed out, it stays in this browser. See [docs/strava-account.md](docs/strava-account.md).

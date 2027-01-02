@@ -2,6 +2,7 @@
  * POST /api/strava/upload?name=...&external_id=...
  *   Body: the FIT file (application/octet-stream). Sent by a rider signed in to Rullo
  *   (x-rullo-account), or with the browser's own Strava token (Authorization: Bearer).
+ *   x-rullo-note: the rider's note, percent-encoded, sent as the activity's description. Not in the address, which is logged.
  *   Passes the file to Strava as a virtual ride on a trainer. Strava processes it in the background.
  * GET /api/strava/upload?id=<upload id>
  *   Asks Strava how that upload is doing.
@@ -11,7 +12,7 @@
  * The file and the token pass through memory only.
  */
 import { asRider } from '../../server/connections.js'
-import { checkFit, fail, guard, isId, json, MAX_FIT_BYTES, plain, readJson, strava, stravaError, uploadReply } from '../../server/strava.js'
+import { checkFit, fail, guard, isId, json, MAX_FIT_BYTES, noteFrom, plain, readJson, strava, stravaError, uploadReply } from '../../server/strava.js'
 
 const auth = (token) => ({ authorization: `Bearer ${token}` })
 
@@ -32,6 +33,7 @@ export async function POST(request) {
 
   const url = new URL(request.url)
   const name = plain(url.searchParams.get('name') ?? '', 100) || 'Free ride'
+  const note = noteFrom(request.headers.get('x-rullo-note'))
   const externalId = /^weem-watts-\d{6,12}$/.test(url.searchParams.get('external_id') ?? '') ? url.searchParams.get('external_id') : `weem-watts-${Date.now()}`
 
   /** Built again for each try: a sent body can't be sent twice. */
@@ -42,6 +44,7 @@ export async function POST(request) {
     f.set('sport_type', 'VirtualRide')
     f.set('trainer', '1')
     f.set('name', name)
+    if (note) f.set('description', note)
     f.set('external_id', externalId)
     return f
   }

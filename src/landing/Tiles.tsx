@@ -97,7 +97,7 @@ export function ToStrava() {
       </div>
       <i />
       <p>
-        <span>Uploading to Strava</span>
+        <span>Posting to Strava</span>
         <span>On Strava</span>
       </p>
     </div>

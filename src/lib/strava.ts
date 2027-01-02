@@ -1,7 +1,7 @@
 /**
  * Strava upload, browser side. The rider connects once (OAuth), then uploads
- * a finished ride: on its own when the ride ends (the rider can turn that
- * off), or with a click.
+ * a finished ride: with Post to Strava, or on its own when it ends if the
+ * rider has turned that on.
  *
  * - Signed in to Rullo, the connection is kept with the rider's account, on
  *   the server: connect once, and any browser they sign in on can upload. The
@@ -27,7 +27,7 @@ const SCOPE = 'activity:write'
 const AUTHORIZE_URL = 'https://www.strava.com/oauth/authorize'
 const TOKENS_KEY = 'ww.strava'
 const PENDING_KEY = 'ww.strava.signin'
-/** Per rider: listed in `RIDER_KEYS` (rider.ts). '0' is off; anything else, or nothing, is on. */
+/** Per rider: listed in `RIDER_KEYS` (rider.ts). '1' is on; anything else, or nothing, is off: the rider presses Post to Strava (since Jan 2, 2027). */
 const AUTO_KEY = 'ww.stravaAuto'
 /** A shorter ride than this is a test spin: it waits for a click. */
 export const AUTO_UPLOAD_MIN_S = 120
@@ -54,7 +54,7 @@ export interface StravaTokens {
 /** Does a ride go to Strava on its own when it ends? */
 export function autoUploadOn(): boolean {
   try {
-    return localStorage.getItem(AUTO_KEY) !== '0'
+    return localStorage.getItem(AUTO_KEY) === '1'
   } catch {
     // Can't tell what the rider chose: leave it to a click.
     return false
@@ -96,7 +96,7 @@ const MESSAGES = {
   offline: "You're offline.",
   down: 'Strava is not responding. Try again later.',
   rateLimited: "Strava's rate limit is reached. Try again in 15 minutes.",
-  revoked: 'Strava access was removed. Connect again on the Profile tab.',
+  revoked: 'Strava access was removed. Connect again to post.',
   declined: 'Strava was not allowed to upload. Connect again and leave the upload box checked.',
   badKeys: "Rullo's own Strava keys were not accepted. Whoever runs this site needs to check them (README, Deploy).",
   appFull: 'Strava turned the connection down. Rullo may be at the number of riders Strava allows it.',
@@ -440,9 +440,7 @@ class Strava {
 
   /** What happens next to a ride that did not get through. */
   private withNext = (message: string) =>
-    autoUploadOn()
-      ? `${message.replace(/ Try again.*$/, '')} The ride is saved in this browser and goes to Strava on its own once Rullo can send it.`
-      : `${message} The ride is saved in this browser.`
+    `${message.replace(/ Try again.*$/, '')} The ride is saved and goes to Strava on its own once Rullo can send it.`
 
   /** Forget the connection here, for good or because Strava no longer accepts it. */
   private forget(message: string | null) {
@@ -527,7 +525,7 @@ class Strava {
    * `resumeUploadId`: an upload Strava already has; only ask how it is doing.
    * `onAccepted`: Strava has the file, under this id. Called before the wait, which the rider may cut short by closing the tab.
    */
-  upload = async (file: { bytes: Uint8Array; name: string; externalId: string } | null, resumeUploadId: string | null = null, onAccepted?: (uploadId: string) => Promise<void>): Promise<UploadResult> => {
+  upload = async (file: { bytes: Uint8Array; name: string; note: string; externalId: string } | null, resumeUploadId: string | null = null, onAccepted?: (uploadId: string) => Promise<void>): Promise<UploadResult> => {
     if (this.state.upload !== 'idle') return { kind: 'failed', message: 'An upload is already running.', retry: true }
     const done = (result: UploadResult): UploadResult => {
       this.set({ upload: 'idle', message: result.kind === 'failed' ? result.retry ? this.withNext(result.message) : result.message : result.kind === 'pending' ? MESSAGES.stillProcessing : null })
@@ -561,7 +559,8 @@ class Strava {
       const q = new URLSearchParams({ name: file.name, external_id: file.externalId })
       const r = await this.authed(`/api/strava/upload?${q.toString()}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/octet-stream' },
+        // The note is the rider's own words: in a header, because addresses end up in server logs.
+        headers: { 'content-type': 'application/octet-stream', ...(file.note ? { 'x-rullo-note': encodeURIComponent(file.note) } : {}) },
         body: file.bytes,
       })
       if ('revoked' in r || r.status !== 200) return failed(r, MESSAGES.refused)
@@ -581,7 +580,7 @@ class Strava {
       if (errorOf(r) === 'rejected') return done({ kind: 'failed', message: 'Strava lost track of the upload.', retry: true })
       if (r.status !== 200) {
         // Strava has the file. A hiccup while asking is not a failed upload: it can be checked again.
-        this.set({ upload: 'idle', message: `${this.failure(r, MESSAGES.down)} Strava has the ride; press Check upload.` })
+        this.set({ upload: 'idle', message: `${this.failure(r, MESSAGES.down)} Strava has the ride. Check again in a minute.` })
         return { kind: 'pending', uploadId }
       }
       const now = read(r.body, uploadId)

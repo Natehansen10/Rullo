@@ -36,6 +36,7 @@ Change screens with `src/hooks/useRoute.ts` and `src/lib/nav.ts`, or a plain `#/
 | Setting up the plan | `#/training/setup`, and `#/training` with no plan yet | Login | the training plan, else the page before |
 | Ride setup | `#/start/<step>` | Login | the step before, then the page it began on |
 | Ride summary | `#/rides/<id>` | Login | the page before (Home or Profile), else Home |
+| Posting a ride to Strava | `#/rides/<id>/post` | Login | the ride's summary |
 | Profile | `#/profile` | Login | the page before |
 | Fitness | `#/fitness` | Login | the page before, else Profile |
 | Edit profile | `#/profile/edit` | Login | the page before, else Profile |
