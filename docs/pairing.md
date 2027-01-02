@@ -78,3 +78,7 @@ Nate asked for the layered shadow that was held back. It is a written exception 
 - The hairline border stays, so the edge is crisp where the shadow is faint.
 - Nothing else in the app has a shadow. Blur and glow are still banned.
 - Checked: the same headless run as above passes at 1280x720, 1024x600 and 800x600.
+
+## When Connect fails (Jan 2, 2027)
+
+Chrome gives one error name (`NotFoundError`) for "the rider closed the list" and for "no Bluetooth here", so with Bluetooth off Connect seemed to do nothing. `pickDevice` in `src/lib/pairing.ts` tells them apart by Chrome's words. Closing the list stays silent. Bluetooth off or missing, permission refused by the computer, and Bluetooth blocked in the browser each say what to do. The heart rate sensor now gives a reason too; before, the tile only changed to Retry. Nothing after the list was touched in `ble.ts`: the connect steps, the reconnects and trainer control are as they were.

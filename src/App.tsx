@@ -1,6 +1,7 @@
 import { Children, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
+import { PageGuard } from './components/Guards'
 import { HomePage } from './components/HomePage'
 import { RideWorld } from './components/RideWorld'
 import { RideSummaryPage } from './components/RideSummaryPage'
@@ -102,12 +103,19 @@ function formatClock(t: number): string {
   return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
+/** "12:22 AM" today, "Dec 30, 12:22 AM" before that. */
+function formatWhen(t: number): string {
+  const day = new Date(t)
+  const today = day.toDateString() === new Date().toDateString()
+  return today ? formatClock(t) : `${day.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${formatClock(t)}`
+}
+
 /** `busy`: something is being tried (connecting, reconnecting), so the pill's dot breathes. A steady state never does. */
 function status(s: RideSnapshot): { tone: StatusTone; label: string; busy?: boolean } {
   if (!s.supported) return { tone: 'error', label: 'Not supported' }
   if (s.phase === 'ended') return { tone: 'idle', label: 'Ride ended' }
   const c = s.connection
-  if (c.kind === 'reconnecting') return { tone: 'warn', label: `Reconnecting ${c.attempt}/${c.max}`, busy: true }
+  if (c.kind === 'reconnecting') return { tone: 'warn', label: c.attempt > c.max ? 'Reconnecting' : `Reconnecting ${c.attempt}/${c.max}`, busy: true }
   if (s.stale) {
     if (c.kind === 'failed' || c.kind === 'disconnected') return { tone: 'error', label: 'Disconnected' }
     return { tone: 'warn', label: 'Reconnecting', busy: true }
@@ -574,6 +582,13 @@ export default function App() {
   }, [])
   // No sync while a ride is being recorded. It runs when the ride ends, which is also when there is a new ride to send.
   useEffect(() => sync.setRideOn(s.phase === 'riding'), [s.phase])
+  // Closing or reloading the tab in the middle of a ride asks first. The words are the browser's own.
+  useEffect(() => {
+    if (s.phase !== 'riding' || isDemo()) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [s.phase])
 
   const onDeleteAccount = () => {
     const id = account.getSnapshot().user?.id
@@ -1033,12 +1048,15 @@ export default function App() {
       // Lost while waiting for Start puts the ride back to idle, so the phase alone cannot tell the two apart.
       <Notice title={live || s.connection.lost ? 'Trainer lost' : 'Pairing failed'}>{s.connection.message}</Notice>
     ),
+    s.phase === 'riding' && s.connection.kind === 'reconnecting' && s.connection.attempt > s.connection.max && (
+      <Notice title="Still looking for your trainer">Check that it has power, and spin the pedals to wake it. Your ride is saved and goes on when the trainer is back.</Notice>
+    ),
     s.recovery && s.coursesLoaded && s.workoutsLoaded && s.phase === 'idle' && !s.resuming && (
       <Notice
         title="Unfinished ride found"
         actions={
           <>
-            <Button onClick={ride.resumeRecovered}>Resume</Button>
+            <Button onClick={() => void ride.resumeRecovered()}>Resume</Button>
             <Button
               onClick={() =>
                 void ride
@@ -1055,13 +1073,14 @@ export default function App() {
           </>
         }
       >
-        Started {formatClock(s.recovery.startedAt)}, {s.recovery.distanceMi.toFixed(2)} mi recorded.
+        Started {formatWhen(s.recovery.startedAt)}, {s.recovery.distanceMi.toFixed(2)} mi recorded.
       </Notice>
     ),
     s.resuming && (
       <Notice title="Resuming your ride">Press Connect and pick your Kickr. Distance picks up where it left off.</Notice>
     ),
-    s.notice && <Notice title={s.notice} />,
+    // On the world a notice stands where the trainer's control is: the rider can send it away.
+    s.notice && <Notice title={s.notice} actions={s.phase === 'riding' && <Button onClick={() => ride.notify(null)}>Got it</Button>} />,
     worldLost && <Notice title="The world stopped drawing">Your ride is not affected. These are the same live numbers. Reload the page after your ride to get the world back.</Notice>,
     s.pairing && (
       <PairingStep
@@ -1189,9 +1208,11 @@ export default function App() {
 
   if (route === 'welcome') {
     return (
-      <Suspense fallback={null}>
-        <LandingPage />
-      </Suspense>
+      <PageGuard>
+        <Suspense fallback={null}>
+          <LandingPage />
+        </Suspense>
+      </PageGuard>
     )
   }
 
@@ -1231,20 +1252,22 @@ export default function App() {
   // Planning a road, or looking at one a friend sent: the land is the whole window.
   if (route === 'plan' || route === 'road') {
     return (
-      <Suspense fallback={null}>
-        <PlanPage
-          s={s}
-          sent={roadCode}
-          me={me.asked ? me.name : ''}
-          signedOut={!open}
-          onRide={() => {
-            confirm(null)
-            setAtLine(true)
-            takeDrop()
-            go('ride')
-          }}
-        />
-      </Suspense>
+      <PageGuard>
+        <Suspense fallback={null}>
+          <PlanPage
+            s={s}
+            sent={roadCode}
+            me={me.asked ? me.name : ''}
+            signedOut={!open}
+            onRide={() => {
+              confirm(null)
+              setAtLine(true)
+              takeDrop()
+              go('ride')
+            }}
+          />
+        </Suspense>
+      </PageGuard>
     )
   }
 

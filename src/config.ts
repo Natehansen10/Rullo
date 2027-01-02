@@ -62,6 +62,8 @@ export const HR_FRESH_MS = 7000
 /** Reconnect cadence and limit after an unexpected disconnect. */
 export const RECONNECT_INTERVAL_MS = 2000
 export const RECONNECT_MAX_TRIES = 30
+/** Past that many, while a ride is on, the trainer is looked for this often instead, for as long as the ride lasts. */
+export const RECONNECT_SLOW_INTERVAL_MS = 5000
 /** Gaps between samples longer than this add no distance. */
 export const MAX_SAMPLE_GAP_MS = 3000
 /** Auto-pause: power and cadence both 0 for this long. The first reading with either above 0 resumes. */

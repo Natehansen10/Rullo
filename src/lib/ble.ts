@@ -7,7 +7,7 @@
  * browser allows it (`pairing.ts`); elsewhere the list opens.
  * Reconnect loop pattern informed by Croissant Ride ble.ts (Apache-2.0). No code copied.
  */
-import { CRR, ERG_RELEASE_W, RECONNECT_INTERVAL_MS, RECONNECT_MAX_TRIES } from '../config'
+import { CRR, ERG_RELEASE_W, RECONNECT_INTERVAL_MS, RECONNECT_MAX_TRIES, RECONNECT_SLOW_INTERVAL_MS } from '../config'
 import { CYCLING_POWER_MEASUREMENT, CYCLING_POWER_SERVICE, CyclingPowerParser } from './cyclingPower'
 import {
   CONTROL_POINT,
@@ -34,12 +34,15 @@ import {
   type ResistanceRange,
 } from './ftms'
 import { HEART_RATE_MEASUREMENT, HEART_RATE_SERVICE, parseHeartRate } from './heartRatePacket'
-import { rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
+import { NoDevicePicked, pickDevice, rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
 import type { ControlResult, Trainer, TrainerHandlers } from './types'
 
 export const GATT_CONNECT_TIMEOUT_MS = 10000
 /** Looking for a heart rate sensor on the trainer may hold up its connect by this much at most. */
 const BRIDGE_TIMEOUT_MS = 2000
+/** Opening the control point: how long one try may take, and the wait before the second. */
+const CONTROL_START_TIMEOUT_MS = 5000
+const CONTROL_START_RETRY_MS = 500
 /** Shown when a connected trainer dropped and the reconnect attempts ran out. */
 export const TRAINER_LOST_MESSAGE = 'Lost the trainer. Check that it has power, then connect again.'
 
@@ -128,6 +131,26 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
     if (bpm !== null) h.onHeartRate?.(Date.now(), bpm)
   }
 
+  /**
+   * Open the control point. A trainer that has just come back may refuse the
+   * first time, and without this there is no ERG, hills or resistance until
+   * the next connect: so twice. A trainer that has none is not asked again.
+   */
+  async function openControlPoint(ftms: BluetoothRemoteGATTService): Promise<FtmsControlPoint> {
+    for (let attempt = 1; ; attempt++) {
+      const cp = new FtmsControlPoint(await ftms.getCharacteristic(CONTROL_POINT))
+      try {
+        await withTimeout(cp.start(), CONTROL_START_TIMEOUT_MS)
+        return cp
+      } catch (err) {
+        cp.stop()
+        if (attempt === 2) throw err
+        console.warn('FTMS control point, trying once more:', err)
+        await sleep(CONTROL_START_RETRY_MS)
+      }
+    }
+  }
+
   async function setup(): Promise<void> {
     if (!device?.gatt) throw new Error('No trainer selected')
     const server = await withTimeout(device.gatt.connect(), GATT_CONNECT_TIMEOUT_MS)
@@ -163,8 +186,7 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
       // control). One write at a time, each waits for its reply.
       // Failure here is not fatal: live data still flows without control.
       try {
-        const cp = new FtmsControlPoint(await ftms.getCharacteristic(CONTROL_POINT))
-        await cp.start()
+        const cp = await openControlPoint(ftms)
         controlPoint = cp
         await cp.send(OP_REQUEST_CONTROL)
         await cp.send(OP_RESET)
@@ -174,6 +196,8 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
       }
       // Before 'connected', so it never overlaps the first control command.
       await listenForHeartRate(server)
+      // Dropped again meanwhile: another reconnect is already under way, and this one must not say it worked.
+      if (!server.connected) throw new Error('The trainer dropped while connecting')
       h.onStatus({ kind: 'connected', protocol: 'FTMS' })
       return
     }
@@ -187,14 +211,15 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
     })
     await meas.startNotifications()
     await listenForHeartRate(server)
+    if (!server.connected) throw new Error('The trainer dropped while connecting')
     h.onStatus({ kind: 'connected', protocol: 'Cycling Power' })
   }
 
   async function reconnectLoop(gen: number): Promise<void> {
-    for (let attempt = 1; attempt <= RECONNECT_MAX_TRIES; attempt++) {
+    for (let attempt = 1; attempt <= RECONNECT_MAX_TRIES || h.keepTrying?.(); attempt++) {
       if (gen !== generation || userClosed) return
       h.onStatus({ kind: 'reconnecting', attempt, max: RECONNECT_MAX_TRIES })
-      await sleep(RECONNECT_INTERVAL_MS)
+      await sleep(attempt <= RECONNECT_MAX_TRIES ? RECONNECT_INTERVAL_MS : RECONNECT_SLOW_INTERVAL_MS)
       if (gen !== generation || userClosed) return
       try {
         await setup()
@@ -318,7 +343,7 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
           remembered = !!device
         }
         if (!device) {
-          device = await navigator.bluetooth.requestDevice({
+          device = await pickDevice({
             filters: [{ services: [FTMS_SERVICE] }, { services: [CYCLING_POWER_SERVICE] }],
             optionalServices: [FTMS_SERVICE, CYCLING_POWER_SERVICE, HEART_RATE_SERVICE],
           })
@@ -329,9 +354,9 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
         await setup()
         rememberDevice('trainer', device.id)
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'NotFoundError') {
-          // User closed the picker without choosing.
-          h.onStatus({ kind: 'disconnected' })
+        if (err instanceof NoDevicePicked) {
+          // The rider closed the list, or the browser could not open it and says why.
+          h.onStatus(err.told ? { kind: 'failed', message: err.told } : { kind: 'disconnected' })
           return
         }
         if (remembered) {
@@ -364,8 +389,10 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
       generation++
       controlPoint?.stop()
       controlPoint = null
-      if (device?.gatt?.connected) device.gatt.disconnect()
-      else h.onStatus({ kind: 'disconnected' })
+      const wasConnected = !!device?.gatt?.connected
+      // Also when it is not connected: a try still under way would otherwise take the trainer once it wakes, with no ride on.
+      device?.gatt?.disconnect()
+      if (!wasConnected) h.onStatus({ kind: 'disconnected' })
     },
   }
 }

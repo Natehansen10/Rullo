@@ -2,36 +2,112 @@
   {
     "id": "provo-canyon",
     "name": "Provo Canyon",
+    "place": "Utah",
     "file": "provo-canyon.gpx",
     "description": "Up the river trail from the mouth of the canyon, past Bridal Veil Falls to Vivian Park, and back down. Map data: OpenStreetMap contributors."
   },
   {
     "id": "south-fork",
     "name": "South Fork",
+    "place": "Utah",
     "file": "south-fork.gpx",
     "description": "Provo Canyon to Vivian Park, then the steady climb up South Fork to Big Springs Park. Back down the same way. Map data: OpenStreetMap contributors."
   },
   {
     "id": "murdock-canal",
     "name": "Murdock Canal Trail",
+    "place": "Utah",
     "file": "murdock-canal.gpx",
     "description": "The whole canal trail from Orem to Lehi, one way. Close to flat until a long drop at the end. Map data: OpenStreetMap contributors."
   },
   {
     "id": "west-mountain",
     "name": "West Mountain",
+    "place": "Utah",
     "file": "west-mountain.gpx",
     "description": "Around West Mountain from Lincoln Beach: the Utah Lake shore, Genola, and one climb at the south end. Map data: OpenStreetMap contributors."
   },
   {
+    "id": "box-hill",
+    "name": "Box Hill",
+    "place": "Surrey, England",
+    "file": "box-hill.gpx",
+    "description": "Surrey, England. Two long bends up through the woods to the viewpoint. Short, steady and never steep. Map data: OpenStreetMap contributors. Heights: © Environment Agency 2015."
+  },
+  {
+    "id": "central-park",
+    "name": "Central Park",
+    "place": "New York",
+    "file": "central-park.gpx",
+    "description": "New York. One full lap of the park drives, with Harlem Hill at the north end. Map data: OpenStreetMap contributors."
+  },
+  {
+    "id": "chapmans-peak",
+    "name": "Chapman's Peak",
+    "place": "South Africa",
+    "file": "chapmans-peak.gpx",
+    "description": "South Africa. The cliff road above the Atlantic from Hout Bay to Noordhoek, and back. Two climbs to the same lookout. Map data: OpenStreetMap contributors. Heights: Copernicus DEM, © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018."
+  },
+  {
+    "id": "sa-calobra",
+    "name": "Sa Calobra",
+    "place": "Mallorca, Spain",
+    "file": "sa-calobra.gpx",
+    "description": "Mallorca, Spain. From the cove up 26 hairpins to Coll dels Reis, through the bend that loops over itself. Map data: OpenStreetMap contributors. Heights: Copernicus DEM, © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018."
+  },
+  {
+    "id": "alpe-dhuez",
+    "name": "Alpe d'Huez",
+    "place": "France",
+    "file": "alpe-dhuez.gpx",
+    "description": "France. From Le Bourg-d'Oisans up the 21 numbered bends. Steep from the first one. Map data: OpenStreetMap contributors. Heights: Copernicus DEM, © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018."
+  },
+  {
+    "id": "ventoux",
+    "name": "Mont Ventoux",
+    "place": "Provence, France",
+    "file": "ventoux.gpx",
+    "description": "Provence, France. The Bédoin side: a gentle start, a long steep forest, then bare white rock to the top. Map data: OpenStreetMap contributors. Heights: Copernicus DEM, © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018."
+  },
+  {
+    "id": "stelvio",
+    "name": "Stelvio Pass",
+    "place": "Italy",
+    "file": "stelvio.gpx",
+    "description": "Italy. The north side from Prato, up 48 hairpins to 9,000 feet. Map data: OpenStreetMap contributors. Heights: Copernicus DEM, © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018."
+  },
+  {
+    "id": "dolomites",
+    "name": "Dolomites Loop",
+    "place": "Italy",
+    "file": "dolomites.gpx",
+    "description": "Italy. Four passes around the Sella mountain from Corvara: Gardena, Sella, Pordoi and Campolongo. Map data: OpenStreetMap contributors. Heights: Copernicus DEM, © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018."
+  },
+  {
+    "id": "fuji",
+    "name": "Mount Fuji",
+    "place": "Japan",
+    "file": "fuji.gpx",
+    "description": "Japan. The toll road to the Fifth Station. Long and even, and it only eases near the top. Map data: OpenStreetMap contributors. Heights: Copernicus DEM, © DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018."
+  },
+  {
+    "id": "haleakala",
+    "name": "Haleakala",
+    "place": "Maui, Hawaii",
+    "file": "haleakala.gpx",
+    "description": "Maui, Hawaii. From the beach town of Paia to the summit at 10,000 feet. One of the longest paved climbs on Earth. Map data: OpenStreetMap contributors."
+  },
+  {
     "id": "ironman-montana",
     "name": "Montana (unofficial)",
+    "place": "Great Falls, unofficial course",
     "file": "ironman-montana-unofficial.gpx",
     "description": "A best guess at the 2027 Ironman Montana bike course. Ironman has not published a map yet. Great Falls to Fairfield, Augusta and Simms, and back."
   },
   {
     "id": "test-hills",
     "name": "Test Hills",
+    "place": "Made up",
     "file": "test-hills.gpx",
     "description": "Made-up 12 mi loop for testing: a 1.5 mi climb at 6%, rollers, and a steep kicker."
   }

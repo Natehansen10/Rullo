@@ -6,6 +6,8 @@ import * as recorder from './recorder'
 interface BuiltinEntry {
   id: string
   name: string
+  /** Where on Earth, in a word or two. */
+  place: string
   file: string
   description?: string
 }
@@ -20,7 +22,7 @@ async function loadBuiltins(): Promise<Course[]> {
     entries.map(async (e) => {
       try {
         const gpx = await (await fetch(COURSES_BASE + e.file)).text()
-        return buildCourse(parseGpx(gpx).points, { id: e.id, name: e.name, source: 'builtin', description: e.description })
+        return buildCourse(parseGpx(gpx).points, { id: e.id, name: e.name, place: e.place, source: 'builtin', description: e.description })
       } catch (err) {
         console.error(`Course ${e.id} failed to load:`, err)
         return null

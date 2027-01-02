@@ -23,7 +23,7 @@ Nate asked for roads he rides outside, ready to pick, for every rider. Four come
 
 ## Add one
 
-Add a line to `ROADS`, run the script, add the entry to `public/courses/index.json`. Keep an `id` once it has shipped: past rides point to it.
+Add a line to `ROADS`, run the script, add the entry (with its `place`) to `public/courses/index.json`. Keep an `id` once it has shipped: past rides point to it.
 
 ## Checked
 

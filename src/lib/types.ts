@@ -14,6 +14,7 @@ export type ConnectionStatus =
   | { kind: 'disconnected' }
   | { kind: 'connecting' }
   | { kind: 'connected'; protocol: 'FTMS' | 'Cycling Power' | 'Fake' }
+  /** `attempt` goes past `max` only while a ride is on (see `keepTrying`). */
   | { kind: 'reconnecting'; attempt: number; max: number }
   /**
    * `lost` is set when a trainer that was connected dropped and the reconnect
@@ -26,6 +27,8 @@ export interface TrainerHandlers {
   onStatus: (s: ConnectionStatus) => void
   /** Heart rate from a sensor paired to the trainer itself (KICKR Bridge), over the trainer's connection. */
   onHeartRate?: (t: number, bpm: number) => void
+  /** True while a ride is on: a trainer that dropped is then looked for until it is back, not only `RECONNECT_MAX_TRIES` times. */
+  keepTrying?: () => boolean
 }
 
 /** Result of a trainer control command (resistance or ERG target). */
