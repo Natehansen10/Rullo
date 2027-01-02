@@ -26,12 +26,14 @@ const withRider=p=>p.evaluate(async()=>{
  * Gives the page `camera(w, W, H, takes, open)`: a film camera in the World `w`. It returns `snap(step)`, which takes one
  * picture: the average of `takes` pictures while the shutter is open, each a hair aside, so what moves blurs as on film and
  * edges are smooth. `step(part)` moves the world on by a part of the time from one picture to the next. `open`: how much
- * of that time the shutter is open. `snap(step, false)` lets the time go by and takes none.
+ * of that time the shutter is open. `snap(step, false)` lets the time go by and takes none. `box` [x, y, w, h]: only that part.
  */
 const withCamera=p=>p.evaluate(()=>{
-  window.camera=async(w,W,H,takes,open=.5)=>{
+  window.camera=async(w,W,H,takes,open=.5,box=null)=>{
+    const [X,Y,BW,BH]=box??[0,0,W,H]
     w.setDetail({pixels:1e9,screen:1e9,samples:4,plants:1,shadow:4096})
-    w.resize(W,H,1)
+    w.resize(BW,BH,1)
+    w.post.part.set(X/W,(H-Y-BH)/H,BW/W,BH/H)
     // A ride draws trees plainer the further off they are. A picture has time for all of them.
     const {aspen,spruce}=await import('/src/world/plants.ts'),T=w.trees
     T.aspenFar.geometry=T.aspenNear.geometry
@@ -40,7 +42,7 @@ const withCamera=p=>p.evaluate(()=>{
     T.spruceTiny.geometry=spruce(9,7,5)
     // The takes add up in `film`, and `show` puts the sum on the canvas.
     const {last,small}=w.post,film=small[0].clone()
-    film.setSize(W,H)
+    film.setSize(BW,BH)
     last.fragmentShader=last.fragmentShader.replace(')*.012;',')*0.;').replace('vec4(c,1.)',`vec4(c,1./${takes}.)`)
     last.blending=2
     last.needsUpdate=true
@@ -58,7 +60,7 @@ const withCamera=p=>p.evaluate(()=>{
     return(step,draw=true)=>{
       drawing=draw
       for(take=0;take<takes;take++){
-        w.camera.setViewOffset(W,H,(take+.5)/takes-.5,((take*3+1)%takes+.5)/takes-.5,W,H)
+        w.camera.setViewOffset(W,H,X+(take+.5)/takes-.5,Y+((take*3+1)%takes+.5)/takes-.5,BW,BH)
         step(open/takes)
       }
       drawing=false

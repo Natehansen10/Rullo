@@ -37,7 +37,7 @@ export function WorkoutRow({
 }: WorkoutRowProps) {
   const iv = live.intervals[live.index]
   const test = live.rampTest
-  const inRamp = !!test && !test.ended && live.index > 0
+  const inRamp = !!test?.on
   /** Compact row after a ramp test: the FTP estimate takes the place of two stats so the row stays on one line. */
   const estimateShown = compact && !!test?.ended && test.ftpW !== null
   /** A cadence column shows for the whole workout when any interval has a cue, so the row never shifts mid-ride. */
@@ -90,12 +90,14 @@ export function WorkoutRow({
           />
         )}
         <Stat
-          label={compact ? 'Left' : inRamp ? 'Step left' : 'Interval left'}
+          label={compact ? 'Left' : inRamp ? (test.steady ? 'Test left' : 'Step left') : 'Interval left'}
           value={formatClock(live.intervalLeftS)}
           dim={dim}
           inline={compact}
         />
-        {estimateShown ? null : test ? (
+        {estimateShown ? null : test?.steady ? (
+          <Stat label="Average" value={test.avgW === null ? '--' : String(test.avgW)} unit="W" dim={dim} inline={compact} />
+        ) : test ? (
           <Stat label={compact ? 'Best min' : 'Best minute'} value={test.bestW === null ? '--' : String(test.bestW)} unit="W" dim={dim} inline={compact} />
         ) : (
           <Stat label="Next" value={live.nextTargetW === null ? '--' : String(live.nextTargetW)} unit="W" dim={dim} inline={compact} changeKey={changeKey} />

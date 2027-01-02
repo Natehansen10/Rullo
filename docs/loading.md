@@ -33,7 +33,7 @@ Nate's laptop, the production build, Edge without a window, the middle of three 
 | What | How |
 | --- | --- |
 | Code, letters, films (`/assets`) | Kept. A changed file has a new name, so a release is seen at once |
-| Pictures (`/brand`, `/covers`, `/riders`), roads and workouts | Kept. A changed one with the same name is seen one visit late |
+| Pictures (`/brand`, `/covers`, `/fitness`, `/riders`), roads and workouts | Kept. A changed one with the same name is seen one visit late |
 | The pages, and the lists of roads and workouts (`index.json`) | Asked for every time |
 
 - Vercel takes `stale-while-revalidate` out of the header unless `Vercel-CDN-Cache-Control` is there too ([their docs](https://vercel.com/docs/caching/cache-control-headers)).
@@ -71,7 +71,7 @@ The land itself is the same, tree for tree and blade for blade: the old code and
 
 ## Not done
 
-- A service worker. It can hold on to an old version of the app, and the browser's own store does the job.
+- A service worker for speed. It can hold on to an old version of the app, and the browser's own store does the job. Since Jan 2, 2027 there is one for no internet only (`docs/offline.md`).
 - Starting the riding world out of sight while another page is open. That page would stutter.
 
 ## Measure it again

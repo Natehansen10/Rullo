@@ -1,10 +1,16 @@
-import { href, useBackName } from '../hooks/useRoute'
+import { goPost, href, summaryHref, useBackName } from '../hooks/useRoute'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { coversFor, coverUrl, heroCover } from '../lib/covers'
 import { dayOrNight } from '../lib/daylight'
 import { downloadFit, fitFileName } from '../lib/fit'
 import { BEST_LABEL, BEST_WINDOWS_S, deleteRide, loadHistory, peekHistory, prGainsOf, type BestWindow, type RideSummary } from '../lib/history'
-import type { RideSnapshot } from '../lib/ride'
+import { isDemo } from '../lib/demo'
+import { goBack } from '../lib/nav'
+import type { StravaMark } from '../lib/recorder'
+import { cleanName, cleanStravaMark, type RideSnapshot } from '../lib/ride'
+import { activityUrl, strava as link, type StravaState } from '../lib/strava'
+import { riderParams } from '../lib/profile'
+import { raceOn, raceResult, RACE_COURSE } from '../lib/race'
 import { loadRideDetail, type RideDetail } from '../lib/rideDetail'
 import { dateOf, feet, hms, miles, setupOf } from '../lib/rideFormat'
 import { ZONES } from '../lib/workout'
@@ -13,7 +19,9 @@ import { PrChip } from './HomePage'
 import { RideCharts } from './RideCharts'
 import { RidePictureCard, type PictureOfRide } from './RidePictureCard'
 import { Rolling } from './Rolling'
+import { PostRide } from './PostRide'
 import { PowerSkyline } from './Skyline'
+import { TestFinish } from './TestFinish'
 import { Stat } from './Stat'
 import { shortName } from './WorkoutCard'
 
@@ -34,6 +42,14 @@ interface RideSummaryPageProps {
   arrive?: boolean
   /** The arrival has been taken: opening this page again plays nothing. */
   onArrived?: () => void
+  strava: StravaState
+  /** What became of this ride on Strava since the page opened. Undefined: what is saved with the ride. */
+  mark: StravaMark | null | undefined
+  /** This ride is on its way to Strava now. */
+  sending: boolean
+  /** The Strava post is open over the summary. */
+  posting: boolean
+  onPost: (uploadId: string | null, words: { name: string; note: string }) => void
   /** Notices about the ended ride, shown above the panel on the finish screen. */
   notice?: ReactNode
 }
@@ -55,7 +71,7 @@ function enterAt(on: boolean, i: number): { className?: string; style?: CSSPrope
  * bests. A side trip from Home. Everything is read from the saved samples;
  * the totals are the FIT file's own.
  */
-export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false, arrive = false, onArrived, notice }: RideSummaryPageProps) {
+export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false, arrive = false, onArrived, strava, mark: newMark, sending, posting, onPost, notice }: RideSummaryPageProps) {
   /** undefined: reading. null: no such finished ride. */
   const [detail, setDetail] = useState<RideDetail | null | undefined>(undefined)
   const [history, setHistory] = useState<RideSummary[] | null>(peekHistory)
@@ -102,6 +118,18 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     return () => clearTimeout(t)
   }, [confirmDelete])
 
+  // They set out to race who they were: how that went, once it is the ride that just ended.
+  const raceRoad = s.course?.course ?? null
+  const race = useMemo(() => {
+    const on = finished && detail && raceRoad && raceRoad.id === detail.ride.courseId ? raceOn(raceRoad.id, detail.ride.startOffsetM ?? 0) : null
+    return on && detail && raceRoad ? raceResult(on, raceRoad, riderParams(s.profile), detail.samples) : null
+  }, [finished, detail, raceRoad, s.profile])
+  // Only a ride made on a real trainer can go to Strava.
+  const real = detail?.ride.origin === 'trainer' && !s.fake && !isDemo()
+  useEffect(() => {
+    if (real) void link.checkSetup()
+  }, [real])
+
   const gains = useMemo(() => (history ? prGainsOf(history, rideId) : []), [history, rideId])
   const prs = useMemo(() => gains.map((g) => g.win), [gains])
 
@@ -121,6 +149,9 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
   }
 
   const t = detail.totals
+  /** The ride that just ended was an FTP test with a result: that is what the top of the page is about. */
+  const live = finished ? s.workout?.rampTest : null
+  const test = live?.ended && live.ftpW !== null && live.bestW !== null ? live : null
   const { day, time } = dateOf(t.startT, now)
   const snap = detail.ride.workoutSnapshot as { name?: unknown } | null | undefined
   const savedName = snap && typeof snap.name === 'string' ? snap.name.trim().slice(0, 80) : undefined
@@ -176,10 +207,22 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
     ...(t.maxHeartRateBpm !== null ? [{ value: String(Math.round(t.maxHeartRateBpm)), label: 'max bpm' }] : []),
   ]
 
+  const mark = newMark === undefined ? cleanStravaMark(detail.ride.strava) : newMark
+  const onStrava = !!mark?.activityId || mark?.duplicate === true
+  const activity = mark?.activityId ? activityUrl(mark.activityId) : null
+  /** Nothing goes to Strava while a ride is recorded. Hidden until the server says Strava is set up; a post that is already open stays. */
+  const canPost = real && s.phase !== 'riding' && (posting || onStrava || !!strava.athlete || strava.setup === 'on')
+  const climbed = detail.hasAltitude && t.ascentM >= 1
+  const four = [
+    { value: miles(t.distanceM, 1), label: 'miles' },
+    { value: hms(t.timerMs), label: 'time' },
+    { value: String(Math.round(t.avgPowerW)), label: 'avg watts' },
+    climbed ? { value: feet(t.ascentM), label: 'feet up' } : { value: output, label: 'kJ' },
+  ]
+
   const onPicture = () => {
     setMessage(null)
     const date = new Date(t.startT).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })
-    const climbed = detail.hasAltitude && t.ascentM >= 1
     setPicture({
       courseId: detail.ride.courseId ?? null,
       fileName: fitFileName(t.startT).replace(/\.fit$/, '.jpg'),
@@ -187,12 +230,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
         title: name,
         date,
         place: course,
-        stats: [
-          { value: miles(t.distanceM, 1), label: 'miles' },
-          { value: hms(t.timerMs), label: 'time' },
-          { value: String(Math.round(t.avgPowerW)), label: 'avg watts' },
-          climbed ? { value: feet(t.ascentM), label: 'feet up' } : { value: output, label: 'kJ' },
-        ],
+        stats: four,
         samples: detail.samples,
         ftpW: detail.zoneFtpW,
       },
@@ -211,7 +249,13 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
 
   return (
     <div className="pg-page">
+      {posting && canPost && (
+        <PostRide detail={detail} stats={four} name={cleanName(detail.ride.name)} strava={strava} mark={mark} sending={sending} onPost={onPost} onPicture={onPicture} onClose={() => goBack(summaryHref(rideId))} />
+      )}
       {picture && <RidePictureCard ride={picture} onClose={() => setPicture(null)} />}
+      {test ? (
+        <TestFinish s={s} test={test} detail={detail} notice={notice} message={message} arriving={arriving} onPicture={onPicture} />
+      ) : (
       <section aria-label="Ride summary" className="pg-hero pg-hero-full pg-summary">
         <img className="pg-hero-pic" {...heroCover(cover, light)} alt="" />
         <div className="pg-veil" data-light={light} aria-hidden />
@@ -225,17 +269,31 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
               </button>
             )}
             <span className="pg-eyebrow">{finished ? 'Ride saved' : `${day}, ${time}`}</span>
-            <h1>{finished ? 'Arrivo.' : name}</h1>
+            <h1>{race && race.mineMi > race.theirsMi ? `You beat ${race.name}.` : finished ? 'Arrivo.' : name}</h1>
             <p className="pg-facts">
-              {finished && <span>{name}</span>}
+              {finished && <span>{race ? `Race against ${race.name}` : name}</span>}
               <span>{hms(t.timerMs)}</span>
               {course && <span>{course}</span>}
             </p>
+            {race && (
+              <p className="pg-facts">
+                <span>20 minutes up {RACE_COURSE.name}</span>
+                <span>You {race.mineMi.toFixed(2)} mi</span>
+                <span>
+                  {race.name} {race.theirsMi.toFixed(2)} mi
+                </span>
+              </p>
+            )}
             <div className="pg-actions">
-              <button type="button" className="pg-cta" onClick={onPicture}>
+              {canPost && !onStrava && (
+                <button type="button" className="pg-cta" onClick={() => goPost(rideId)}>
+                  {sending ? 'Posting to Strava' : 'Post to Strava'}
+                </button>
+              )}
+              <button type="button" className={canPost && !onStrava ? 'pg-ghost' : 'pg-cta'} onClick={onPicture}>
                 Save as a picture
               </button>
-              {/* The ride that just ended has its Download FIT in the top bar, with Upload to Strava and New ride. */}
+              {/* The ride that just ended has its Download FIT in the top bar, with New ride. */}
               {!finished && (
                 <button type="button" className="pg-ghost" onClick={onDownload}>
                   Download FIT
@@ -243,14 +301,28 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
               )}
             </div>
             <span className="pg-said" role="status">
-              {message}
+              {message ??
+                (canPost &&
+                  (onStrava ? (
+                    <span className="pg-strava">
+                      On Strava
+                      {activity && (
+                        <a className="ww-link" href={activity} target="_blank" rel="noopener noreferrer">
+                          View on Strava
+                        </a>
+                      )}
+                    </span>
+                  ) : (
+                    strava.athlete && <span className="pg-strava">Strava connected{strava.athlete === 'your Strava account' ? '' : `, ${strava.athlete}`}</span>
+                  )))}
             </span>
           </div>
           <div className="pg-output">
-            <span className="pg-eyebrow">Total output</span>
+            {/* A race is won by the gap. The output goes in the strip. */}
+            <span className="pg-eyebrow">{race ? `${race.mineMi >= race.theirsMi ? 'Ahead of' : 'Behind'} ${race.name} after 20 minutes` : 'Total output'}</span>
             <b>
-              <Rolling value={output} roll={arriving} />
-              <small>kJ</small>
+              <Rolling value={race ? Math.abs(race.mineMi - race.theirsMi).toFixed(2) : output} roll={arriving} />
+              <small>{race ? 'mi' : 'kJ'}</small>
             </b>
             {/* Its room is kept while the other rides are read, so the number never jumps. */}
             <span className="pg-gain" data-none={!gain || undefined}>
@@ -259,7 +331,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
           </div>
         </div>
         <div className="pg-strip">
-          {stats.map((x, i) => (
+          {(race ? [{ label: 'kJ', value: output }, ...stats] : stats).map((x, i) => (
             <span key={x.label} {...enterAt(arriving, i)}>
               <b>{x.value}</b>
               {x.label}
@@ -268,6 +340,7 @@ export function RideSummaryPage({ rideId, s, onBack, onDeleted, finished = false
         </div>
         <PowerSkyline powerW={detail.powerW} ftpW={detail.zoneFtpW} draw={arriving} />
       </section>
+      )}
 
       <div className="pg-body">
         <section className="flex flex-col gap-6">

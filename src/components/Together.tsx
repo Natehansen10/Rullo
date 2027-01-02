@@ -11,6 +11,8 @@ import { useHeld } from '../hooks/useHeld'
 import { ride } from '../hooks/useRide'
 import { useCountdown, useTogether } from '../hooks/useTogether'
 import { coversFor, heroCover } from '../lib/covers'
+import { METERS_PER_MILE } from '../lib/physics'
+import { raceOn } from '../lib/race'
 import type { RideSnapshot } from '../lib/ride'
 import { together, type Friend, type Plan, type TogetherState } from '../lib/together'
 import { inviteLink } from '../lib/togetherRide'
@@ -331,7 +333,8 @@ export function StartLine({ s, t, solo }: { s: RideSnapshot; t: TogetherState; s
   const two = useStart(s, t)
   const { word, press, note } = solo ? soloStart(s, solo.start) : two
   const [said, copy] = useCopy(t.code ? inviteLink(t.code) : '')
-  const what = [s.workout ? shortName(s.workout.workout.name) : 'Free ride', s.course?.course.name ?? 'Flat road']
+  const race = solo && !s.workout ? raceOn(s.course?.course.id, (s.course?.startMi ?? 0) * METERS_PER_MILE) : null
+  const what = [s.workout ? shortName(s.workout.workout.name) : race ? `You against ${race.name}, 20 minutes` : 'Free ride', s.course?.course.name ?? 'Flat road']
   const alone = !solo && t.host && (!t.friend || t.lost)
   return (
     <section className="ww-world-line" aria-label="The start line">

@@ -132,15 +132,10 @@ export const MOODS: Record<Daylight, Moods> = {
   night: { clear: NIGHT, storm: NIGHT_STORM, above: NIGHT_ABOVE },
 }
 
-/** Waves of light on the land at once. */
-export const PULSES = 8
-
 export const lookUniforms = () => ({
   uMist: { value: C(1, 1, 1) },
   /** Strength, thickness, height of its base. */
   uMistK: { value: new THREE.Vector3(0, 20, 0) },
-  /** Pedal strokes: radius of the wave, strength. */
-  uPulse: { value: Array.from({ length: PULSES }, () => new THREE.Vector2(0, 0)) },
   uZone: { value: C(1, 0.5, 0.1) },
   uRider: { value: new THREE.Vector3() },
   uAhead: { value: new THREE.Vector3(1, 0, 0) },
@@ -153,7 +148,7 @@ export const lookUniforms = () => ({
 })
 
 const COMMON = `
-uniform vec3 uMist,uMistK,uZone,uRider,uAhead; uniform vec2 uPulse[${PULSES}]; uniform float uFog,uCover,uWet; uniform vec3 uFogC;
+uniform vec3 uMist,uMistK,uZone,uRider,uAhead; uniform float uFog,uCover,uWet; uniform vec3 uFogC;
 /* Mist thins out with height, so valleys fill and summits stand clear. */
 float mistAt(vec3 rel){
   float d=length(rel), H=uMistK.y, y0=cameraPosition.y-uMistK.z, dy=rel.y;
@@ -179,14 +174,9 @@ vec3 finish(vec3 c, vec3 L, vec3 S, float up, vec3 rel, vec3 w){
   float line=L.x, big=L.y, face=L.z;
   float fade=exp(-eye/5200.);
   o+=moon*(line*.32+big*.75)*fade;
-  float glow=0., wash=0.;
-  for(int i=0;i<${PULSES};i++){
-    float r=uPulse[i].x, a=uPulse[i].y; if(a<=0.) continue;
-    float x=d-r, wd=.35+r*.028; float ring=exp(-x*x/(wd*wd)); float wake=x<0.?exp(x/(7.+r*.45)):0.;
-    float fall=a/(1.+r*.006);
-    glow+=fall*(ring*2.4+wake*.7); wash+=fall*(ring*.95+wake*.03);
-  }
-#ifdef OWN_LIGHT /* a wave of light brings out the rider's own colors, and never lays a veil over them */
+  /* The rider's own light on the land, in the color of the zone. It holds still: nothing in it beats or travels. */
+  float fall=exp(-d/2600.)/(1.+d*.006), glow=fall*1.3, wash=fall*.1;
+#ifdef OWN_LIGHT /* it brings out the rider's own colors, and never lays a veil over them */
   o+=uZone*(S*1.1+.0015)*min(1.,wash*.8+glow*.12)*(.6+.4*max(up,0.));
 #else
   o+=uZone*(glow*(line*1.1+big*2.+face*.5)+wash*.55*(.35+.65*max(up,0.))*(L.z<.0?0.:1.));

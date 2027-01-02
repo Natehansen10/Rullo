@@ -10,6 +10,8 @@ import type { SampleRow } from './recorder'
 export interface PastRide {
   id: number
   startedAt: number
+  /** What it is called, for a rival who never rode this road (race.ts). Without it: its day. */
+  label?: string
   /** Average power and speed from this ride's start on. */
   avgPowerW: number
   speedMps: number

@@ -34,8 +34,13 @@ export interface RepeatStep {
 export type Step = SteadyStep | RampStep | RepeatStep
 
 export interface RampTest {
-  /** Best average over this many seconds; FTP estimate is 75% of it. */
+  /** Best average over this many seconds; the FTP estimate is a share of it (RAMP_TEST_FTP_SHARE). */
   windowS: number
+  /**
+   * One long effort (the 20 minute test) in place of a ramp. `from`: the interval the effort is, the last but one.
+   * Only the effort counts, a pause for breath does not end it, and the FTP is TEST20_FTP_SHARE of its average.
+   */
+  steady?: { from: number }
 }
 
 export interface Workout {
@@ -71,6 +76,8 @@ export interface Interval {
 }
 
 export const RAMP_TEST_FTP_SHARE = 0.75
+/** The same share as the FTP suggested from a best 20 minutes. */
+export const TEST20_FTP_SHARE = 0.95
 /** Sanity limits for imported targets. ERG clamps what is sent anyway; these catch broken files. */
 export const MAX_TARGET_PCT = 500
 export const MAX_TARGET_W = 2500

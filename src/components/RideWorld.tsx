@@ -6,6 +6,8 @@ import { useTogether } from '../hooks/useTogether'
 import { besideMe, dressOf, outfitKey } from '../lib/riderLook'
 import { together } from '../lib/together'
 import { loadPastRides, type PastRide } from '../lib/chase'
+import { raceOn, rivalOf } from '../lib/race'
+import { riderParams } from '../lib/profile'
 import { aheadOf, elevationAt, profilePoints, type Course } from '../lib/course'
 import { METERS_PER_MILE } from '../lib/physics'
 import type { CourseLive, RideSnapshot, WorkoutLive } from '../lib/ride'
@@ -395,7 +397,7 @@ export function RideWorld(p: RideWorldProps) {
         <div className="ww-world-messages">
           {p.messages}
           {slow && !p.messages && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-6 py-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-6 py-4 max-sm:flex-wrap">
               <span className="text-fg-muted">This computer draws the world slowly. The Numbers screen is lighter.</span>
               <span className="flex gap-3">
                 <button type="button" className="ww-link cursor-pointer" onClick={() => p.onView('numbers')}>
@@ -648,6 +650,12 @@ function Profile({ live: c }: { live: CourseLive }) {
 /** The interval the rider is in, its place in the workout and what comes after it. */
 function WorkoutNow({ live: w }: { live: WorkoutLive }) {
   if (w.rampTest?.ended && w.rampTest.ftpW !== null) return <b className="font-semibold">FTP estimate {w.rampTest.ftpW} W</b>
+  if (w.rampTest?.on && w.rampTest.steady && w.rampTest.avgW !== null)
+    return (
+      <>
+        <b className="font-semibold">Test</b> · {w.rampTest.avgW} W average · {formatClock(w.intervalLeftS)} left
+      </>
+    )
   if (w.done) return <b className="font-semibold text-state-on">Workout complete</b>
   const next = w.intervals[w.index + 1]
   return (
@@ -658,21 +666,27 @@ function WorkoutNow({ live: w }: { live: WorkoutLive }) {
   )
 }
 
-const rideDay = (r: PastRide): string => new Date(r.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
+const rideDay = (r: PastRide): string => r.label ?? new Date(r.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
 
 const NONE: PastRide[] = []
-/** The rider's past rides from where this one starts, on its course. Read again when either changes. */
+/** The rider's past rides from where this one starts, on its course, and who they set out to race there, first. Read again when either changes. */
 function usePastRides(s: RideSnapshot): PastRide[] {
   const [rides, setRides] = useState(NONE)
   const id = s.course?.course.id ?? null
   const startMi = s.course?.startMi ?? 0
   const { fake } = s
+  const now = useRef(s)
+  now.current = s
   useEffect(() => {
-    setRides(NONE)
+    const course = now.current.course?.course
+    const startM = startMi * METERS_PER_MILE
+    const race = course && raceOn(id, startM)
+    const rival = race ? [rivalOf(race, course, riderParams(now.current.profile))] : NONE
+    setRides(rival)
     if (id === null) return
     let off = false
-    loadPastRides(id, startMi * METERS_PER_MILE, fake)
-      .then((r) => !off && setRides(r))
+    loadPastRides(id, startM, fake)
+      .then((r) => !off && setRides([...rival, ...r].slice(0, 3)))
       .catch((err) => console.error('Could not read your past rides:', err))
     return () => {
       off = true
@@ -687,12 +701,17 @@ function Board({ s, live: c, rides }: { s: RideSnapshot; live: CourseLive; rides
   const [seen, setSeen] = useState({ mi: c.positionMi, ms: s.elapsedMs })
   if (seen.mi !== c.positionMi) setSeen({ mi: c.positionMi, ms: s.elapsedMs })
 
+  // Whom they race stops after 20 minutes. Past that place it says whether the rider was there first.
+  const left = useRef<number | null>(null)
+
   if (rides.length === 0) return null
   const rows = rides.map((r, i) => {
     const t = r.timeTo(seen.mi * METERS_PER_MILE)
     /** Seconds the past ride is ahead of this one. */
     return { r, i, gap: t === null ? null : Math.round((seen.ms - t) / 1000) }
   })
+  const race = rows.find((x) => x.r.label)
+  if (race && race.gap !== null) left.current = race.gap
   const order = [...rows].sort((a, b) => (b.gap ?? -Infinity) - (a.gap ?? -Infinity))
   const mine = order.filter((x) => x.gap !== null && x.gap > 0).length
   const place = (i: number) => {
@@ -712,7 +731,7 @@ function Board({ s, live: c, rides }: { s: RideSnapshot; live: CourseLive; rides
               {r.avgPowerW} W
             </span>
           </span>
-          <span className="ww-num ww-world-gap">{gap === null ? 'Ended' : gap === 0 ? 'Level' : `${formatClock(Math.abs(gap))} ${gap > 0 ? 'ahead' : 'behind'}`}</span>
+          <span className="ww-num ww-world-gap">{gap === null ? (r.label && left.current !== null && left.current < 0 ? 'Beaten' : 'Ended') : gap === 0 ? 'Level' : `${formatClock(Math.abs(gap))} ${gap > 0 ? 'ahead' : 'behind'}`}</span>
         </li>
       ))}
       <li data-me style={slot(mine)}>

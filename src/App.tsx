@@ -1,6 +1,8 @@
 import { Children, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
+import type { PlanDay } from './lib/trainingPlan'
+import { savedPlan } from './lib/planSetup'
 import { PageGuard } from './components/Guards'
 import { HomePage } from './components/HomePage'
 import { RideWorld } from './components/RideWorld'
@@ -41,7 +43,7 @@ import {
 } from './config'
 import { useHeld } from './hooks/useHeld'
 import { ride, useRide } from './hooks/useRide'
-import { beforeTrip, go, goProfile, goStart, goSummary, href, inSetup, isRoute, leaveSetup, profileHref, useProfileSection, useInviteCode, useRoadCode, useRoute, useSummaryId, summaryHref, useWorkoutId, workoutHref, type Route } from './hooks/useRoute'
+import { beforeTrip, go, goPost, goStart, goSummary, href, inSetup, isRoute, leaveSetup, postHref, profileHref, usePosting, useProfileSection, useInviteCode, useRoadCode, useRoute, useSummaryId, useWorkoutId, workoutHref, type Route } from './hooks/useRoute'
 import { useAccount } from './hooks/useAccount'
 import { landAround } from './lib/map/aroundCourse'
 import { goBack, leaveTo, pushTo, replaceTo, scrollOnArrival } from './lib/nav'
@@ -60,9 +62,10 @@ import { useTogether } from './hooks/useTogether'
 import { together, TOGETHER_COUNTDOWN_MS } from './lib/together'
 import { planOf } from './lib/togetherRide'
 import { useStrava } from './hooks/useStrava'
-import { ridesForStrava, stravaFile, type RideSnapshot } from './lib/ride'
+import { ridesForStrava, stravaFile, stravaWords, type RideSnapshot } from './lib/ride'
 import type { StravaMark } from './lib/recorder'
 import { AUTO_UPLOAD_MIN_S, autoUploadOn, strava } from './lib/strava'
+import { RACE_COURSE, setRace, type Race } from './lib/race'
 import { zoneAt } from './lib/workout'
 import { builder, type ReturnTo } from './lib/workoutDraft'
 
@@ -73,6 +76,9 @@ const OPEN_ROUTES: readonly Route[] = ['login', 'signup', 'reset', 'welcome', 'p
 const LandingPage = lazy(() => import('./landing/LandingPage'))
 /** The road planner. Its own file, so the app starts without it. */
 const PlanPage = lazy(() => import('./components/PlanPage'))
+/** The training plan, its own download for the same reason. */
+const FitnessPage = lazy(() => import('./components/FitnessPage'))
+const TrainingPage = lazy(() => import('./components/TrainingPage'))
 
 // The app puts each screen where it was left (see scrollOnArrival), once its lists are drawn.
 window.history.scrollRestoration = 'manual'
@@ -81,6 +87,8 @@ const EMPTY = '--'
 const CONFIRM_MS = 3000
 /** A ride Strava could not take is tried again this often while the page is open. */
 const STRAVA_RETRY_MS = 5 * 60 * 1000
+/** Back from Strava's sign-in, a ride this recent is still the one that just ended. */
+const JUST_ENDED_MS = 60 * 60 * 1000
 /**
  * The top bar's right slot changes under the pointer. A click on End Ride is
  * ignored this long after Start, and one on New ride this long after Confirm
@@ -140,6 +148,7 @@ const TABS = [
   { id: 'home', label: 'Home', href: href('home') },
   { id: 'ride', label: 'Ride', href: href('ride') },
   { id: 'workout', label: 'Workout', href: href('workout') },
+  { id: 'training', label: 'Plan', href: href('training') },
   { id: 'profile', label: 'Profile', href: href('profile') },
 ] as const
 
@@ -193,6 +202,7 @@ function controlDetail(s: RideSnapshot): string | null {
   if (s.phase === 'ready') return `Press ${startLabel(s)}.`
   if (grade) return `Hill feel · trainer ${s.trainerGradePct.toFixed(1)}%`
   if (erg && s.ergEasing) return 'Easing in to target'
+  if (erg && started && s.workout?.rampTest?.on && s.workout.rampTest.steady) return 'More in your legs? Turn it up.'
   if (erg && started) return s.workout?.done ? 'Holding the last target' : 'Intensity, every target'
   if (erg) return `${Math.round((s.ergTargetW / s.profile.ftpW) * 100)}% FTP`
   if (s.controlState === 'sending') return 'Setting'
@@ -321,7 +331,7 @@ function WorkoutActions({ s }: { s: RideSnapshot }) {
       {w.canStart && <Button onClick={ride.startWorkout}>Start workout</Button>}
       {skip && (
         <Button onClick={ride.skipInterval} disabled={s.phase !== 'riding'}>
-          {test && !test.ended && w.index > 0 ? 'End test' : 'Skip interval'}
+          {test?.on ? 'End test' : 'Skip interval'}
         </Button>
       )}
     </div>
@@ -333,6 +343,7 @@ export default function App() {
   const st = useStrava()
   const t = useTogether()
   const inviteCode = useInviteCode()
+  const posting = usePosting()
   const roadCode = useRoadCode()
   const [confirmEnd, setConfirmEnd] = useState(false)
   /** When Start was last pressed. See onEnd. */
@@ -605,12 +616,12 @@ export default function App() {
   useEffect(() => {
     void strava.finishSignIn().then(async (back) => {
       if (!back) return
-      // The ended ride comes back on its summary, where End Ride left the rider, with its buttons in the top bar.
-      if (back.rideId !== null && (await ride.reopenEnded(back.rideId))) {
-        replaceTo(summaryHref(back.rideId))
-        // The ride they connected Strava for goes now, as the next ones will.
+      // Back to the ride they connected Strava for, ready to post. One that ended a moment ago gets its buttons in the top bar again.
+      if (back.rideId !== null && (await ride.reopenEnded(back.rideId, JUST_ENDED_MS))) {
+        replaceTo(postHref(back.rideId))
+        // With automatic posting on it goes now, as the next ones will.
         if (back.ok) void autoUploadRef.current()
-      } else replaceTo(profileHref('data'))
+      } else replaceTo(back.rideId === null ? profileHref('data') : postHref(back.rideId))
     })
   }, [])
 
@@ -627,30 +638,49 @@ export default function App() {
    * remember on the ride how it went. Only the last word on a ride clears its
    * mark: one that did not get through waits for sendWaiting.
    */
-  const sendRide = async (rideId: number, uploadId: string | null) => {
+  const [sendingId, setSendingId] = useState<number | null>(null)
+  /** What became of rides sent while this page has been open. */
+  const [marks, setMarks] = useState<Record<number, StravaMark | null>>({})
+  const markRide = async (rideId: number, m: Omit<StravaMark, 'at'> | null) => {
+    const mark = m && { ...m, at: Date.now() }
+    setMarks((all) => ({ ...all, [rideId]: mark }))
+    await ride.markStrava(rideId, mark)
+  }
+  const sendRide = async (rideId: number, uploadId: string | null, words: Pick<StravaMark, 'asked' | 'name' | 'note'> = {}) => {
+    setSendingId(rideId)
+    try {
+      return await sendFile(rideId, uploadId, words)
+    } finally {
+      setSendingId(null)
+    }
+  }
+  const sendFile = async (rideId: number, uploadId: string | null, words: Pick<StravaMark, 'asked' | 'name' | 'note'>) => {
     // Strava already has the file and was still processing it: only ask how it went.
     const file = uploadId ? null : await stravaFile(rideId)
-    const mark = (m: Omit<StravaMark, 'at'> | null) => ride.markStrava(rideId, m && { ...m, at: Date.now() })
-    const result = await strava.upload(file, uploadId, (id) => mark({ uploadId: id }))
+    const mark = (m: Omit<StravaMark, 'at'> | null) => markRide(rideId, m)
+    const result = await strava.upload(file, uploadId, (id) => mark({ ...words, uploadId: id }))
     if (result.kind === 'done') {
       await mark({
         ...(result.activityId ? { activityId: result.activityId } : {}),
         ...(result.uploadId ? { uploadId: result.uploadId } : {}),
         ...(result.duplicate ? { duplicate: true } : {}),
       })
-    } else if (result.kind === 'pending') await mark({ uploadId: result.uploadId })
-    else await mark(result.retry && autoUploadOn() ? { waiting: true } : null)
+    } else if (result.kind === 'pending') await mark({ ...words, uploadId: result.uploadId })
+    else await mark(result.retry ? { ...words, waiting: true } : null)
     return result
   }
 
-  /** The Upload to Strava button. */
-  const onUpload = async () => {
-    const ended = ride.getSnapshot().ended
-    if (!ended || strava.getSnapshot().upload !== 'idle') return
+  /** Post to Strava. Marked as waiting first, with its words, so a closed tab or a dead network only delays it. */
+  const onPost = async (rideId: number, uploadId: string | null, words: { name: string; note: string }) => {
+    const asked = { asked: true, ...words }
+    if (!uploadId) await markRide(rideId, { ...asked, waiting: true })
+    // Another ride is on its way: this one is next.
+    if (strava.getSnapshot().upload !== 'idle') return void sendWaitingRef.current()
     try {
-      await sendRide(ended.id, (!ended.strava?.activityId && ended.strava?.uploadId) || null)
+      await sendRide(rideId, uploadId, asked)
     } catch (err) {
-      ride.notify(err instanceof Error ? err.message : "This ride can't be uploaded.")
+      await markRide(rideId, null)
+      ride.notify(err instanceof Error ? err.message : "This ride can't be posted.")
     }
   }
 
@@ -665,7 +695,7 @@ export default function App() {
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sendWaiting = async () => {
     const riding = () => ride.getSnapshot().phase === 'riding'
-    if (!autoUploadOn() || riding()) return
+    if (riding()) return
     if (sendingRef.current) {
       // A ride may have joined after the run under way looked: look once more after it.
       sendAgainRef.current = true
@@ -676,27 +706,30 @@ export default function App() {
     if (retryRef.current) clearTimeout(retryRef.current)
     retryRef.current = null
     let left = false
+    /** With automatic posting off, only what the rider asked for goes, and what Strava already has is followed up. */
+    const waiting = async () => (await ridesForStrava()).filter((r) => r.asked || r.uploadId || autoUploadOn())
     const work = async () => {
-      if ((await ridesForStrava()).length === 0) return
+      if ((await waiting()).length === 0) return
       await strava.checkSetup()
       const tried = new Set<number>()
-      while (strava.connected() === 'yes' && autoUploadOn() && !riding()) {
+      while (strava.connected() === 'yes' && !riding()) {
         // Read again each time: a ride may have ended, or been deleted, meanwhile.
-        const next = (await ridesForStrava()).find((r) => !tried.has(r.id))
+        const next = (await waiting()).find((r) => !tried.has(r.id))
         if (!next) break
         // The rider's own click is under way: come back later.
         if (strava.getSnapshot().upload !== 'idle') break
         tried.add(next.id)
         try {
-          const result = await sendRide(next.id, next.uploadId)
+          const { name, note } = await stravaWords(next.id)
+          const result = await sendRide(next.id, next.uploadId, { ...(next.asked ? { asked: true } : {}), name, note })
           // Strava, the network or the sign-in is the trouble, not this ride: the others would fare the same.
           if (result.kind === 'failed' && result.retry) break
         } catch (err) {
           console.error('A ride could not be made into a file for Strava:', err)
-          await ride.markStrava(next.id, null)
+          await markRide(next.id, null)
         }
       }
-      left = strava.connected() !== 'no' && (await ridesForStrava()).length > 0
+      left = strava.connected() !== 'no' && (await waiting()).length > 0
     }
     try {
       const locks = navigator.locks
@@ -726,8 +759,8 @@ export default function App() {
   }, [])
 
   /**
-   * A ride has just ended: it goes to Strava unless the rider turned that off
-   * or Strava is not connected. It is marked as waiting first, so closing the
+   * A ride has just ended: it goes to Strava when the rider has turned that on
+   * and Strava is connected. It is marked as waiting first, so closing the
    * tab now does not lose the upload: it goes when Rullo is next opened.
    */
   const autoUpload = async () => {
@@ -739,10 +772,10 @@ export default function App() {
       // Nothing was recorded: endRide has said so.
       return
     }
-    await ride.markStrava(ended.id, { waiting: true, at: Date.now() })
+    await markRide(ended.id, { waiting: true })
     await strava.checkSetup()
     // Not connected: nothing waits, so connecting later does not send old rides unasked.
-    if (strava.connected() === 'no') await ride.markStrava(ended.id, null)
+    if (strava.connected() === 'no') await markRide(ended.id, null)
     else await sendWaitingRef.current()
   }
 
@@ -779,7 +812,7 @@ export default function App() {
   /** A course or workout row is showing: the tiles and control row tighten so everything fits 1280x720. */
   const dense = !!(s.course || s.workout)
   const both = !!(s.course && s.workout)
-  const pad = dense ? 'px-6 py-4' : 'p-6'
+  const pad = dense ? 'px-6 py-4 max-sm:px-4' : 'p-6 max-sm:p-4'
   const pill = status(s)
   const live = s.phase === 'ready' || s.phase === 'riding'
   const dimLive = !live || s.stale || s.paused
@@ -797,7 +830,7 @@ export default function App() {
   /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
   /** The page opens on a picture that runs up behind the top bar. */
-  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with'
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with' || route === 'training' || route === 'fitness'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
@@ -805,6 +838,8 @@ export default function App() {
     route === 'workout' ||
     route === 'builder' ||
     route === 'with' ||
+    route === 'fitness' ||
+    route === 'training' ||
     // Signing in has its own primary.
     (route === 'profile' && (profileSection === 'account' || profileSection === 'overview')) ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
@@ -869,6 +904,14 @@ export default function App() {
     go('ride')
   }
 
+  /** Today's ride from the training plan. A long one goes on the race's own road, from where the last ride on it stopped. Any other goes on the road that is picked. */
+  const ridePlanned = async (day: PlanDay) => {
+    const road = savedPlan()?.courseId
+    if (day.kind === 'long' && road && s.courses.some((c) => c.id === road)) await ride.stageCourse(road)
+    confirm(day.workoutId)
+    goRiding()
+  }
+
   /** Out of the ride setup: a rider on their own waits under the arch too, until Start. */
   const [atLine, setAtLine] = useState(false)
   const [soloGoAt, setSoloGoAt] = useState<number | null>(null)
@@ -903,6 +946,8 @@ export default function App() {
 
   /** The staged picks go to the Ride tab: the only way a setup gets there. An invite follows what the host rides. */
   const confirm = (workoutId?: string | null) => {
+    // Another setup: whoever was to be raced goes home.
+    setRace(null)
     ride.confirmSetup(workoutId)
     if (t.host && beforeStart(t)) {
       // A road or workout the friend does not have ends the invite.
@@ -912,10 +957,24 @@ export default function App() {
     }
   }
 
+  /** Race who they were: the climb from its foot, the hills setting the load, and the other rider on the road. */
+  const onRace = (r: Pick<Race, 'name' | 'powerW'>) => {
+    if (!s.canChooseCourse) return goRiding()
+    // It sets the start to where they last stopped on this road, a moment later: the race is from the foot.
+    void ride.stageCourse(RACE_COURSE.id).then(() => {
+      ride.setStartMi(0)
+      confirm(null)
+      setRace({ ...r, courseId: RACE_COURSE.id, startM: 0 })
+      setAtLine(true)
+      goRiding()
+    })
+  }
+
   const onNewRide = () => {
     // New ride lands where Confirm end was: a double click there must not clear the ride just ended.
     if (Date.now() - endedAtRef.current < START_GUARD_MS) return
     strava.clearMessage()
+    setRace(null)
     ride.newRide()
     // From the finish screen the next ride starts where rides do. From any other page the rider stays put, as before.
     if (finished) go('ride')
@@ -961,7 +1020,7 @@ export default function App() {
 
   /** Where the wordmark goes. A demo is the ride alone, and signed out there is no app to go to: the landing page. */
   const home = isDemo() || !open ? href('welcome') : href('home')
-  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' || route === 'road' ? 'workout' : route} />
+  const tabs = isDemo() || !open ? null : <TabNav tabs={TABS} current={route === 'builder' ? 'workout' : route === 'summary' ? 'home' : route === 'privacy' || route === 'fitness' ? 'profile' : route === 'with' ? 'ride' : route === 'login' || route === 'signup' || route === 'reset' || route === 'welcome' ? 'profile' : route === 'start' || route === 'plan' || route === 'road' ? 'workout' : route} />
 
   /** The status and the ride's buttons: at the right of the top bar, or on the world. */
   const rideActions = (
@@ -1010,22 +1069,12 @@ export default function App() {
       )}
       {s.phase === 'ended' && (
         <>
-          {showUpload && s.ended && (
-            <StravaUpload
-              ended={s.ended}
-              strava={st}
-              primary={!pagePrimary}
-              onUpload={() => void onUpload()}
-              onConnect={() => {
-                strava.clearMessage()
-                goProfile('data')
-              }}
-            />
-          )}
+          {/* On the ride's own summary the page has Post to Strava. */}
+          {showUpload && s.ended && !finished && <StravaUpload ended={s.ended} strava={st} primary={!pagePrimary} onPost={goPost} />}
           {s.canDownload && (
             <Button
               // One primary: Upload to Strava when it is on offer, else Download FIT.
-              variant={pagePrimary || (showUpload && !!st.athlete && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
+              variant={pagePrimary || (showUpload && !isOnStrava(s.ended)) ? 'secondary' : 'primary'}
               onClick={() => void ride.download()}
             >
               Download FIT
@@ -1274,8 +1323,8 @@ export default function App() {
   return (
     <div className={`flex min-h-full flex-col ${route === 'ride' ? '' : 'pg-app'}`}>
       {/* The picture runs up behind the bar. */}
-      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4' : `pg-top ${overPicture ? 'pg-top-over' : ''}`}`}>
-        <div className="flex items-center gap-8">
+      <header className={`flex items-center justify-between gap-6 ${route === 'ride' ? 'border-b border-line px-8 py-4 max-md:flex-wrap max-md:gap-3 max-sm:px-4' : `pg-top ${overPicture ? 'pg-top-over' : ''}`}`}>
+        <div className={`flex items-center gap-8 ${route === 'ride' ? 'max-sm:flex-wrap max-sm:gap-3' : ''}`}>
           <a href={home} className="flex items-center no-underline">
             {/* The solid wordmark: the full one's inline cuts close up under 48px. */}
             <span className="ww-wordmark" role="img" aria-label="Rullo" />
@@ -1300,6 +1349,7 @@ export default function App() {
             riderName={me.asked ? riderName : null}
             onSetup={() => go('workout')}
             onChange={() => goStart('road')}
+            onRidePlanned={(day) => void ridePlanned(day)}
             onRide={() => {
               // Nothing picked yet: pick it now, one decision at a time.
               if (s.canChooseCourse && waiting && !s.course && !s.workout) go('start')
@@ -1309,6 +1359,20 @@ export default function App() {
             onDeleted={onRideDeleted}
           />
         </main>
+      ) : route === 'fitness' ? (
+        <PageGuard>
+          <Suspense fallback={null}>
+            <main>
+              <FitnessPage s={s} onBack={() => goBack(href('profile'))} onRace={onRace} />
+            </main>
+          </Suspense>
+        </PageGuard>
+      ) : route === 'training' ? (
+        <PageGuard>
+          <Suspense fallback={null}>
+            <TrainingPage s={s} onRide={(day) => void ridePlanned(day)} onBackToRide={goRiding} onOpen={(id) => pushTo(workoutHref(id))} />
+          </Suspense>
+        </PageGuard>
       ) : route === 'summary' && summaryId !== null ? (
         <main>
           <RideSummaryPage
@@ -1318,6 +1382,11 @@ export default function App() {
             onBack={() => goBack(href('home'))}
             onDeleted={onRideDeleted}
             finished={finished}
+            strava={st}
+            mark={summaryId in marks ? marks[summaryId] : undefined}
+            sending={sendingId === summaryId}
+            posting={posting}
+            onPost={(uploadId, words) => void onPost(summaryId, uploadId, words)}
             arrive={arrivalRef.current === summaryId}
             onArrived={() => {
               arrivalRef.current = null
@@ -1396,7 +1465,7 @@ export default function App() {
           <PrivacyPage onBack={() => goBack(open ? profileHref('account') : href('welcome'))} />
         </main>
       ) : route === 'builder' ? (
-        <main className="flex flex-1 flex-col px-8 py-6">
+        <main className="flex flex-1 flex-col px-8 py-6 max-sm:px-4">
           <WorkoutBuilder
             ftpW={s.profile.ftpW}
             locked={!s.canChooseCourse}
@@ -1428,7 +1497,7 @@ export default function App() {
           />
         </main>
       ) : (
-        <main className="flex flex-1 flex-col gap-4 px-8 py-4">
+        <main className="flex flex-1 flex-col gap-4 px-8 py-4 max-sm:px-4 ww-numbers">
           <h1 className="sr-only">Ride</h1>
           {rideNotices}
           {(t.status === 'open' || t.status === 'joining') && <TogetherRow s={s} t={t} />}
@@ -1469,8 +1538,8 @@ export default function App() {
               }
             />
             {/* Top row: three tiles, Cadence a little wider for its cue. Bottom row: two, which need the width (112.34 mi, 1:23:45). */}
-            <div className="grid grid-rows-2">
-              <div className="grid grid-cols-[9fr_8fr_8fr]">
+            <div className="grid grid-rows-2 max-sm:grid-rows-none">
+              <div className="grid grid-cols-[9fr_8fr_8fr] max-sm:grid-cols-[5fr_6fr]">
               <MetricTile
                 label="Cadence"
                 value={cadence}
@@ -1501,10 +1570,10 @@ export default function App() {
                 dense={dense}
                 empty={speed === EMPTY}
                 enterDelayMs={FIRST_DATA_STAGGER_MS * 2}
-                className={`border-b border-line ${pad}`}
+                className={`border-b border-line max-sm:col-span-2 ${pad}`}
               />
               </div>
-              <div className="grid grid-cols-2">
+              <div className="grid grid-cols-2 max-sm:grid-cols-[6fr_5fr]">
               <MetricTile
                 label="Distance"
                 value={s.distanceMi.toFixed(2)}

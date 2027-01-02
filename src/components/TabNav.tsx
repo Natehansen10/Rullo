@@ -23,7 +23,7 @@ export function TabNav<T extends string>({ tabs, current }: TabNavProps<T>) {
             href={t.href}
             aria-current={active ? 'page' : undefined}
             data-chip={active ? 'on' : undefined}
-            className={`ww-press relative rounded-sm border border-transparent px-4 py-1 text-body font-semibold no-underline ${
+            className={`ww-press relative rounded-sm border border-transparent px-4 py-1 max-sm:px-2 text-body font-semibold no-underline ${
               active ? 'text-fg' : 'text-fg-muted hover:text-fg'
             }`}
           >

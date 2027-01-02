@@ -40,7 +40,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>Your email address and password, to sign you in. The password is kept only as a one-way hash by Rullo's account service (Supabase): nobody can read it back, Rullo included.</Item>
             <Item>Your finished rides: power, cadence, speed, distance, heart rate and course position for each second, and the ride's name and start time.</Item>
-            <Item>The courses and workouts you imported or built, your profile (name, weight, bike weight, riding position, FTP and its history; your picture, the line about you, where you ride, and how your rider looks: face, skin, hair, build, kit and bike) and your app settings.</Item>
+            <Item>The courses and workouts you imported or built, your profile (name, weight, bike weight, riding position, FTP and its history; your picture, the line about you, where you ride, and how your rider looks: face, skin, hair, build, kit and bike), your training plan (the race, its date and the time you have each day) and your app settings.</Item>
             <Item>If you use a photo as your picture, a small square cut from it. The rest of the photo, and where it was taken, never leaves your computer.</Item>
             <Item>If you connect Strava, the permission it gives Rullo to upload, and your name and athlete number there. The permission is kept on the server and never sent to a browser.</Item>
           </ul>
@@ -49,7 +49,7 @@ export function PrivacyPage({ onBack }: { onBack: () => void }) {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <Item>You approve it on Strava's own page. Strava then gives Rullo permission to upload, and your name and athlete number. Rullo reads nothing else.</Item>
             <Item>
-              Rullo sends Strava the ride: its name and start time, and power, cadence, speed, distance, elevation, calories and, with a sensor, heart rate. Strava
+              When you press Post to Strava, or when a ride ends if you let every ride post itself, Rullo sends Strava the ride: the name and note you gave it, its start time, and power, cadence, speed, distance, elevation, calories and, with a sensor, heart rate. Strava
               keeps it under{' '}
               <a className="ww-link" href="https://www.strava.com/legal/privacy" target="_blank" rel="noopener noreferrer">
                 its own privacy policy

@@ -7,7 +7,7 @@ import { leaveTo, previous, pushTo, replaceTo } from '../lib/nav'
  * Home is `#/`, and anything unknown (no hash, an old link): the app opens there.
  * The Ride tab was `#/` until the Home tab took it (Nov 20, 2026).
  */
-export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan', 'road'] as const
+export const ROUTES = ['home', 'ride', 'workout', 'profile', 'builder', 'summary', 'privacy', 'with', 'login', 'signup', 'reset', 'welcome', 'start', 'plan', 'road', 'training', 'fitness'] as const
 export type Route = (typeof ROUTES)[number]
 
 const HASH: Record<Route, string> = {
@@ -33,12 +33,20 @@ const HASH: Record<Route, string> = {
   plan: '#/plan',
   // A road a friend sent: `#/road/<code>`, the whole road in the address (Dec 31, 2026). Opened from a link, not a tab.
   road: '#/road',
+  // Is the rider getting fitter (Jan 2, 2027). A side trip from Profile, not a tab.
+  fitness: '#/fitness',
+  // The training plan (Jan 2, 2027): the Plan tab. `#/plan` was taken by planning a road.
+  training: '#/training',
 }
+/** Setting the training plan up, or changing it. */
+const TRAINING_SETUP = '#/training/setup'
 const INVITE = /^#\/with\/([a-z2-7]{26})$/
 /** One workout's page: `#/workout/<id>`. `#/workout/build` is the builder. */
 const WORKOUT = /^#\/workout\/(?!build$)(.+)$/
 /** One finished ride's summary: `#/rides/12`. A side trip from Home, not a tab of its own. */
-const SUMMARY = /^#\/rides\/(\d+)$/
+const SUMMARY = /^#\/rides\/(\d+)(?:\/post)?$/
+/** That summary with the Strava post open over it: `#/rides/12/post`, so Back closes it. */
+const POST = /^#\/rides\/\d+\/post$/
 /**
  * The Profile tab: `#/profile` is the rider's own page, and each group of
  * settings behind it has an address (`#/profile/data`). An unknown one is the first.
@@ -69,8 +77,10 @@ function current(): Route {
   if (h === HASH.welcome) return 'welcome'
   if (START.test(h)) return 'start'
   if (h === HASH.plan) return 'plan'
+  if (h === HASH.fitness) return 'fitness'
   // Also a link that was cut short: the page says so.
   if (h.startsWith(HASH.road)) return 'road'
+  if (h === HASH.training || h === TRAINING_SETUP) return 'training'
   return h === HASH.ride ? 'ride' : h === HASH.workout || WORKOUT.test(h) ? 'workout' : PROFILE.test(h) ? 'profile' : h === HASH.builder ? 'builder' : 'home'
 }
 
@@ -111,6 +121,19 @@ export function summaryHref(rideId: number): string {
 
 export function goSummary(rideId: number): void {
   pushTo(summaryHref(rideId))
+}
+
+/** Is the ride on screen being looked over for Strava? */
+export function usePosting(): boolean {
+  return useSyncExternalStore(subscribe, () => POST.test(window.location.hash))
+}
+
+export function postHref(rideId: number): string {
+  return `${summaryHref(rideId)}/post`
+}
+
+export function goPost(rideId: number): void {
+  pushTo(postHref(rideId))
 }
 
 /** The code in a friend's link, or null on any other screen. */
@@ -199,6 +222,7 @@ function nameOf(hash: string): string {
   if (hash === HASH.profile || hash === EDIT_PROFILE) return 'Profile'
   if (PROFILE.test(hash)) return 'Settings'
   if (hash === HASH.plan) return 'Planner'
+  if (hash === HASH.fitness) return 'Fitness'
   if (hash.startsWith(HASH.road)) return 'The road'
   if (START.test(hash)) return 'Setup'
   return 'Back'
@@ -207,4 +231,18 @@ function nameOf(hash: string): string {
 /** The name of the screen Back goes to. `fallback`: where it goes when this tab has no screen before this one. */
 export function useBackName(fallback: string): string {
   return nameOf(useSyncExternalStore(subscribe, previous) ?? fallback)
+}
+
+/** Whether the training plan is being set up, by the address. */
+export function useTrainingSetup(): boolean {
+  return useSyncExternalStore(subscribe, () => window.location.hash === TRAINING_SETUP)
+}
+
+export function goTrainingSetup(): void {
+  pushTo(TRAINING_SETUP)
+}
+
+/** Out of the plan's setup, which Back then does not open again. */
+export function leaveTrainingSetup(): void {
+  leaveTo(HASH.training, (h) => h === TRAINING_SETUP)
 }

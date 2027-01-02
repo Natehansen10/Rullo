@@ -1,8 +1,10 @@
 /**
  * A finished ride as an object: a round of land cut out along the road that
  * was ridden, with the rider's watts standing on it in their zone colors. Drawn
- * once, for the ride's picture (src/lib/ridePicture.ts). It reads saved samples
- * only: nothing from a ride under way, and nothing is sent anywhere.
+ * once for the ride's picture (`drawKeepsake`, src/lib/ridePicture.ts), or live
+ * while the ride is posted to Strava (`liveKeepsake`, PostRide.tsx), where the
+ * watts stand up around the road. It reads saved samples only: nothing from a
+ * ride under way, and nothing is sent anywhere.
  *
  * The road, its hills and the watts are the ride's own. The land away from the
  * road is made up, as it is in the riding world.
@@ -54,6 +56,11 @@ const SAME_EFFORT_W = 30
 const BRIEF_S = 18
 /** A shorter stretch of road than this is shown with some of the road around it. */
 const MIN_STRETCH_M = 2500
+/** Live: this many bars are on their way up at once, and the rest lie this high. */
+const RISING = 36
+const LYING = 0.03
+/** Live: the object turns this far, in radians, to its best side as the ride stands up. */
+const COMES_ROUND = 0.7
 const AROUND = 420
 const ACROSS = 210
 const TREES = 2300
@@ -126,8 +133,8 @@ function barsOf(ride: KeepsakeSecond[], share: (m: number) => number, ftpW: numb
   return bars
 }
 
-/** Throws where the browser cannot draw 3D. The canvas is see-through around the object and its shadow. */
-export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW: number, look: KeepsakeLook, width: number, height: number): HTMLCanvasElement {
+/** The object, its light and what frees them. */
+function makeKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW: number, look: KeepsakeLook) {
   if (ride.length < 2) throw new Error('The ride is too short to draw.')
   const road = makeRoad(course)
   const whole = road.finish ?? road.len
@@ -311,22 +318,12 @@ export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW
 
   // --- the watts, standing on it ---
   const zones = look.zones.map((z) => new THREE.Color(z))
-  const wallPos: number[] = []
-  const wallCol: number[] = []
-  const wallFaces: number[] = []
-  /** One face, given foot, foot, top, top. The foot is darker. */
-  const face = (a: P3, b: P3, d: P3, e: P3, color: THREE.Color, foot: number, top: number) => {
-    const v = wallPos.length / 3
-    wallPos.push(...a, ...b, ...d, ...e)
-    for (const g of [foot, foot, top, top]) wallCol.push(color.r * g, color.g * g, color.b * g)
-    wallFaces.push(v, v + 1, v + 2, v, v + 2, v + 3)
-  }
   interface Post {
     p: P3
-    l0: P3
-    r0: P3
-    l1: P3
-    r1: P3
+    /** Its feet at the left and right of the line, and how high it stands. */
+    l: P3
+    r: P3
+    h: number
     color: THREE.Color
   }
   const FOOT = 0.5
@@ -342,22 +339,34 @@ export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW
     const l = beside(p, a, d, lap * gap - THICK)
     const r = beside(p, a, d, lap * gap + THICK)
     const y = p[1] + 0.004
-    const h = (WALL * b.w) / ftpW
-    return { p, l0: [l[0], y, l[2]], r0: [r[0], y, r[2]], l1: [l[0], y + h, l[2]], r1: [r[0], y + h, r[2]], color: zones[b.zone - 1] }
+    return { p, l: [l[0], y, l[2]], r: [r[0], y, r[2]], h: (WALL * b.w) / ftpW, color: zones[b.zone - 1] }
   })
   const end = posts[posts.length - 1]
+  /** One corner of the wall: a place on the line, and how much of its post's height it stands at (0 a foot, 1 a top). */
+  const corners: { foot: P3; h: number; post: number }[] = []
+  const wallCol: number[] = []
+  const wallFaces: number[] = []
+  type Corner = [post: number, side: 'l' | 'r', top: 0 | 1]
+  /** One face, given foot, foot, top, top. The foot is darker. */
+  const face = (four: [Corner, Corner, Corner, Corner], color: THREE.Color, foot: number, top: number) => {
+    const v = corners.length
+    for (const [i, side, up] of four) corners.push({ foot: posts[i][side], h: up * posts[i].h, post: i })
+    for (const g of [foot, foot, top, top]) wallCol.push(color.r * g, color.g * g, color.b * g)
+    wallFaces.push(v, v + 1, v + 2, v, v + 2, v + 3)
+  }
   posts.forEach((q, i) => {
     const o = posts[i - 1]
     // Not across the seam of a loop.
     if (o && Math.hypot(o.p[0] - q.p[0], o.p[2] - q.p[2]) < 0.1) {
-      face(o.l0, q.l0, q.l1, o.l1, q.color, FOOT, TOP)
-      face(q.r0, o.r0, o.r1, q.r1, q.color, FOOT, TOP)
-      face(o.l1, q.l1, q.r1, o.r1, q.color, 1.5, 1.5)
+      face([[i - 1, 'l', 0], [i, 'l', 0], [i, 'l', 1], [i - 1, 'l', 1]], q.color, FOOT, TOP)
+      face([[i, 'r', 0], [i - 1, 'r', 0], [i - 1, 'r', 1], [i, 'r', 1]], q.color, FOOT, TOP)
+      face([[i - 1, 'l', 1], [i, 'l', 1], [i, 'r', 1], [i - 1, 'r', 1]], q.color, 1.5, 1.5)
     }
-    if ((!o && laps === 1) || q === end) face(q.l0, q.r0, q.r1, q.l1, q.color, FOOT, TOP)
+    if ((!o && laps === 1) || q === end) face([[i, 'l', 0], [i, 'r', 0], [i, 'r', 1], [i, 'l', 1]], q.color, FOOT, TOP)
   })
   const wall = new THREE.BufferGeometry()
-  wall.setAttribute('position', floats(wallPos, 3))
+  const wallAt = floats(corners.flatMap((q) => [q.foot[0], q.foot[1] + q.h, q.foot[2]]), 3)
+  wall.setAttribute('position', wallAt)
   wall.setAttribute('color', floats(wallCol, 3))
   wall.setIndex(wallFaces)
   wall.computeVertexNormals()
@@ -367,6 +376,12 @@ export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * 0.28;')
   }
   add(wall, wallMat)
+  /** How much of the ride is standing, 0 to 1 in the order it was ridden. What is still to come lies low on the road. */
+  const stand = (part: number) => {
+    const front = part * (posts.length + RISING)
+    corners.forEach((q, i) => wallAt.setY(i, q.foot[1] + q.h * Math.max(LYING, step(0, 1, (front - q.post) / RISING))))
+    wallAt.needsUpdate = true
+  }
 
   // --- trees, off the road and off its outer laps ---
   const clear = 0.045 + (road.loop ? gap * (laps - 1) + 0.01 : 0)
@@ -407,7 +422,7 @@ export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW
   if (aspens.length) plant(ball, aspens, 0.0088, 0.0115, (t) => rgb(0.62 + t * 0.2, 0.33 + t * 0.12, 0.045))
 
   // --- which side to look from: the road wide across the picture, the hard parts facing us ---
-  const mean = posts.reduce((a, q) => a + q.l1[1] - q.l0[1], 0) / posts.length || 1
+  const mean = posts.reduce((a, q) => a + q.h, 0) / posts.length || 1
   let turn = 0
   let best = -Infinity
   for (let i = 0; i < 24; i++) {
@@ -420,7 +435,7 @@ export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW
     posts.forEach((q, j) => {
       const x = q.p[0] * Math.cos(t) - q.p[2] * Math.sin(t)
       const near = q.p[0] * Math.sin(t) + q.p[2] * Math.cos(t)
-      const over = (q.l1[1] - q.l0[1]) / mean - 1
+      const over = q.h / mean - 1
       left = Math.min(left, x)
       right = Math.max(right, x)
       front += (over * near) / posts.length
@@ -443,14 +458,14 @@ export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW
   // --- the flag at the finish ---
   const poleTop = end.p[1] + WALL + 0.1
   const pole = new THREE.CylinderGeometry(0.0028, 0.0028, WALL + 0.1, 8)
-  pole.translate(end.r0[0], end.p[1] + (WALL + 0.1) / 2, end.r0[2])
+  pole.translate(end.r[0], end.p[1] + (WALL + 0.1) / 2, end.r[2])
   add(pole, new THREE.MeshStandardMaterial({ color: look.flagLight, roughness: 0.5 }))
   const flag = new THREE.PlaneGeometry(0.11, 0.066, 12, 1)
   const wave = flag.attributes.position
   for (let i = 0; i < wave.count; i++) wave.setZ(i, Math.sin((wave.getX(i) + 0.055) * 46) * 0.006)
   flag.translate(0.058, 0, 0)
   flag.rotateY(turn)
-  flag.translate(end.r0[0], poleTop - 0.034, end.r0[2])
+  flag.translate(end.r[0], poleTop - 0.034, end.r[2])
   flag.computeVertexNormals()
   const checks = document.createElement('canvas')
   checks.width = 5
@@ -483,34 +498,127 @@ export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW
   table.rotation.x = -Math.PI / 2
   table.position.y = -DEPTH
 
+  return { scene, sun, turn, stand, free: () => [...trash, sun].forEach((t) => t.dispose()) }
+}
+
+function cameraOn(turn: number, width: number, height: number): THREE.PerspectiveCamera {
   const cam = new THREE.PerspectiveCamera(24, width / height, 0.1, 40)
   cam.position.set(Math.sin(turn) * Math.cos(LOOK_DOWN), Math.sin(LOOK_DOWN), Math.cos(turn) * Math.cos(LOOK_DOWN)).multiplyScalar(FAR)
   cam.lookAt(0, 0, 0)
   cam.setViewOffset(width, height, width * 0.02, -height * 0.03, width, height)
+  return cam
+}
 
+const onPhone = () => matchMedia('(pointer: coarse)').matches
+
+function rendererOn(canvas: HTMLCanvasElement | undefined): THREE.WebGLRenderer {
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  gl.shadowMap.enabled = true
+  gl.shadowMap.type = THREE.PCFShadowMap
+  gl.toneMapping = THREE.ACESFilmicToneMapping
+  return gl
+}
+
+/** Throws where the browser cannot draw 3D. The canvas is see-through around the object and its shadow. */
+export function drawKeepsake(course: Course | null, ride: KeepsakeSecond[], ftpW: number, look: KeepsakeLook, width: number, height: number): HTMLCanvasElement {
+  const { scene, sun, turn, free } = makeKeepsake(course, ride, ftpW, look)
   const out = document.createElement('canvas')
   out.width = width
   out.height = height
-  const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const gl = rendererOn(undefined)
   try {
-    gl.shadowMap.enabled = true
-    gl.shadowMap.type = THREE.PCFShadowMap
     const map = Math.min(8192, gl.capabilities.maxTextureSize)
     // A phone has less memory to give.
-    const side = matchMedia('(pointer: coarse)').matches ? Math.min(4096, map) : map
+    const side = onPhone() ? Math.min(4096, map) : map
     sun.shadow.mapSize.set(side, side)
-    gl.toneMapping = THREE.ACESFilmicToneMapping
     gl.setSize(width, height, false)
-    gl.render(scene, cam)
+    gl.render(scene, cameraOn(turn, width, height))
     // Copied in the same turn, before the browser may clear it.
     const paper = out.getContext('2d')
     if (!paper || gl.getContext().isContextLost()) throw new Error('This browser could not draw the model.')
     paper.drawImage(gl.domElement, 0, 0)
   } finally {
-    for (const t of trash) t.dispose()
-    sun.dispose()
+    free()
     gl.dispose()
     gl.forceContextLoss()
   }
   return out
+}
+
+export interface LiveKeepsake {
+  /** Glide to this much of the ride standing, 0 to 1. At 0 the watts lie on the road. Resolves when there, or when another glide takes over. */
+  to(part: number, ms: number): Promise<void>
+  dispose(): void
+}
+
+/**
+ * The same object on a canvas on the page, the whole ride standing, its watts
+ * free to lie down and stand up again. It draws only while it glides and when
+ * its size changes. Throws where the browser cannot draw 3D; `onLost` when the
+ * browser takes the drawing away later.
+ */
+export function liveKeepsake(canvas: HTMLCanvasElement, course: Course | null, ride: KeepsakeSecond[], ftpW: number, look: KeepsakeLook, onLost: () => void): LiveKeepsake {
+  const { scene, sun, turn, stand, free } = makeKeepsake(course, ride, ftpW, look)
+  let gl: THREE.WebGLRenderer
+  try {
+    gl = rendererOn(canvas)
+  } catch (err) {
+    free()
+    throw err
+  }
+  const side = Math.min(onPhone() ? 2048 : 4096, gl.capabilities.maxTextureSize)
+  sun.shadow.mapSize.set(side, side)
+  let part = 1
+  let raf = 0
+  let arrive: (() => void) | null = null
+  const draw = () => {
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    if (!w || !h) return
+    gl.render(scene, cameraOn(turn - (1 - part) * COMES_ROUND, w, h))
+  }
+  const size = new ResizeObserver(() => {
+    if (!canvas.clientWidth || !canvas.clientHeight) return
+    gl.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    gl.setSize(canvas.clientWidth, canvas.clientHeight, false)
+    draw()
+  })
+  size.observe(canvas)
+  const lost = (e: Event) => {
+    e.preventDefault()
+    onLost()
+  }
+  canvas.addEventListener('webglcontextlost', lost)
+  const stop = () => {
+    cancelAnimationFrame(raf)
+    arrive?.()
+    arrive = null
+  }
+  return {
+    to(goal, ms) {
+      stop()
+      const from = part
+      const began = performance.now()
+      return new Promise((ok) => {
+        arrive = ok
+        const frame = (now: number) => {
+          const t = ms <= 0 ? 1 : clamp((now - began) / ms, 0, 1)
+          part = from + (goal - from) * t
+          stand(part)
+          draw()
+          if (t < 1) raf = requestAnimationFrame(frame)
+          else stop()
+        }
+        raf = requestAnimationFrame(frame)
+      })
+    },
+    dispose() {
+      stop()
+      size.disconnect()
+      canvas.removeEventListener('webglcontextlost', lost)
+      free()
+      gl.dispose()
+      gl.forceContextLoss()
+    },
+  }
 }

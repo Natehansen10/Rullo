@@ -24,11 +24,18 @@ export const cardCover = (id: string, light: Daylight) => ({ sizes: '(max-width:
 
 const poolOf = (w: WorkoutOption) => (w.tag === 'easy' ? EASY : w.tag === 'hard' || w.rampTest ? HARD : MEDIUM)
 
+/** Workouts that came later and have a picture of their own, so nobody else's changed. */
+const OWN: Record<string, string> = { 'test-20': 'b2' }
+
 /** Each workout's picture, given out in list order so neighbors differ. */
 export function coversFor(workouts: WorkoutOption[]): Map<string, string> {
   const n = new Map<string[], number>()
   const out = new Map<string, string>()
   for (const w of workouts) {
+    if (OWN[w.id]) {
+      out.set(w.id, OWN[w.id])
+      continue
+    }
     const pool = poolOf(w)
     const i = n.get(pool) ?? 0
     n.set(pool, i + 1)

@@ -605,7 +605,7 @@ export function BuilderGraph({ draft, ftpW, unit, selected, onSelect, full }: Bu
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex gap-4">
+      <div className="flex gap-4 max-sm:flex-col">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {/* The selected block's fields, right above it. The band keeps its height so the graph never jumps. */}
           <div className="flex min-h-16 items-end">
@@ -777,7 +777,7 @@ export function BuilderGraph({ draft, ftpW, unit, selected, onSelect, full }: Bu
           </div>
         </div>
 
-        <div role="group" aria-label="Blocks to add" className="grid w-[11rem] shrink-0 grid-cols-2 content-start gap-2 pt-16">
+        <div role="group" aria-label="Blocks to add" className="grid w-[11rem] shrink-0 grid-cols-2 content-start gap-2 pt-16 max-sm:w-full max-sm:pt-0">
           {TILES.map((t) => (
             <button
               key={t.id}
@@ -817,7 +817,7 @@ export function BuilderGraph({ draft, ftpW, unit, selected, onSelect, full }: Bu
         <span className="text-fg-muted">
           {blocks.length === 0 ? 'Drag a block onto Delete block to remove it.' : 'Drag a top edge for power, a right edge for time, the middle to move.'}
         </span>
-        <span className="ml-auto font-mono text-mono whitespace-nowrap text-fg-subtle">←→ select · ↑↓ power · shift ←→ time · alt ←→ move · del · ctrl Z undo</span>
+        <span className="ml-auto font-mono text-mono whitespace-nowrap text-fg-subtle max-sm:hidden">←→ select · ↑↓ power · shift ←→ time · alt ←→ move · del · ctrl Z undo</span>
       </div>
     </div>
   )

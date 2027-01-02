@@ -73,7 +73,7 @@ export function Stepper({
   return (
     <div className={`flex flex-wrap items-center gap-4 xl:flex-nowrap ${className}`}>
       {typeof label === 'string' ? <span className="ww-label">{label}</span> : label}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ww-stepper-row flex shrink-0 items-center gap-2">
         {down.map(stepButton)}
         <span
           aria-live="polite"
@@ -88,7 +88,7 @@ export function Stepper({
         {up.map(stepButton)}
       </div>
       {status && <span className="min-w-0 text-body leading-tight text-fg-muted">{status}</span>}
-      {hint && <span className="ml-auto shrink-0 font-mono text-mono whitespace-nowrap text-fg-subtle">{hint}</span>}
+      {hint && <span className="ww-stepper-hint ml-auto shrink-0 font-mono text-mono whitespace-nowrap text-fg-subtle">{hint}</span>}
     </div>
   )
 }

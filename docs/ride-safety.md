@@ -9,6 +9,7 @@ Jan 2, 2027. Nate asked to fix what would make Rullo feel unreliable. This is ho
 | The browser saves nothing at all (site data blocked) | The same: told at Start, full FIT file at End Ride. |
 | Rullo is opened in a second tab during a ride | The second tab leaves the ride alone. Before, it offered to end it, and one click ended the ride under the rider and sent half of it to their account. |
 | The tab crashes, reloads or closes | As before: "Unfinished ride found", Resume or End. |
+| The page is reloaded with no internet | Rullo opens from the copy the browser keeps, and the ride goes on (`docs/offline.md`). |
 | The tab is closed or reloaded by mistake | The browser asks first, during a ride only (never in the demo). |
 | A page does not load mid-ride (no internet, or a new version went live) | Only that page is lost, with a button back to the ride. Before, the whole app was replaced by "Rullo did not load", with Reload as the only way on. |
 | A screen breaks mid-ride | "Show my ride" opens the Numbers screen. The ride kept recording. |

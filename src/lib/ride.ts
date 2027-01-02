@@ -56,6 +56,7 @@ import {
   flatten,
   indexAt,
   RAMP_TEST_FTP_SHARE,
+  TEST20_FTP_SHARE,
   targetWatts,
   totalS,
   wattsAt,
@@ -215,14 +216,22 @@ export interface WorkoutOption {
 /** Outcome of saving a built workout. `conflict`: the saved copy changed in another tab. */
 export type SaveWorkoutResult = { ok: true; id: string } | { ok: false; conflict: boolean; message: string }
 
+const STEADY_TEST_SLACK_MS = 2000
+
 /** Tabs tell each other when the custom workout list changes. */
 const WORKOUTS_CHANNEL = 'ww.workouts'
 
 export interface RampTestLive {
   /** The test is over (failed, ended, or ran out of steps); the cool-down is on. */
   ended: boolean
-  /** Best average power over the test window so far. */
+  /** Best average power over the test window so far. In a 20 minute test, null until its 20 minutes are full. */
   bestW: number | null
+  /** A 20 minute test: the average of the effort so far. */
+  avgW: number | null
+  /** The effort itself is on: between the warm-up and the end. */
+  on: boolean
+  /** The 20 minute test, not a ramp. */
+  steady: boolean
   /** FTP estimate from bestW, once the test has ended. */
   ftpW: number | null
   /** The estimate has been saved to the profile. */
@@ -275,14 +284,19 @@ export interface RideFile {
   /** Seconds recorded. */
   seconds: number
   name: string
+  /** The rider's own words about it, or nothing. */
+  note: string
   /** Stable for the ride, so Strava can tell a second upload of it. */
   externalId: string
 }
 
 const digits = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{1,20}$/.test(v) ? v : undefined)
 
+/** As long as a note may be. The server holds it to the same. */
+export const STRAVA_NOTE_MAX = 500
+
 /** A stored Strava mark is untrusted like everything read back from the browser: ids must be digits. */
-function cleanStravaMark(v: unknown): recorder.StravaMark | null {
+export function cleanStravaMark(v: unknown): recorder.StravaMark | null {
   if (!v || typeof v !== 'object') return null
   const m = v as Record<string, unknown>
   const uploadId = digits(m.uploadId)
@@ -293,18 +307,21 @@ function cleanStravaMark(v: unknown): recorder.StravaMark | null {
     ...(activityId ? { activityId } : {}),
     ...(m.duplicate === true ? { duplicate: true } : {}),
     ...(m.waiting === true ? { waiting: true } : {}),
+    ...(m.asked === true ? { asked: true } : {}),
+    ...(typeof m.name === 'string' && m.name.trim() ? { name: cleanName(m.name) } : {}),
+    ...(typeof m.note === 'string' && m.note.trim() ? { note: m.note.trim().slice(0, STRAVA_NOTE_MAX) } : {}),
     at: typeof m.at === 'number' && Number.isFinite(m.at) ? m.at : 0,
   }
 }
 
 /** Saved rides Strava does not have yet: waiting to be sent, or sent and not finished there. The newest first. */
-export async function ridesForStrava(): Promise<{ id: number; uploadId: string | null }[]> {
+export async function ridesForStrava(): Promise<{ id: number; uploadId: string | null; asked: boolean }[]> {
   const rides = await recorder.listEndedRides()
   return rides
     .map((r) => ({ id: r.id, startedAt: r.startedAt, origin: r.origin, mark: cleanStravaMark(r.strava) }))
     .filter(({ origin, mark }) => origin === 'trainer' && mark && !mark.activityId && !mark.duplicate)
     .sort((a, b) => b.startedAt - a.startedAt)
-    .map(({ id, mark }) => ({ id, uploadId: mark?.uploadId ?? null }))
+    .map(({ id, mark }) => ({ id, uploadId: mark?.uploadId ?? null, asked: mark?.asked === true }))
 }
 
 /**
@@ -318,17 +335,25 @@ export async function stravaFile(rideId: number): Promise<RideFile> {
   if (row.origin !== 'trainer') throw new Error('Only a ride made on a real trainer can be uploaded.')
   const samples = await recorder.getSamples(rideId)
   if (samples.length === 0) throw new Error('Nothing was recorded.')
+  const mark = cleanStravaMark(row.strava)
   return {
     rideId,
     bytes: buildFit(samples, 'trainer'),
     seconds: samples.length,
-    name: cleanName(row.name),
+    name: mark?.name ?? cleanName(row.name),
+    note: mark?.note ?? '',
     externalId: `weem-watts-${Math.round(samples[0].t / 1000)}`,
   }
 }
 
+/** What the rider wrote for Strava about a ride that is waiting to go. */
+export async function stravaWords(rideId: number): Promise<Pick<recorder.StravaMark, 'name' | 'note'>> {
+  const mark = cleanStravaMark((await recorder.getRide(rideId))?.strava)
+  return { name: mark?.name, note: mark?.note }
+}
+
 const cleanOrigin = (v: unknown): RideOrigin | null => (v === 'trainer' || v === 'fake' ? v : null)
-const cleanName = (v: unknown): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 100) : 'Free ride')
+export const cleanName = (v: unknown): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 100) : 'Free ride')
 
 /** The heart rate sensor, a second device beside the trainer. It never affects the ride or the trainer. */
 export interface HeartRateLive {
@@ -821,7 +846,9 @@ export class RideController {
     const next = done ? null : (this.intervals[index + 1] ?? null)
     const ftp = this.profile.ftpW
     const targetW = this.plannedW() ?? 0
-    const ftpEstimate = this.testBestW === null ? null : Math.round(this.testBestW * RAMP_TEST_FTP_SHARE)
+    const ftpEstimate = this.testBestW === null ? null : Math.round(this.testBestW * (w.rampTest?.steady ? TEST20_FTP_SHARE : RAMP_TEST_FTP_SHARE))
+    // End Ride in the middle of a ramp is how many riders stop: that is the end of the test too.
+    const testOver = this.testEnded || (this.phase === 'ended' && this.inRamp())
     return {
       workout: w,
       intervals: this.intervals,
@@ -840,16 +867,29 @@ export class RideController {
       canStart: !this.workoutStarted && this.phase === 'riding',
       intensityPct: this.intensityPct,
       rampTest: w.rampTest
-        ? { ended: this.testEnded, bestW: this.testBestW, ftpW: this.testEnded ? ftpEstimate : null, applied: this.testApplied }
+        ? {
+            ended: testOver,
+            bestW: this.testBestW,
+            avgW: w.rampTest.steady && this.testWindow.length ? Math.round(this.testWindow.reduce((a, x) => a + x.w, 0) / this.testWindow.length) : null,
+            on: this.workoutStarted && !testOver && this.inRamp(),
+            steady: !!w.rampTest.steady,
+            ftpW: testOver ? ftpEstimate : null,
+            applied: this.testApplied,
+          }
         : null,
     }
   }
 
-  /** In the ramp of a ramp test: past the warm-up, before the cool-down. */
+  /** Where a test's effort begins: after the warm-up. */
+  private testFrom(): number {
+    return this.workout?.rampTest?.steady?.from ?? 1
+  }
+
+  /** In the ramp of a ramp test, or the effort of a 20 minute one: past the warm-up, before the cool-down. */
   private inRamp(): boolean {
     if (!this.workout?.rampTest || this.testEnded) return false
     const i = indexAt(this.intervals, this.workoutS)
-    return i > 0 && i < this.intervals.length - 1
+    return i >= this.testFrom() && i < this.intervals.length - 1
   }
 
   private advanceWorkout(dtS: number, t: number, powerW: number) {
@@ -861,17 +901,20 @@ export class RideController {
     const cue = intervalCue(this.intervals, beforeS, this.workoutS)
     if (cue) playCue(cue)
     const test = this.workout.rampTest
-    if (test && !this.testEnded && dtS > 0) {
+    // A 20 minute test counts its effort alone: an easy minute before it must not fill up one that was cut short.
+    const counts = !test?.steady || beforeS >= this.intervals[this.testFrom()].startS
+    if (test && !this.testEnded && dtS > 0 && counts) {
       const win = this.testWindow
       win.push({ t, w: powerW })
       while (win.length && win[0].t <= t - test.windowS * 1000) win.shift()
       // A full window only (one sample per second, so windowS - 1 seconds apart).
-      if (win.length && t - win[0].t >= (test.windowS - 1) * 1000) {
+      // Over 20 minutes the readings drift off the second, and a hair short must not cost the rider the test.
+      if (win.length && t - win[0].t >= (test.windowS - 1) * 1000 - (test.steady ? STEADY_TEST_SLACK_MS : 0)) {
         const avg = win.reduce((a, x) => a + x.w, 0) / win.length
         if (this.testBestW === null || avg > this.testBestW) this.testBestW = Math.round(avg)
       }
       // Ran out of ramp steps.
-      if (indexAt(this.intervals, this.workoutS) === this.intervals.length - 1 && this.workoutS > this.intervals[1].startS) {
+      if (indexAt(this.intervals, this.workoutS) === this.intervals.length - 1 && this.workoutS > this.intervals[this.testFrom()].startS) {
         this.endRampTest()
       }
     }
@@ -948,14 +991,14 @@ export class RideController {
 
   stepIntensity = (delta: number) => this.setIntensity(this.intensityPct + delta)
 
-  /** Save the ramp test's FTP estimate. Allowed mid-ride: the cool-down is in watts. */
+  /** Save the test's FTP estimate. Allowed mid-ride: the cool-down is in watts. */
   applyTestFtp = () => {
     const live = this.workoutLive()?.rampTest
     if (!live?.ftpW) return
     const fromW = this.profile.ftpW
     this.profile = normalizeProfile({ ...this.profile, ftpW: live.ftpW })
     saveProfile(this.profile)
-    logFtpChange(fromW, this.profile.ftpW, 'ramp')
+    logFtpChange(fromW, this.profile.ftpW, live.steady ? 'test20' : 'ramp')
     this.testApplied = true
     this.emit()
   }
@@ -996,7 +1039,8 @@ export class RideController {
       source: w.source,
       tag: w.tag,
       durationS: totalS(intervals),
-      rampTest: !!w.rampTest,
+      // The 20 minute test has a length and targets like any workout.
+      rampTest: !!w.rampTest && !w.rampTest.steady,
       intervals,
       }
     })
@@ -1732,8 +1776,8 @@ export class RideController {
     const stopped = this.stoppedSince !== null && t - this.stoppedSince >= ERG_STOPPED_AFTER_MS
     if (low || stopped) {
       this.releaseErg()
-      // Can't hold the ramp any more: that's the end of the test.
-      if (this.inRamp()) this.endRampTest()
+      // Can't hold the ramp any more: that's the end of the test. A 20 minute test goes on when the rider does.
+      if (this.inRamp() && !this.workout?.rampTest?.steady) this.endRampTest()
       this.pushControl()
     }
   }
@@ -2041,11 +2085,11 @@ export class RideController {
    * buttons. Used when the rider comes back from connecting Strava: the
    * sign-in leaves the page, and the ride they wanted to upload must still be there.
    */
-  reopenEnded = async (id: number): Promise<boolean> => {
+  reopenEnded = async (id: number, withinMs: number): Promise<boolean> => {
     if (this.phase !== 'idle' || this.rideId !== null) return false
     try {
       const row = await recorder.getRide(id)
-      if (!row || row.status !== 'ended') return false
+      if (!row || row.status !== 'ended' || Date.now() - (row.endedAt ?? 0) > withinMs) return false
       const samples = await recorder.getSamples(id)
       const last = samples[samples.length - 1]
       if (!last || this.phase !== 'idle' || this.rideId !== null) return false
