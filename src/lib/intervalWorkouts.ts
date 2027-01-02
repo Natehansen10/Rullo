@@ -1,6 +1,6 @@
 /**
  * The interval library: short efforts, over-unders, sprints, ladders, climbs and
- * race rehearsals, from 15 minutes to 2 hours. Each is named for what it asks.
+ * race rehearsals, from 15 minutes to 4 hours. Each is named for what it asks.
  * How the targets were set and checked: docs/workout-library.md.
  */
 import type { RampStep, RepeatStep, SteadyStep, Step, Workout } from './workout'
@@ -358,6 +358,68 @@ export const INTERVAL_WORKOUTS: Workout[] = [
     'Two hours of zone 2 with a 15 s pickup every 15 min, just enough to keep your legs awake.',
     warm(10, 62),
     times(6, burst(885, 65, 'Endurance'), burst(15, 130, 'Pickup')),
+    hold(10, 62, 'Endurance'),
+    cool(10),
+  ),
+
+  // Over 2 hours: for a long race. The plan gives them out only when the race and the day call for it.
+  workout(
+    'endurance-150',
+    'easy',
+    'Endurance 2.5 Hours',
+    'Zone 2 with a strong 10 min at the end of each hour. Drink every 15 min and eat from the first half hour.',
+    warm(10, 62),
+    times(2, hold(50, 65, 'Endurance'), hold(10, 74, 'Strong')),
+    hold(10, 62, 'Easy'),
+    cool(10),
+  ),
+  workout(
+    'race-pace-3x35',
+    'medium',
+    'Race Pace 3x35',
+    '3 x 35 min at long race pace (72% FTP) with 5 min easy between. Ride it in your race position.',
+    warm(15),
+    ...sets(3, [hold(35, 72, 'Race pace')], hold(5, 55, 'Easy')),
+    hold(10, 62, 'Endurance'),
+    cool(10),
+  ),
+  workout(
+    'endurance-180',
+    'easy',
+    'Endurance 3 Hours',
+    'Three hours, steady. Each hour ends with 10 min a little stronger. Practice the food and drink you will use on race day.',
+    warm(10, 62),
+    times(2, hold(50, 65, 'Endurance'), hold(10, 74, 'Strong')),
+    hold(30, 66, 'Endurance'),
+    hold(10, 74, 'Strong'),
+    cool(10),
+  ),
+  workout(
+    'race-pace-4x35',
+    'medium',
+    'Race Pace 4x35',
+    '4 x 35 min at long race pace (72% FTP). The last one should feel like the first, only with tired legs.',
+    warm(15),
+    ...sets(4, [hold(35, 72, 'Race pace')], hold(5, 55, 'Easy')),
+    cool(10),
+  ),
+  workout(
+    'endurance-240',
+    'easy',
+    'Endurance 4 Hours',
+    'Four hours of zone 2 in blocks, with 2 min easy between to stand up and stretch. Have all your food within reach before you start.',
+    warm(10, 62),
+    ...sets(4, [hold(42, 65, 'Endurance'), hold(8, 72, 'Strong')], hold(2, 50, 'Stand up')),
+    hold(14, 62, 'Endurance'),
+    cool(10),
+  ),
+  workout(
+    'race-pace-3x60',
+    'medium',
+    'Race Pace 3x60',
+    'The dress rehearsal: 3 x 1 hour at long race pace (71% FTP) with 10 min easy between. Same position, same food, same bottles as race day.',
+    warm(20),
+    ...sets(3, [hold(60, 71, 'Race pace')], hold(10, 58, 'Easy')),
     hold(10, 62, 'Endurance'),
     cool(10),
   ),

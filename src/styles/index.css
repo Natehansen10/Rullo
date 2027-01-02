@@ -936,3 +936,28 @@
     stroke-width: 1px;
   }
 }
+
+/*
+ * The Numbers screen on a phone: the load over its six buttons, which share one
+ * row, and no keyboard hint. The world has its own phone layout of the same control.
+ */
+@media (max-width: 639px) {
+  .ww-numbers .ww-stepper-row {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    width: 100%;
+  }
+  .ww-numbers .ww-stepper-row > span {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+  .ww-numbers .ww-stepper-row > button {
+    padding-inline: 0;
+  }
+  .ww-numbers .ww-stepper-hint {
+    display: none;
+  }
+  .ww-numbers .ww-num-lg {
+    font-size: var(--ww-num-control);
+  }
+}

@@ -8,7 +8,7 @@ There were 35. Most of the ZWO files are a warm-up, one or two steady blocks and
 
 ## What was added
 
-32 workouts in `src/lib/intervalWorkouts.ts`, 67 in all (the test workouts for the fake trainer are not counted). The 20 minute FTP test made it 68 on Jan 2, 2027 (`docs/fitness.md`).
+32 workouts in `src/lib/intervalWorkouts.ts`, 67 in all (the two test workouts are not counted). Six more on Jan 2, 2027, 73 in all: see "Over 2 hours". The 20 minute FTP test made it 74 (`docs/fitness.md`).
 
 | Length | Easy | Medium | Hard |
 | --- | --- | --- | --- |
@@ -18,6 +18,10 @@ There were 35. Most of the ZWO files are a warm-up, one or two steady blocks and
 | 1 h | Two Speeds | Rolling Hills, Endurance and Sprints, Sweet Spot Ladder | Threshold 2x20, Threshold 4x8, VO2 4x4, Crit Race |
 | 1.5 h | Negative Split | Ironman Pace 3x20 | Three Passes, Sweet Spot 4x15, Over-Unders 4x12 |
 | 2 h+ | Long Ride with Pickups | Half Distance Rehearsal, Fast Finish | Queen Stage |
+
+## Over 2 hours (Jan 2, 2027)
+
+For a full distance race, 2 hours is short. Six were added: Endurance 2.5, 3 and 4 Hours (easy), and Race Pace 3x35, 4x35 and 3x60 (medium: 2.5, 3 and 4 hours at 71 to 72% FTP). Anyone can ride them. The training plan gives them out only on the long day, only for a long race (up to 4 hours) or a half distance race (up to 3), and only when that day has the time. Ride test pending.
 
 ## Rules for a new one
 

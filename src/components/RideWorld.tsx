@@ -412,7 +412,7 @@ export function RideWorld(p: RideWorldProps) {
         <div className="ww-world-messages">
           {p.messages}
           {slow && !p.messages && (
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-6 py-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface px-6 py-4 max-sm:flex-wrap">
               <span className="text-fg-muted">This computer draws the world slowly. The Numbers screen is lighter.</span>
               <span className="flex gap-3">
                 <button type="button" className="ww-link cursor-pointer" onClick={() => p.onView('numbers')}>

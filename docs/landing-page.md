@@ -63,7 +63,7 @@ What a shared link shows is in `docs/link-card.md`.
 - Zwift's side of the comparison was read on zwift.com/pricing on Dec 28, 2026, US prices. Read it again before changing a row, and change the date.
 - The trainer never gets easier than flat road (`GRADE_MIN_PCT`), so the page says "when it levels out, it eases off" and claims nothing about descents. The hills are followed when no workout is running.
 - "Automatic Strava uploads" is true for riders Strava lets in: Rullo's Strava app must allow more than its owner (strava.com/settings/api) before strangers can connect.
-- "68" workouts is the built-in list since Jan 2, 2027 (`docs/workout-library.md`). It was 67 from Dec 31, 2026, and 35 when the page was built.
+- "74" workouts is the built-in list since Jan 2, 2027 (`docs/workout-library.md`). It was 35 when the page was built.
 - "Free. No trial, no card, no ads" and "One friend, by link" describe the app as it is. Riding with a friend had not been tried between two homes when this was written.
 - No rider counts, reviews or quotes until there are real ones.
 
