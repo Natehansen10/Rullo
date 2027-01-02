@@ -103,6 +103,13 @@ function formatClock(t: number): string {
   return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
+/** "12:22 AM" today, "Dec 30, 12:22 AM" before that. */
+function formatWhen(t: number): string {
+  const day = new Date(t)
+  const today = day.toDateString() === new Date().toDateString()
+  return today ? formatClock(t) : `${day.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${formatClock(t)}`
+}
+
 /** `busy`: something is being tried (connecting, reconnecting), so the pill's dot breathes. A steady state never does. */
 function status(s: RideSnapshot): { tone: StatusTone; label: string; busy?: boolean } {
   if (!s.supported) return { tone: 'error', label: 'Not supported' }
@@ -1063,7 +1070,7 @@ export default function App() {
           </>
         }
       >
-        Started {formatClock(s.recovery.startedAt)}, {s.recovery.distanceMi.toFixed(2)} mi recorded.
+        Started {formatWhen(s.recovery.startedAt)}, {s.recovery.distanceMi.toFixed(2)} mi recorded.
       </Notice>
     ),
     s.resuming && (

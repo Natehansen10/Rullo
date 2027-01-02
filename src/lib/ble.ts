@@ -34,7 +34,7 @@ import {
   type ResistanceRange,
 } from './ftms'
 import { HEART_RATE_MEASUREMENT, HEART_RATE_SERVICE, parseHeartRate } from './heartRatePacket'
-import { rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
+import { NoDevicePicked, pickDevice, rememberDevice, rememberedDevice, skipRemembered, waitUntilSeen } from './pairing'
 import type { ControlResult, Trainer, TrainerHandlers } from './types'
 
 export const GATT_CONNECT_TIMEOUT_MS = 10000
@@ -318,7 +318,7 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
           remembered = !!device
         }
         if (!device) {
-          device = await navigator.bluetooth.requestDevice({
+          device = await pickDevice({
             filters: [{ services: [FTMS_SERVICE] }, { services: [CYCLING_POWER_SERVICE] }],
             optionalServices: [FTMS_SERVICE, CYCLING_POWER_SERVICE, HEART_RATE_SERVICE],
           })
@@ -329,9 +329,9 @@ export function createBleTrainer(h: TrainerHandlers): Trainer {
         await setup()
         rememberDevice('trainer', device.id)
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'NotFoundError') {
-          // User closed the picker without choosing.
-          h.onStatus({ kind: 'disconnected' })
+        if (err instanceof NoDevicePicked) {
+          // The rider closed the list, or the browser could not open it and says why.
+          h.onStatus(err.told ? { kind: 'failed', message: err.told } : { kind: 'disconnected' })
           return
         }
         if (remembered) {

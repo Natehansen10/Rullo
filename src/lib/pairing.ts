@@ -82,3 +82,37 @@ export async function waitUntilSeen(device: BluetoothDevice, ms = REMEMBERED_SEE
     stop.abort()
   }
 }
+
+/** The browser's device list gave no device. `message` is for the rider; null when they closed the list themselves. */
+export class NoDevicePicked extends Error {
+  readonly told: string | null
+  constructor(told: string | null) {
+    super(told ?? 'No device picked')
+    this.told = told
+  }
+}
+
+/**
+ * Open the browser's device list. Chrome gives the same error for "the rider
+ * closed it" and for "there is no Bluetooth here", told apart only by its
+ * words (bluetooth_error.cc in Chromium, read Jan 2, 2027). Anything but the
+ * first gets said, or Connect would seem to do nothing.
+ */
+export async function pickDevice(options: RequestDeviceOptions): Promise<BluetoothDevice> {
+  try {
+    return await navigator.bluetooth.requestDevice(options)
+  } catch (err) {
+    const words = err instanceof Error ? err.message : ''
+    if (/cancel/i.test(words)) throw new NoDevicePicked(null)
+    console.warn('The device list did not open or gave nothing:', err)
+    throw new NoDevicePicked(
+      /permission/i.test(words)
+        ? 'Your browser is not allowed to use Bluetooth. Allow it for your browser in this computer\'s privacy settings, then try again.'
+        : /adapter|low energy/i.test(words)
+          ? 'This computer has no Bluetooth, or it is turned off. Turn it on, then try again.'
+          : /disabled/i.test(words)
+            ? 'Bluetooth is turned off for websites in this browser. Allow it in the browser\'s site settings, then try again.'
+            : 'The browser could not open its Bluetooth device list. Reload the page, then try again.',
+    )
+  }
+}
