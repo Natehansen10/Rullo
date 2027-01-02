@@ -15,7 +15,7 @@ import type { Road } from './path'
 /** Half the thickness of the cloud, and how thick the air is in the middle of it, per meter. */
 const CLOUD_HALF = 9
 const CLOUD_THICK = 0.045
-/** A course needs this much height, as drawn, to have clouds to climb out of. */
+/** A course has to climb this much, as drawn, to have clouds to climb out of. */
 const MIN_RISE = 110
 
 export interface Air {
@@ -35,11 +35,14 @@ export interface Air {
 export function cloudHeight(path: Road): number | null {
   let lo = 1e9
   let hi = -1e9
+  // How far it goes up from a low place to a high one after it. A path that only runs down a valley has height too, but no climb.
+  let climb = 0
   for (const e of path.e) {
     lo = Math.min(lo, e)
     hi = Math.max(hi, e)
+    climb = Math.max(climb, e - lo)
   }
-  if (hi - lo < MIN_RISE) return null
+  if (climb < MIN_RISE) return null
   let best = lo + (hi - lo) * 0.68
   let least = 1e9
   for (let f = 0.6; f <= 0.76; f += 0.02) {

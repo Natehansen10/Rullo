@@ -48,17 +48,9 @@ export const setGhostsOn = (on: boolean): void => write(GHOSTS_KEY, on ? 'on' : 
 /** The same storage for the world's other setting (daylight.ts). */
 export const onRiderStorage = { read, write }
 
-let webgl: boolean | null = null
-/** Whether this browser can draw the world at all. Asked once. */
-export function canDrawWorld(): boolean {
-  if (webgl === null) {
-    try {
-      const gl = document.createElement('canvas').getContext('webgl2')
-      webgl = !!gl
-      gl?.getExtension('WEBGL_lose_context')?.loseContext()
-    } catch {
-      webgl = false
-    }
-  }
-  return webgl
-}
+/**
+ * Whether this browser knows how to draw the world. If it will, only a try can tell, and the whole page stands still
+ * until the graphics card answers: not long, but 2.5 seconds in a browser that has just started. So the try is left to
+ * the world itself. When it fails, the rider gets Numbers and is told why.
+ */
+export const canDrawWorld = (): boolean => typeof WebGL2RenderingContext === 'function'

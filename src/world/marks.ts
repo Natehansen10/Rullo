@@ -43,20 +43,21 @@ export function tops(path: Road, rise = 75): number[] {
   return out
 }
 
-function tint(g: THREE.BufferGeometry, c: RGB): THREE.BufferGeometry {
-  const f = g.index ? g.toNonIndexed() : g
+/** whole: keeps the corners its triangles share, which costs a graphics card about a third. Pieces can only be joined when all of them do, or none. */
+function tint(g: THREE.BufferGeometry, c: RGB, whole = false): THREE.BufferGeometry {
+  const f = g.index && !whole ? g.toNonIndexed() : g
   const a = new Float32Array(f.attributes.position.count * 3)
   for (let i = 0; i < a.length; i += 3) a.set(c, i)
   f.setAttribute('color', new THREE.BufferAttribute(a, 3))
   f.deleteAttribute('uv')
   return f
 }
-function bar(a: number[], b: number[], r: number, c: RGB) {
+function bar(a: number[], b: number[], r: number, c: RGB, whole = false) {
   const A = new THREE.Vector3(...a),
     d = new THREE.Vector3(...b).sub(A),
     g = new THREE.CylinderGeometry(r, r, d.length(), 6).translate(0, d.length() / 2, 0)
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()))
-  return tint(g.translate(A.x, A.y, A.z), c)
+  return tint(g.translate(A.x, A.y, A.z), c, whole)
 }
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: RGB) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c)
@@ -108,19 +109,29 @@ function stand(g: THREE.Group, q: RoadPoint) {
 
 type Ground = (x: number, z: number) => number
 
+const SKIN: RGB = [0.62, 0.36, 0.24]
+const TROUSERS: RGB = [0.1, 0.1, 0.13]
 /** A person: standing, or with both arms up. */
 function person(up: boolean): THREE.BufferGeometry {
+  const limb = (a: number[], b: number[], r: number, c: RGB) => bar(a, b, r, c, true)
+  const sleeve: RGB = [0.9, 0.9, 0.9]
   const parts = [
-    tint(new THREE.CapsuleGeometry(0.155, 0.36, 4, 10).scale(1.12, 1, 0.8).translate(0, 1.14, 0), [1, 1, 1]),
-    tint(new THREE.SphereGeometry(0.1, 12, 9).scale(0.9, 1.12, 1).translate(0, 1.61, 0), [0.62, 0.36, 0.24]),
-    tint(new THREE.SphereGeometry(0.108, 12, 7, 0, 6.3, 0, 1.7).translate(0, 1.64, -0.015), [0.06, 0.045, 0.04]),
-    bar([-0.08, 0, 0], [-0.08, 0.85, 0], 0.075, [0.1, 0.1, 0.13]),
-    bar([0.08, 0, 0], [0.08, 0.85, 0], 0.075, [0.1, 0.1, 0.13]),
+    tint(new THREE.CapsuleGeometry(0.155, 0.36, 4, 10).scale(1.12, 1, 0.8).translate(0, 1.14, 0), [1, 1, 1], true),
+    tint(new THREE.SphereGeometry(0.1, 12, 9).scale(0.9, 1.12, 1).translate(0, 1.61, 0), SKIN, true),
+    tint(new THREE.SphereGeometry(0.108, 12, 7, 0, 6.3, 0, 1.7).translate(0, 1.64, -0.015), [0.06, 0.045, 0.04], true),
+    limb([-0.08, 0, 0], [-0.08, 0.85, 0], 0.075, TROUSERS),
+    limb([0.08, 0, 0], [0.08, 0.85, 0], 0.075, TROUSERS),
   ]
-  if (up) parts.push(bar([-0.17, 1.37, 0], [-0.33, 1.58, 0.05], 0.042, [0.9, 0.9, 0.9]), bar([-0.33, 1.58, 0.05], [-0.27, 1.87, 0.1], 0.03, [0.62, 0.36, 0.24]), bar([0.17, 1.37, 0], [0.31, 1.6, 0.03], 0.042, [0.9, 0.9, 0.9]), bar([0.31, 1.6, 0.03], [0.35, 1.9, 0.08], 0.03, [0.62, 0.36, 0.24]))
-  else parts.push(bar([-0.2, 1.36, 0], [-0.24, 0.9, 0.08], 0.045, [0.9, 0.9, 0.9]), bar([0.2, 1.36, 0], [0.24, 0.92, 0.1], 0.045, [0.9, 0.9, 0.9]))
+  if (up) parts.push(limb([-0.17, 1.37, 0], [-0.33, 1.58, 0.05], 0.042, sleeve), limb([-0.33, 1.58, 0.05], [-0.27, 1.87, 0.1], 0.03, SKIN), limb([0.17, 1.37, 0], [0.31, 1.6, 0.03], 0.042, sleeve), limb([0.31, 1.6, 0.03], [0.35, 1.9, 0.08], 0.03, SKIN))
+  else parts.push(limb([-0.2, 1.36, 0], [-0.24, 0.9, 0.08], 0.045, sleeve), limb([0.2, 1.36, 0], [0.24, 0.92, 0.1], 0.045, sleeve))
   return mergeGeometries(parts)
 }
+/** Four boxes: all there is to see of a person from CLOSE_M off, and of anybody's shadow. */
+function dummy(): THREE.BufferGeometry {
+  const block = (w: number, h: number, d: number, x: number, y: number, c: RGB) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, 0), c, true)
+  return mergeGeometries([block(0.42, 0.62, 0.22, 0, 1.14, [0.95, 0.95, 0.95]), block(0.18, 0.24, 0.19, 0, 1.63, [0.34, 0.2, 0.14]), block(0.13, 0.85, 0.13, -0.08, 0.425, TROUSERS), block(0.13, 0.85, 0.13, 0.08, 0.425, TROUSERS)])
+}
+const CLOSE_M = 200
 
 const SHIRTS: RGB[] = [CREAM, RED, OLIVE, [0.5, 0.33, 0.05], [0.08, 0.16, 0.26], [0.7, 0.62, 0.5], [0.36, 0.09, 0.06]]
 
@@ -129,16 +140,8 @@ function crowd(path: Road, ground: Ground, mat: THREE.Material, from: number, to
   const g = new THREE.Group(),
     R = rng(77),
     q = { x: 0, y: 0, z: 0, dx: 1, dz: 0 },
-    M = new THREE.Matrix4(),
-    o = path.at(peak)
-  const sets = [person(false), person(true)].map((geo) => {
-    const m = new THREE.InstancedMesh(geo, mat, each)
-    m.castShadow = true
-    m.frustumCulled = false
-    m.count = 0
-    g.add(m)
-    return m
-  })
+    o = path.at(peak),
+    all: { s: number; up: boolean; at: THREE.Matrix4; shirt: THREE.Color }[] = []
   for (let i = 0; i < each; i++) {
     const s = from + (to - from) * R(),
       side = R() < 0.5 ? -1 : 1,
@@ -147,17 +150,35 @@ function crowd(path: Road, ground: Ground, mat: THREE.Material, from: number, to
     path.at(s, q)
     const x = q.x - q.dz * d * side,
       z = q.z + q.dx * d * side,
-      m = sets[R() < 0.4 ? 1 : 0]
+      up = R() < 0.4
     const h = 0.9 + R() * 0.18
-    M.compose(
+    const at = new THREE.Matrix4().compose(
       new THREE.Vector3(x - o.x, ground(x, z) - o.y, z - o.z),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(q.x - x, q.z - z) + (R() - 0.5)),
       new THREE.Vector3(h, h, h),
     )
-    m.setMatrixAt(m.count, M)
-    m.setColorAt(m.count, new THREE.Color(...SHIRTS[Math.floor(R() * SHIRTS.length)]))
-    m.count++
+    all.push({ s, up, at, shirt: new THREE.Color(...SHIRTS[Math.floor(R() * SHIRTS.length)]) })
   }
+  const add = (shape: THREE.BufferGeometry, who: typeof all, close: boolean) => {
+    const m = new THREE.InstancedMesh(shape, mat, who.length)
+    who.forEach((p, i) => {
+      m.setMatrixAt(i, p.at)
+      m.setColorAt(i, p.shirt)
+    })
+    m.onBeforeRender = (_r, _s, camera) => void (m.count = camera.position.distanceTo(g.position) < CLOSE_M === close ? who.length : 0)
+    m.onAfterRender = () => void (m.count = who.length)
+    g.add(m)
+    return m
+  }
+  // In short stretches, so those behind the rider are not drawn.
+  const shapes = [person(false), person(true)]
+  const parts = Math.ceil((to - from) / 21)
+  for (let k = 0; k < parts; k++)
+    shapes.forEach((shape, i) => {
+      const who = all.filter((p) => p.up === (i === 1) && Math.min(parts - 1, Math.floor(((p.s - from) / (to - from)) * parts)) === k)
+      if (who.length) add(shape, who, true)
+    })
+  add(dummy(), all, false).castShadow = true
   g.position.set(o.x, o.y, o.z)
   return g
 }

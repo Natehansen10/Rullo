@@ -4,9 +4,10 @@
  * textures or map tiles to download.
  */
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { clamp, lerp, ss, noise, fbm, ridged, rng } from './noise'
 import { makeLand, type Land, type Rgb } from './land'
-import { newPoint, type Road, type RoadPoint } from './path'
+import { newPoint, STEP_M, type Road, type RoadPoint } from './path'
 import { spruce, aspen, tuft, flowers, rock } from './plants'
 import type { RealGround } from '../lib/map/aroundCourse'
 import type { Daylight } from '../lib/daylight'
@@ -34,9 +35,13 @@ const CHUNK = 128
 const RANGE = 1000
 const SEG = 40
 const GRASS_SEG = 10
-/** The land beyond that: squares across, and the size of one. */
-const FAR_N = 92
-const FAR_STEP = 132
+/** The most pieces of road there are at once. The ones on the rider's way come first, then other stretches close by. */
+const MOST_SEGS = 64
+const MILE_M = 1609.344
+/** The land beyond that, in squares of the same size: how many across. */
+const FAR_N = 94
+/** So far under the lowest of the detailed land it lies there, meters. */
+const TUCK_M = 2
 /** The ring of far ranges: points around, and rows out. */
 const RING_A = 720
 const RING_R = 60
@@ -44,6 +49,9 @@ const RING_R = 60
 const ringRadius = (row: number, real: boolean) => (real ? 4700 + (row / RING_R) ** 1.3 * 13600 : 5600 + (row / RING_R) ** 1.25 * 10500)
 /** The rider's line: meters right of the middle of the road. */
 const RIDE_SIDE = 1.35
+/** The camera turns into a bend by this much at most, radians, for the road this far ahead, meters. */
+const LEAN_IN = 0.12
+const LOOK_AHEAD = 26
 /** The trail of light: points it holds, and the most meters between two (so it bends with the road). About 15 miles. */
 const TRAIL_POINTS = 8192
 const TRAIL_STEP = 3
@@ -102,6 +110,8 @@ interface Chunk {
   j: number
   res: number
   mesh: THREE.Mesh
+  /** Height of the lowest place in it. */
+  low: number
   trees: Tree[]
 }
 interface Materials {
@@ -179,9 +189,9 @@ export class World {
   private readonly gTuftFar = tuft(4, 11, 2.1)
   private readonly gFlower = flowers(5)
   private readonly gPost = new THREE.CylinderGeometry(0.055, 0.07, 1.5, 5)
-  private readonly gPole = new THREE.CylinderGeometry(0.1, 0.15, 9.4, 6)
-  private readonly gArm = new THREE.BoxGeometry(2.1, 0.11, 0.11)
+  private readonly gPole = mergeGeometries([new THREE.CylinderGeometry(0.1, 0.15, 9.4, 6), new THREE.BoxGeometry(2.1, 0.11, 0.11).translate(0, 4, 0)])
   private readonly gSignPost = new THREE.BoxGeometry(0.07, 2.2, 0.07)
+  private readonly gSignBack = new THREE.BoxGeometry(0.76, 0.94, 0.04)
   /** Shapes many meshes share: never thrown away with one of them. */
   private readonly shared = new Set<THREE.BufferGeometry>([
     this.gTuft,
@@ -189,8 +199,8 @@ export class World {
     this.gFlower,
     this.gPost,
     this.gPole,
-    this.gArm,
     this.gSignPost,
+    this.gSignBack,
   ])
 
   /** Land near the rider, by grid square. */
@@ -199,12 +209,20 @@ export class World {
   private chunkAt = ''
   private readonly segs = new Map<number, THREE.Group>()
   private readonly grass = new Map<number, THREE.Group>()
+  /** The mile signs, by mile. */
+  private readonly signs = new Map<number, THREE.Group>()
+  /** The middle of every piece of road, but for the ones that lie on another from end to end. */
+  private readonly pieces: { k: number; x: number; z: number }[]
   private treesDirty = true
-  private treesAt = { x: 1e9, z: 1e9 }
+  /** Where the trees were last placed for, and which way the camera looked. */
+  private treesAt = { x: 1e9, z: 1e9, dx: 0, dz: 0, round: 0 }
 
   /** Land out to 6 km. `farRow` is the next row to work out, or -1 when it is up to date. */
   private readonly far: THREE.Mesh
   private readonly farH = new Float32Array((FAR_N + 1) ** 2)
+  /** The same for what is on screen now, and whether the detailed land on top of it has changed. */
+  private readonly farTop = new Float32Array((FAR_N + 1) ** 2)
+  private farLoose = true
   private readonly farSpare: Record<FarAttribute, THREE.BufferAttribute>
   private farRow = -1
   private farAt = { x: 1e9, z: 1e9 }
@@ -218,6 +236,8 @@ export class World {
   private lean = 0
   /** How far the road turns just ahead, radians. */
   private bend = 0
+  /** How far the camera turns into the bend, radians, and tips with the hill, rise over run. Both change slowly. */
+  private readonly aim = { into: 0, tilt: 0 }
 
   // Scratch, so placing thousands of plants makes no garbage.
   private readonly M = new THREE.Matrix4()
@@ -230,6 +250,10 @@ export class World {
     this.path = path
     this.land = makeLand(path, 0.9, real)
     this.tops = tops(path)
+    this.pieces = Array.from({ length: Math.ceil(path.len / SEG) }, (_, k) => ({ k, ...path.at(Math.min((k + 0.5) * SEG, path.len)) })).filter(({ k }) => {
+      for (let m = 0; m < SEG; m += STEP_M) if (!this.again(k * SEG + m)) return true
+      return false
+    })
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
     // Asking a graphics card about errors makes the page wait for its answer, some hundred times. The riders have their own check (see fits).
     r.debug.checkShaderErrors = import.meta.env.DEV
@@ -287,13 +311,21 @@ export class World {
     const ground = (x: number, z: number) => this.land.height(x, z, 4)
     const make = (o: THREE.MeshLambertMaterialParameters, kind: Kind, glow = 0) =>
       this.mat(glow && style === 'night' && o.map ? { ...o, emissiveMap: o.map, emissive: C(glow, glow, glow) } : o, {}, o.map ? 'board' : kind)
-    for (const t of this.tops) this.marks.push(summit(path, t, ground, make))
+    const apart = (a: number, b: number) => {
+      const p = path.at(a)
+      const q = path.at(b)
+      return Math.hypot(p.x - q.x, p.z - q.z)
+    }
+    // A way back over the same top has the sign of the way there: it can be read from both sides.
+    this.tops.forEach((t, i) => {
+      if (!this.tops.slice(0, i).some((u) => apart(t, u) < 60)) this.marks.push(summit(path, t, ground, make))
+    })
     if (path.finish !== null) {
       this.finish = finishLine(path, path.finish, ground, make)
       this.marks.push(this.finish.group)
     }
-    // A loop from its first mile already has an arch there.
-    if (meet && !(path.finish !== null && path.loop && meet.at < 60)) {
+    // Where the ride ends where it began there is an arch already.
+    if (meet && !(path.finish !== null && apart(meet.at, path.finish) < 90)) {
       const start = finishLine(path, meet.at, ground, make, 'START')
       start.tape(-1, false)
       this.marks.push(start.group)
@@ -373,7 +405,6 @@ export class World {
   cheer() {
     if (!this.director.calm) this.party.start(this.s + 3, this.U.uTime.value)
     this.rider.do('cheer', 0.4)
-    this.director.finish()
     this.shock()
   }
 
@@ -721,6 +752,7 @@ export class World {
       I: number[] = [],
       c: Rgb = [0, 0, 0],
       by = H[W + 1]
+    let low = 1e9
     for (let b = 0; b < w; b++)
       for (let a = 0; a < w; a++) {
         const q = (b + 1) * W + a + 1,
@@ -728,6 +760,7 @@ export class World {
           gx = (H[q + 1] - H[q - 1]) / (2 * res),
           gz = (H[q + W] - H[q - W]) / (2 * res),
           l = Math.hypot(gx, 1, gz)
+        low = Math.min(low, h)
         P.push(a * res, h - by, b * res)
         N.push(-gx / l, 1 / l, -gz / l)
         land.color(x0 + a * res, z0 + b * res, h, 1 - 1 / l, c)
@@ -759,7 +792,7 @@ export class World {
     const mesh = new THREE.Mesh(g, this.mats.land)
     mesh.position.set(x0, by, z0)
     mesh.receiveShadow = true
-    return mesh
+    return { mesh, low }
   }
 
   private chunkTrees(i: number, j: number) {
@@ -854,21 +887,23 @@ export class World {
           this.scene.remove(c.mesh)
           c.mesh.geometry.dispose()
           this.chunks.delete(k)
+          this.farLoose = true
         }
     }
     let did = false
     while (this.queue.length && performance.now() - t0 < budget) {
       const q = this.queue.pop() as ChunkJob,
         old = this.chunks.get(q.k),
-        mesh = this.buildChunk(q.i, q.j, q.res)
+        { mesh, low } = this.buildChunk(q.i, q.j, q.res)
       if (old) {
         this.scene.remove(old.mesh)
         old.mesh.geometry.dispose()
       }
       this.scene.add(mesh)
-      this.chunks.set(q.k, { i: q.i, j: q.j, res: q.res, mesh, trees: old?.trees ?? this.chunkTrees(q.i, q.j) })
-      did = true
+      this.chunks.set(q.k, { i: q.i, j: q.j, res: q.res, mesh, low, trees: old?.trees ?? this.chunkTrees(q.i, q.j) })
+      did = this.farLoose = true
     }
+    if (this.farLoose) this.tuck()
     // Once, when the last square is in: each time means sorting every tree and sending them all again.
     if (did && !this.queue.length) this.treesDirty = true
     return this.queue.length
@@ -878,19 +913,27 @@ export class World {
     return this.queue.reduce((n, q) => (q.late ? n : n + 1), 0)
   }
 
+  /** Trees all around the rider, and further off where the camera looks. */
   private placeTrees() {
-    const { x, z } = this.cam
-    if (!this.treesDirty && Math.hypot(x - this.treesAt.x, z - this.treesAt.z) < 24) return
+    const { x, z } = this.cam,
+      { x: dx, z: dz } = this.camera.getWorldDirection(this.V).setY(0).normalize(),
+      // From the sky it sees more of what is behind the rider.
+      round = this.director.falling > 0 ? 160 : 90,
+      at = this.treesAt
+    // Again after 24 m, or when the camera has turned by 20 degrees, as it does in a hairpin.
+    if (!this.treesDirty && round === at.round && Math.hypot(x - at.x, z - at.z) < 24 && dx * at.dx + dz * at.dz > 0.94) return
     this.treesDirty = false
-    this.treesAt = { x, z }
+    this.treesAt = { x, z, dx, dz, round }
+    // Half of what the camera sees, and as much more as it may turn until then.
+    const side = Math.cos(Math.min(1.4, Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect) + 0.45))
     const T = this.trees,
       n: Record<TreeSet, number> = { spruceNear: 0, spruceFar: 0, spruceTiny: 0, aspenNear: 0, aspenFar: 0, aspenTiny: 0, rock: 0 },
       nearD = 115 * Math.max(0.3, this.detail.plants)
     for (const c of this.chunks.values())
       for (const t of c.trees) {
         const d = Math.hypot(t.x - x, t.z - z),
-          ahead = (t.x - x) * this.here.dx + (t.z - z) * this.here.dz
-        if ((t.k === 'rock' && d > 260) || (d > 90 && ahead < d * 0.25)) continue
+          ahead = (t.x - x) * dx + (t.z - z) * dz
+        if ((t.k === 'rock' && d > 260) || (d > round && ahead < d * side)) continue
         const k: TreeSet = t.k === 'rock' ? 'rock' : `${t.k}${d < nearD ? 'Near' : d < TINY_M ? 'Far' : 'Tiny'}`,
           o = T[k]
         if (n[k] >= o.instanceMatrix.count) continue
@@ -916,11 +959,20 @@ export class World {
     }
   }
 
+  /** Here the course goes over road that is there already (see weave.ts), so there is nothing to draw. */
+  private again(s: number): boolean {
+    const { woven } = this.path,
+      p = s / STEP_M
+    return woven !== null && woven.twin[Math.floor(p)] >= 0 && woven.twin[Math.ceil(p)] >= 0
+  }
+
   /** 40 m of road, its fence and its power line. */
   private buildSeg(k: number) {
     const g = new THREE.Group(),
-      path = this.path,
+      { path, land } = this,
       s0 = k * SEG,
+      // A loop ends where it began, so its last piece is shorter.
+      long = Math.min(SEG, path.len - s0),
       o = path.at(s0),
       P: number[] = [],
       N: number[] = [],
@@ -928,23 +980,38 @@ export class World {
       I: number[] = [],
       cols = [-5.6, -4.5, -3.7, -1.8, 0, 1.8, 3.7, 4.5, 5.6],
       drop = [-0.75, -0.13, -0.03, 0.03, 0.06, 0.03, -0.03, -0.13, -0.75],
-      rows = 10,
+      w = cols.length,
       q = newPoint()
-    for (let r = 0; r <= rows; r++) {
-      const s = Math.min(s0 + (r * SEG) / rows, path.loop ? 1e12 : path.len - 0.01)
+    // A row every 4 m, and where the road turns more than 2 degrees on the way more of them, or its edges have corners.
+    const rows = [s0]
+    for (let m = 0, b = o; m < long; m += STEP_M) {
+      const a = b,
+        step = Math.min(STEP_M, long - m)
+      b = path.at(s0 + m + step)
+      const more = clamp(Math.ceil(Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz)) / 0.035), 1, 16)
+      for (let i = 1; i <= more; i++) rows.push(s0 + m + (step * i) / more)
+    }
+    rows.forEach((s, r) => {
+      const p = Math.round(s / STEP_M),
+        // Where it meets an earlier stretch that one lies on top, by a little: two in one place would flicker.
+        under = path.woven ? 0.012 * (1 - ss(7.5, 9.5, path.woven.off[p])) : 0
       path.at(s, q)
       cols.forEach((c, i) => {
-        P.push(q.x - q.dz * c - o.x, q.y + drop[i] - o.y, q.z + q.dx * c - o.z)
+        const x = q.x - q.dz * c,
+          z = q.z + q.dx * c
+        let y = q.y + drop[i] - under
+        // Beside a lower stretch the land is as low as that one. The side of the road goes all the way down to it.
+        if ((i === 0 || i === w - 1) && land.other(x, z, p) < 60) y = Math.min(y, land.height(x, z, 4) - 0.2, land.height(x, z, 16) - 0.2)
+        P.push(x - o.x, y - o.y, z - o.z)
         N.push(0, 1, 0)
-        UV.push(c, (s0 % 1200) + (r * SEG) / rows)
+        UV.push(c, (s0 % 1200) + s - s0)
       })
-    }
-    const w = cols.length
-    for (let r = 0; r < rows; r++)
+      if (r === rows.length - 1 || (this.again(s) && this.again(rows[r + 1]))) return
       for (let i = 0; i < w - 1; i++) {
         const a = r * w + i
         I.push(a, a + 1, a + w, a + 1, a + w + 1, a + w)
       }
+    })
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3))
@@ -954,78 +1021,99 @@ export class World {
     road.receiveShadow = true
     g.add(road)
 
+    /** The ground so far to the side, and whether something can stand there: not on the road where it passes again. */
     const spot = (s: number, off: number) => {
       path.at(s, q)
       const x = q.x - q.dz * off,
         z = q.z + q.dx * off
-      return new THREE.Vector3(x - o.x, this.land.height(x, z, 4) - o.y, z - o.z)
+      return { at: new THREE.Vector3(x - o.x, land.height(x, z, 4) - o.y, z - o.z), free: !this.again(s) && land.other(x, z, s / STEP_M) > 7.5 }
     }
+    // All the posts of a piece are drawn at once, and so are all its wires.
+    const posts: THREE.Matrix4[] = [],
+      L: number[] = []
     const fence = (off: number, on: boolean) => {
       if (!on) return
-      const pts: THREE.Vector3[] = []
-      for (let i = 0; i <= 10; i++) pts.push(spot(s0 + i * 4, off))
-      const posts = new THREE.InstancedMesh(this.gPost, this.mats.wood, 10)
-      const turn = new THREE.Quaternion()
-      posts.castShadow = true
-      for (let i = 0; i < 10; i++)
-        posts.setMatrixAt(
-          i,
-          this.M.compose(
-            this.V.copy(pts[i]).setY(pts[i].y + 0.55),
-            turn.setFromEuler(new THREE.Euler(noise(s0 + i, 1) * 0.07, 0, noise(s0 + i, 5) * 0.07)),
-            this.S.set(1, 1, 1),
-          ),
-        )
-      g.add(posts)
-      const L: number[] = []
-      for (const h of [0.45, 0.8, 1.15])
-        for (let i = 0; i < 10; i++) L.push(pts[i].x, pts[i].y + h, pts[i].z, pts[i + 1].x, pts[i + 1].y + h, pts[i + 1].z)
-      g.add(
-        new THREE.LineSegments(
-          new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(L, 3)),
-          this.mats.wire,
-        ),
-      )
+      const pts = Array.from({ length: Math.ceil(long / 4) + 1 }, (_, i) => spot(s0 + i * 4, off)),
+        // Inside a tight bend the posts would stand in a bunch.
+        rail = pts.map((p, i) => i + 1 < pts.length && p.free && pts[i + 1].free && p.at.distanceTo(pts[i + 1].at) > 2.4)
+      pts.forEach(({ at }, i) => {
+        if (!rail[i] && !rail[i - 1]) return
+        // The last post of one piece is the first of the next, so it leans the same way.
+        const s = (s0 + i * 4) % path.len
+        posts.push(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(noise(s * 0.37, 1) * 0.07, 0, noise(s * 0.37, 5) * 0.07)).setPosition(at.x, at.y + 0.55, at.z))
+        const to = pts[i + 1]?.at
+        if (rail[i]) for (const h of [0.45, 0.8, 1.15]) L.push(at.x, at.y + h, at.z, to.x, to.y + h, to.z)
+      })
     }
     fence(9.2, noise(s0 / 420, 2) > -0.1)
     fence(-9.2, noise(s0 / 420, 60) > 0.15)
-    if (noise(s0 / 900, 33) > -0.25) {
-      const a = spot(s0, -13),
-        b = spot(s0 + SEG, -13),
-        H = 8.6,
-        pole = new THREE.Mesh(this.gPole, this.mats.wood),
-        arm = new THREE.Mesh(this.gArm, this.mats.wood)
-      path.at(s0, q)
-      pole.position.set(a.x, a.y + 4.4, a.z)
-      arm.position.set(a.x, a.y + H - 0.2, a.z)
-      arm.rotation.y = -Math.atan2(q.dx, -q.dz)
-      pole.castShadow = arm.castShadow = true
-      g.add(pole, arm)
-      const L: number[] = [],
-        e = newPoint()
-      path.at(s0 + SEG, e)
-      for (const w of [-0.95, 0, 0.95])
-        for (let i = 0; i < 8; i++)
-          for (const t of [i / 8, (i + 1) / 8])
-            L.push(
-              lerp(a.x - q.dz * w, b.x - e.dz * w, t),
-              lerp(a.y, b.y, t) + H - 0.1 - 3 * t * (1 - t),
-              lerp(a.z + q.dx * w, b.z + e.dx * w, t),
-            )
-      g.add(
-        new THREE.LineSegments(
-          new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(L, 3)),
-          this.mats.wire,
-        ),
-      )
+
+    /** Where the pole at the start of a piece stands, or null: no power line there. */
+    const pole = (s: number) => {
+      const p = noise(s / 900, 33) > -0.25 ? spot(s, -13) : null
+      return p?.free ? p.at : null
     }
-    const mile = Math.ceil(s0 / 1609.344)
-    if (mile > 0 && mile * 1609.344 < s0 + SEG && mile * 1609.344 < path.len)
-      g.add(this.sign(mile, spot(mile * 1609.344, 5.6), path.at(mile * 1609.344)))
+    const a = pole(s0),
+      b = pole((s0 + SEG) % path.len)
+    if (a) {
+      const H = 8.6,
+        post = new THREE.Mesh(this.gPole, this.mats.wood),
+        e = newPoint()
+      path.at(s0, q)
+      post.position.set(a.x, a.y + 4.4, a.z)
+      post.rotation.y = -Math.atan2(q.dx, -q.dz)
+      post.castShadow = true
+      g.add(post)
+      path.at(s0 + SEG, e)
+      // Only to a pole that is there: no wire ends in the air.
+      if (b && long === SEG)
+        for (const w of [-0.95, 0, 0.95])
+          for (let i = 0; i < 8; i++)
+            for (const t of [i / 8, (i + 1) / 8])
+              L.push(
+                lerp(a.x - q.dz * w, b.x - e.dz * w, t),
+                lerp(a.y, b.y, t) + H - 0.1 - 3 * t * (1 - t),
+                lerp(a.z + q.dx * w, b.z + e.dx * w, t),
+              )
+    }
+    if (posts.length) {
+      const all = new THREE.InstancedMesh(this.gPost, this.mats.wood, posts.length)
+      posts.forEach((m, i) => all.setMatrixAt(i, m))
+      all.castShadow = true
+      g.add(all)
+    }
+    if (L.length) g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(L, 3)), this.mats.wire))
     g.position.set(o.x, o.y, o.z)
     return g
   }
 
+  /** The mile signs on the rider's way, one new one in a picture at most. The ride counts its own miles, also where it comes back over the same road. Returns how many are missing. */
+  private postMiles(): number {
+    const { path, s } = this,
+      [back, ahead] = this.reach.road,
+      near = Math.floor((s - path.start) / MILE_M),
+      want = [near, near + 1, near - 1, near + 2].filter((m) => {
+        const at = path.fromRide(m * MILE_M)
+        return m > 0 && at > s - back && at < s + ahead && (path.loop || path.finish === null || at < path.finish)
+      })
+    for (const [m, o] of this.signs)
+      if (!want.includes(m)) {
+        this.scene.remove(o)
+        o.traverse((c) => this.release(c))
+        this.signs.delete(m)
+      }
+    const missing = want.filter((m) => !this.signs.has(m))
+    if (!missing.length) return 0
+    const q = path.at(path.fromRide(missing[0] * MILE_M)),
+      // On the right, unless there is road there.
+      off = this.land.near(q.x - q.dz * 5.6, q.z + q.dx * 5.6).d < 4.4 ? -5.6 : 5.6,
+      x = q.x - q.dz * off,
+      z = q.z + q.dx * off,
+      o = this.sign(missing[0], new THREE.Vector3(x, this.land.height(x, z, 4), z), q)
+    this.scene.add(o)
+    this.signs.set(missing[0], o)
+    return missing.length - 1
+  }
   private sign(mile: number, at: THREE.Vector3, q: RoadPoint) {
     const c = document.createElement('canvas')
     c.width = 128
@@ -1047,11 +1135,13 @@ export class World {
     t.anisotropy = 4
     const g = new THREE.Group(),
       post = new THREE.Mesh(this.gSignPost, this.mats.wood),
+      // From behind it is a plain board, not the number the wrong way round.
+      back = new THREE.Mesh(this.gSignBack, this.mats.wood),
       b = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.9), this.mat({ map: t, side: THREE.DoubleSide }))
     post.position.y = 0.9
-    b.position.set(0, 1.85, 0)
-    g.add(post, b)
-    b.position.z = 0.05
+    back.position.set(0, 1.85, 0.05)
+    b.position.set(0, 1.85, 0.08)
+    g.add(post, back, b)
     g.position.copy(at)
     g.rotation.y = Math.atan2(-q.dx, -q.dz)
     post.castShadow = b.castShadow = true
@@ -1071,7 +1161,7 @@ export class World {
       c: Rgb = [0, 0, 0]
     const m = new THREE.InstancedMesh(this.gTuft, this.mats.grass, n),
       f = new THREE.InstancedMesh(this.gFlower, this.mats.flower, 45),
-      o = path.at(s0)
+      o = path.at(s0 + GRASS_SEG / 2)
     m.receiveShadow = f.receiveShadow = true
     const tints = (m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)),
       heads = (f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(135), 3))
@@ -1091,10 +1181,11 @@ export class World {
         r1 = R(),
         r2 = R(),
         r3 = R()
+      if (this.again(s)) continue
       path.at(s, q)
       const x = q.x - q.dz * off * side,
         z = q.z + q.dx * off * side
-      if (off > 12 && land.near(x, z).d < 4.3) continue
+      if (land.near(x, z).d < 4.2) continue
       const h = land.height(x, z, 4)
       if (land.wet(x, z, h)) continue
       const thick = 0.55 + 0.75 * ss(-0.35, 0.3, noise(x / 5, z / 5)),
@@ -1179,7 +1270,37 @@ export class World {
     }
   }
 
-  /** Keeps a sliding window of road and grass around the rider. */
+  /** The pieces of road of this size to draw, the nearest first: what the rider's way goes over, from so far behind to so far ahead. Of the road itself also other stretches as close as that. */
+  private around(size: number, back: number, ahead: number): Set<number> {
+    const { loop, n, woven } = this.path,
+      here = Math.round(this.s / STEP_M),
+      per = size / STEP_M,
+      want = new Set<number>()
+    for (let m = 0; m * STEP_M <= Math.max(back, ahead); m++)
+      for (const p of [here + m, here - m]) {
+        if ((p - here) * STEP_M > ahead || (here - p) * STEP_M > back || (!loop && (p < 0 || p > n - 2))) continue
+        const q = loop ? ((p % (n - 1)) + n - 1) % (n - 1) : p,
+          on = woven ? woven.twin[q] : -1
+        want.add(Math.floor((on < 0 ? q : on) / per))
+      }
+    if (size !== SEG) return want
+    const { x, z } = this.cam,
+      close = this.pieces.filter((p) => Math.hypot(p.x - x, p.z - z) < ahead)
+    close.sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))
+    for (const p of close) if (want.size < MOST_SEGS) want.add(p.k)
+    return want
+  }
+  /** What `around` said last, and where the rider was. */
+  private readonly wanted = new Map<Map<number, THREE.Group>, { at: string; list: Set<number> }>()
+  /** There is detailed land under this piece of road. Before that there is only the coarse land far off, and that may lie over it. */
+  private landed(k: number): boolean {
+    return [0, SEG].every((m) => {
+      const q = this.path.at(k * SEG + m, this.spare)
+      return this.chunks.has(`${Math.floor(q.x / CHUNK)},${Math.floor(q.z / CHUNK)}`)
+    })
+  }
+
+  /** Keeps the pieces of road, or of grass, that are around the rider, and no others. */
   private slide(
     map: Map<number, THREE.Group>,
     size: number,
@@ -1189,35 +1310,27 @@ export class World {
     build: ((k: number) => THREE.Group) | null,
     limit = 0,
   ) {
-    const k0 = Math.floor((this.s - back) / size),
-      k1 = Math.floor((this.s + ahead) / size),
-      max = Math.floor(this.path.len / size)
-    let left = 0,
-      made = 0
-    const want = new Set<number>(),
-      now = Math.floor(this.s / size)
-    for (let k = k0; k <= k1; k++) if (this.path.loop || (k >= 0 && k <= max)) want.add(k)
+    const at = [Math.round(this.s / STEP_M), back, ahead].join()
+    let known = this.wanted.get(map)
+    if (known?.at !== at) this.wanted.set(map, (known = { at, list: this.around(size, back, ahead) }))
+    const want = known.list
     for (const [k, o] of map)
       if (!want.has(k)) {
         this.scene.remove(o)
         o.traverse((m) => this.release(m))
         map.delete(k)
       }
-    const near = [...want].sort((a, b) => Math.abs(a - now) - Math.abs(b - now))
+    const missing = [...want].filter((k) => !map.has(k) && (size !== SEG || this.landed(k)))
     if (!build) {
-      this.missing = near.filter((k) => !map.has(k))
-      return this.missing.length
+      this.missing = missing
+      return missing.length
     }
-    for (const k of near)
-      if (!map.has(k)) {
-        if (made < limit) {
-          const o = build.call(this, k)
-          this.scene.add(o)
-          map.set(k, o)
-          made++
-        } else left++
-      }
-    return left
+    for (const k of missing.slice(0, limit)) {
+      const o = build.call(this, k)
+      this.scene.add(o)
+      map.set(k, o)
+    }
+    return Math.max(0, missing.length - limit)
   }
 
   /** Land out to 6 km on a coarse grid, rebuilt a few rows a frame as the rider moves. */
@@ -1309,9 +1422,31 @@ export class World {
     return 0
   }
 
+  /**
+   * The far land runs on under the detailed land, lower than the lowest place of it. So none of it ever shows through,
+   * and there is no gap where the two meet. Each corner of it is a corner of four squares of the detailed land.
+   */
+  private tuck() {
+    if (this.farAt.x > 1e8) return
+    this.farLoose = false
+    const W = FAR_N + 1,
+      p = this.far.geometry.getAttribute('position') as THREE.BufferAttribute,
+      a0 = FAR_N / 2 - this.farAt.x / CHUNK,
+      b0 = FAR_N / 2 - this.farAt.z / CHUNK
+    for (let q = 0; q < W * W; q++) p.setY(q, this.farTop[q])
+    for (const c of this.chunks.values())
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const a = c.i + i + a0,
+          b = c.j + j + b0,
+          q = b * W + a
+        if (a >= 0 && a < W && b >= 0 && b < W) p.setY(q, Math.min(p.getY(q), c.low - TUCK_M))
+      }
+    p.needsUpdate = true
+  }
+
   private updateFar(budget: number) {
     const W = FAR_N + 1
-    const st = FAR_STEP
+    const st = CHUNK
     const t0 = performance.now()
     if (this.farRow < 0) {
       const gx = Math.round(this.cam.x / st) * st
@@ -1342,8 +1477,7 @@ export class World {
         const gx = (H[a < FAR_N ? q + 1 : q] - H[a ? q - 1 : q]) / (2 * st)
         const gz = (H[b < FAR_N ? q + W : q] - H[b ? q - W : q]) / (2 * st)
         const l = Math.hypot(gx, 1, gz)
-        // Under the detailed land it sits lower, so it never pokes through.
-        S.position.setXYZ(q, x - cx, h - (Math.hypot(x - cx, z - cz) < 1080 ? 34 : 0), z - cz)
+        S.position.setXYZ(q, x - cx, h, z - cz)
         S.normal.setXYZ(q, -gx / l, 1 / l, -gz / l)
         this.land.color(x, z, h, 1 - 1 / l, c, true)
         S.color.setXYZ(q, c[0], c[1], c[2])
@@ -1357,6 +1491,8 @@ export class World {
     }
     this.far.position.set(cx, 0, cz)
     this.farAt = this.farNext
+    this.farTop.set(H)
+    this.tuck()
     this.farRow = -1
     return 0
   }
@@ -1374,13 +1510,13 @@ export class World {
     this.light()
     this.U.uMistK.value.z = this.mistBase()
     this.sunAz ??= Math.atan2(this.U.uSun.value.z, this.U.uSun.value.x)
-    this.steer(s, 0, 0)
+    this.director.snap()
     this.moveTo(s, 0, 0, true)
     let total = 0
     for (;;) {
       const all = this.updateChunks(24),
         a = hurry ? this.inSight() : all,
-        b = this.slide(this.segs, SEG, ...this.reach.road, this.buildSeg, 3),
+        b = this.slide(this.segs, SEG, ...this.reach.road, this.buildSeg, 3) + this.postMiles(),
         c = this.slide(this.grass, GRASS_SEG, ...this.reach.grass, this.buildGrass, 1),
         d = this.updateFar(14) * 30 + this.updateRange(14) * 40,
         left = a + b + c * 3 + d
@@ -1401,23 +1537,6 @@ export class World {
     return (this.path.height(s + 45) - this.path.height(s - 10)) / 55
   }
 
-  /** Asks the director for the next view, from the road around s. */
-  private steer(s: number, v: number, dt: number) {
-    let top = -1,
-      to = 1e9
-    const { loop, len, finish } = this.path
-    const line = finish !== null && s < finish && s > finish - 220
-    if (loop) s = ((s % len) + len) % len
-    this.tops.forEach((t, i) => {
-      if (Math.abs(t - s) < Math.abs(to)) {
-        to = t - s
-        top = i
-      }
-    })
-    this.director.step(dt, v > 0.5, this.gradeAt(s), to, top, this.style === 'night', line, this.weather.air.over > 12)
-    if (dt === 0) this.director.snap()
-  }
-
   private moveTo(s: number, v: number, dt: number, snap = false, sway = 0) {
     this.s = s
     const P = this.path.at(s, this.here),
@@ -1429,28 +1548,37 @@ export class World {
     this.cam.x = x
     this.cam.z = z
     this.cam.y = P.y
+    this.bend = P.dx * a.dz - P.dz * a.dx
     // The camera rides the same road, so it follows bends and hills instead of cutting across them.
     const along = -D.r * Math.cos(D.turn),
       right = RIDE_SIDE + D.r * Math.sin(D.turn),
       fall = this.director.falling
     this.path.at(s + along, q)
+    // Where the road is drawn a little shorter than it is, it stays further back along it. So it is always as far from the rider.
+    this.path.at(s + along * clamp(Math.abs(along) / (Math.hypot(q.x - P.x, q.z - P.z) || 1), 0.7, 1.6), q)
     const eye = this.V.set(q.x - q.dz * right, q.y + D.up, q.z + q.dx * right)
     eye.y = Math.max(eye.y, this.land.height(eye.x, eye.z, 4) + 0.7)
-    // It looks a little into the bend, and half levels itself: a climb stands up in front of the rider, a descent drops away.
-    const front = Math.cos(D.yaw)
-    this.path.at(s + 9 * front, q)
-    const slope = clamp((this.path.ele(s + 14) - this.path.ele(s - 6)) / 20, -0.3, 0.3),
-      c = Math.cos(D.yaw),
-      n = Math.sin(D.yaw),
-      way = this.S.set(q.dx * c - q.dz * n, D.pitch + slope * front * (0.775 - 0.225 * front), q.dz * c + q.dx * n)
-    if (snap) this.look.copy(way)
-    else this.look.lerp(way, 1 - Math.exp(-dt * 5))
+    // It aims by the rider, so they keep their place in the picture in every bend. Then it turns a few degrees further,
+    // to see where the road goes, and tips with the hill, but less: a climb still stands up in front of the rider.
+    const front = Math.cos(D.yaw),
+      o = this.path.at(s + LOOK_AHEAD, this.ahead),
+      off = Math.atan2(P.dx * (o.z - P.z) - P.dz * (o.x - P.x), P.dx * (o.x - P.x) + P.dz * (o.z - P.z)),
+      into = LEAN_IN * Math.tanh(off / (1.5 * LEAN_IN)) * Math.max(0, front) * Math.min(1, this.camera.aspect / 1.6),
+      tilt = clamp((this.path.ele(s + 14) - this.path.ele(s - 6)) / 20, -0.3, 0.3) * front * (0.85 - 0.15 * front),
+      k = snap ? 1 : 1 - Math.exp(-dt * 2.5)
+    this.aim.into += (into - this.aim.into) * k
+    this.aim.tilt += (tilt - this.aim.tilt) * k
+    const l = Math.hypot(x - eye.x, z - eye.z),
+      dx = (x - eye.x) / l,
+      dz = (z - eye.z) / l,
+      c = Math.cos(D.turn + D.yaw + this.aim.into),
+      n = Math.sin(D.turn + D.yaw + this.aim.into)
+    this.look.set(dx * c - dz * n, D.pitch + this.aim.tilt, dz * c + dx * n)
     if (fall > 0) {
       eye.x -= P.dx * 150 * fall
       eye.z -= P.dz * 150 * fall
       eye.y += 190 * fall
     }
-    this.bend = P.dx * a.dz - P.dz * a.dx
     this.lean = snap ? 0 : lerp(this.lean, clamp(this.bend * v * 0.06, -0.3, 0.3), 1 - Math.exp(-dt * 2))
     this.camera.position.copy(eye)
     this.camera.position.y += Math.abs(sway) * 0.004
@@ -1460,10 +1588,8 @@ export class World {
     const L = this.S.copy(this.look).normalize()
     if (fall > 0) L.lerp(this.look2.set(x, P.y + 1.2, z).sub(eye).normalize(), Math.min(1, fall * 3)).normalize()
     this.camera.lookAt(eye.x + L.x, eye.y + L.y, eye.z + L.z)
-    // Speed opens the picture up a little.
-    const fov = D.fov + clamp(v - 8, 0, 10) * 0.7
-    if (Math.abs(this.camera.fov - fov) > 0.01) {
-      this.camera.fov = fov
+    if (Math.abs(this.camera.fov - D.fov) > 0.01) {
+      this.camera.fov = D.fov
       this.camera.updateProjectionMatrix()
     }
     this.seat(s)
@@ -1483,7 +1609,7 @@ export class World {
 
   /** One picture. s: meters along the road, v: m/s, dt and time: seconds, sway: -1 to 1, the bike's rock with the pedals. phase: the crank's turn, radians. */
   frame(s: number, v: number, dt: number, time: number, sway: number, phase = 0) {
-    if (dt > 0) this.steer(s, v, dt)
+    if (dt > 0) this.director.step(dt)
     this.moveTo(s, v, dt, false, sway)
     const U = this.U,
       h = this.here
@@ -1509,14 +1635,15 @@ export class World {
     U.uZone.value.lerp(this.zone, 1 - Math.exp(-dt * 3))
     for (const m of this.marks) m.visible = m.children[0].position.distanceTo(this.camera.position) < 2500
     this.slide(this.segs, SEG, ...this.reach.road, this.buildSeg, 1)
+    this.postMiles()
     this.plant()
     // Not while the clock stands still: that is somebody timing a picture.
     if (dt > 0) this.updateChunks(2)
     if (!this.updateFar(1)) this.updateRange(1)
     this.placeTrees()
-    for (const [k, g] of this.grass) {
+    for (const g of this.grass.values()) {
       const m = g.children[0] as THREE.InstancedMesh,
-        d = Math.abs((k + 0.5) * GRASS_SEG - s)
+        d = Math.hypot(g.position.x - this.cam.x, g.position.z - this.cam.z)
       m.count = Math.floor(m.userData.n * clamp(1.15 - d / 75, 0.1, 1))
       m.geometry = d < THIN_GRASS_M ? this.gTuft : this.gTuftFar
     }

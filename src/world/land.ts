@@ -7,6 +7,14 @@ import type { RealGround } from '../lib/map/aroundCourse'
 const CELL = 60,
   REACH = 120,
   NODE = 160
+/** Where the road passes twice, or bends sharply, the land minds all of it up to this far off, meters. */
+const LEG_M = 60
+/** From the lower of the two it rises this steeply at most, rise over run. */
+const BANK = 0.8
+/** Pieces of road it can mind at once. */
+const MOST_PIECES = 128
+/** Two places on the road further apart than this, in points, are two stretches. */
+const APART = 8
 
 interface Lake {
   x: number
@@ -37,18 +45,28 @@ function treeline(lat: number): number {
 export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
   const floor = path.e.reduce((a, b) => Math.min(a, b), 1e9)
   const { x: PX, z: PZ, e: PE, n } = path
+  /** Meters along the road as it lies there, at each point. */
+  const S = new Float64Array(n)
+  for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(PX[i] - PX[i - 1], PZ[i] - PZ[i - 1])
   const cells = new Map<number, number[]>()
   const key = (i: number, j: number) => i * 73856093 + j
   for (let i = 0; i < n; i += 2) {
+    // Here the course goes over road that is there already.
+    if (path.woven && path.woven.twin[i] >= 0) continue
     const k = key(Math.floor(PX[i] / CELL), Math.floor(PZ[i] / CELL))
     const cell = cells.get(k)
     if (cell) cell.push(i)
     else cells.set(k, [i])
   }
 
-  /** The road a place in this square can be near: the points in it and in the two squares around it on every side. Null: none. Gathered once for each square, because the land asks a hundred thousand times. */
-  const nearby = new Map<number, Int32Array | null>()
-  function gather(ci: number, cj: number): Int32Array | null {
+  /** The road a place in this square can be near: the points in it and in the two squares around it on every side, in order. `twice`: it may pass more than once. Null: none. Gathered once for each square, because the land asks a hundred thousand times. */
+  interface Nearby {
+    at: Int32Array
+    twice: boolean
+  }
+  const nearby = new Map<number, Nearby | null>()
+  let most = 0
+  function gather(ci: number, cj: number): Nearby | null {
     const k = key(ci, cj)
     const had = nearby.get(k)
     if (had !== undefined) return had
@@ -56,26 +74,54 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     if (nearby.size > 30_000) nearby.clear()
     const all: number[] = []
     for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) for (const p of cells.get(key(i, j)) ?? []) all.push(p)
-    const found = all.length ? Int32Array.from(all) : null
+    const at = Int32Array.from(all).sort()
+    // Twice: it leaves and comes back, or it is a good deal longer than the way across.
+    let twice = false
+    for (let a = 1, first = 0; a <= at.length && !twice; a++) {
+      if (a < at.length && at[a] - at[a - 1] === 2) continue
+      const p = at[first],
+        q = at[a - 1]
+      twice = first > 0 || S[q] - S[p] > 1.15 * Math.hypot(PX[q] - PX[p], PZ[q] - PZ[p]) + 25
+      first = a
+    }
+    const found = at.length ? { at, twice } : null
     nearby.set(k, found)
+    if (at.length > most) D2 = new Float64Array((most = at.length * 2))
     return found
   }
 
   /** Nearest road within REACH: distance, height there, and a soft average for further out. For the place asked about last. */
-  const N = { x: NaN, z: NaN, d: 1e9, e: 0, soft: 0 }
+  const N = {
+    x: NaN,
+    z: NaN,
+    d: 1e9,
+    e: 0,
+    soft: 0,
+    /** Which point of the road that is, with a fraction. */
+    i: 0,
+    /** How far off the next stretch of road is that does not simply lead on from there: another one, or the other arm of a bend. */
+    next: 1e9,
+    /** How many pieces of road are listed in P. */
+    pieces: 0,
+  }
+  /** All the road within LEG_M of that place in pieces of 10 m, where there is more than one stretch: how far off each is, and how high the land beside it may be. */
+  const P = { d: new Float64Array(MOST_PIECES), e: new Float64Array(MOST_PIECES) }
+  let D2 = new Float64Array(0)
   function near(x: number, z: number) {
     if (x === N.x && z === N.z) return N
     N.x = x
     N.z = z
-    N.d = 1e9
-    const all = gather(Math.floor(x / CELL), Math.floor(z / CELL))
-    if (!all) return N
+    N.d = N.next = 1e9
+    N.pieces = 0
+    const here = gather(Math.floor(x / CELL), Math.floor(z / CELL))
+    if (!here) return N
+    const { at: all, twice } = here
     let best = 1e18,
       bi = -1
     for (let a = 0; a < all.length; a++) {
       const dx = PX[all[a]] - x,
         dz = PZ[all[a]] - z,
-        d2 = dx * dx + dz * dz
+        d2 = (D2[a] = dx * dx + dz * dz)
       if (d2 < best) {
         best = d2
         bi = all[a]
@@ -85,15 +131,14 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     let sw = 0,
       se = 0
     for (let a = 0; a < all.length; a++) {
-      const k = all[a],
-        dx = PX[k] - x,
-        dz = PZ[k] - z,
-        d2 = dx * dx + dz * dz,
-        w = 1 / ((d2 + 9) * (d2 + 9))
+      const w = 1 / ((D2[a] + 9) * (D2[a] + 9))
       sw += w
-      se += w * PE[k]
+      se += w * PE[all[a]]
     }
+    N.soft = se / sw
     best = 1e18
+    let px = 0,
+      pz = 0
     for (let k = Math.max(0, bi - 3); k < Math.min(n - 1, bi + 3); k++) {
       const ax = PX[k],
         az = PZ[k],
@@ -106,13 +151,66 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
       if (d2 < best) {
         best = d2
         N.e = lerp(PE[k], PE[k + 1], t)
+        N.i = k + t
+        px = x + dx
+        pz = z + dz
       }
     }
     N.d = Math.sqrt(best)
-    N.soft = se / sw
+    if (twice && N.d < LEG_M) pieces(all, x, z, px, pz)
     return N
   }
+  /** Lists the road around (x, z). The closest place on it is (px, pz). */
+  function pieces(all: Int32Array, x: number, z: number, px: number, pz: number): void {
+    const k = Math.min(n - 2, Math.floor(N.i)),
+      ux = PX[k + 1] - PX[k],
+      uz = PZ[k + 1] - PZ[k],
+      // Uphill along the road here, for each meter east and south.
+      up = (PE[k + 1] - PE[k]) / (ux * ux + uz * uz || 1),
+      from = lerp(S[k], S[k + 1], N.i - k)
+    for (let a = 0; a < all.length - 1 && N.pieces < MOST_PIECES; a++) {
+      const i = all[a],
+        j = all[a + 1]
+      if (j - i !== 2 || Math.min(D2[a], D2[a + 1]) > LEG_M * LEG_M) continue
+      const bx = PX[j] - PX[i],
+        bz = PZ[j] - PZ[i],
+        t = clamp(((x - PX[i]) * bx + (z - PZ[i]) * bz) / (bx * bx + bz * bz || 1), 0, 1),
+        qx = PX[i] + bx * t,
+        qz = PZ[i] + bz * t,
+        d = Math.hypot(qx - x, qz - z)
+      if (d > LEG_M) continue
+      // The same stretch goes straight there. On another one it is a far longer ride than it is across.
+      const along = Math.abs(lerp(S[i], S[j], t) - from),
+        ride = path.loop ? Math.min(along, S[n - 1] - along) : along,
+        other = ride < 8 ? 0 : ss(0.03, 0.2, 1 - Math.hypot(qx - px, qz - pz) / ride)
+      N.next = Math.min(N.next, d / Math.max(other, 1e-3))
+      P.d[N.pieces] = d
+      // Downhill on the same stretch the land goes down with the road by itself.
+      P.e[N.pieces++] = lerp(PE[i], PE[j], t) + (1 - other) * Math.max(0, -up * ((qx - px) * ux + (qz - pz) * uz))
+    }
+  }
+  /** How far a place is from any other stretch of road than the one around point i. */
+  function other(x: number, z: number, i: number): number {
+    near(x, z)
+    const gap = Math.abs(N.i - i)
+    return Math.min(gap, path.loop ? n - 1 - gap : gap) > APART ? N.d : N.next
+  }
 
+  /** What the road asks of the land at the place asked about last, `flat` meters to each side: its own height there, and further out the middle of all the road around. */
+  function bed(flat: number): number {
+    // Between two stretches the middle is reached half way, or the land would have a step there.
+    const half = (N.d + N.next) / 2
+    return lerp(N.e, N.soft, ss(flat, half > flat + 1 ? Math.min(flat + 34, half) : flat + 34, N.d))
+  }
+  /** h, or less next to a lower piece of road: no land lies over that one, whatever the upper one asks. `low`: how far the land stays under a road. */
+  function clear(h: number, flat: number, low: number): number {
+    if (N.next > LEG_M) return h
+    for (let a = 0; a < N.pieces; a++) {
+      const far = ss(LEG_M * 0.6, LEG_M, Math.max(N.next, P.d[a]))
+      if (far < 1) h = Math.min(h, P.e[a] - low + (Math.max(0, P.d[a] - flat) * BANK) / (1 - far))
+    }
+    return h
+  }
   // Broad height far from the road: a weighted average of the whole course on a coarse grid, filled in as needed.
   const sparse: number[] = []
   for (let i = 0; i < n; i += Math.round(200 / STEP_M)) sparse.push(i)
@@ -244,8 +342,9 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     const h = path.lift(g.sea && there < 0 ? Math.max(there, -8) - 0.6 : there) + pull + 1.6 * noise(x / 38, z / 38) + 0.35 * noise(x / 7, z / 7)
     const r = near(x, z)
     if (r.d >= REACH) return h
-    const flat = 5.2 + res * 1.42
-    return lerp(lerp(r.e, r.soft, ss(flat, flat + 34, r.d)) - 0.22 - res * 0.035, h, ss(flat, REACH - 4, r.d))
+    const flat = 5.2 + res * 1.42,
+      low = 0.22 + res * 0.035
+    return clear(lerp(bed(flat) - low, h, ss(flat, REACH - 4, r.d)), flat, low)
   }
   const trees = real ? treeline(real.lat) : 0
   /** Too high for trees, or in the sea. h is as drawn. */
@@ -271,9 +370,10 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
       d = r.d
     if (d < REACH) {
       const flat = 5.2 + res * 1.42,
-        road = lerp(r.e, r.soft, ss(flat, flat + 34, d))
-      h = lerp(road - 0.22 - res * 0.035, h + (h - road > 0 ? 2 : -1) * ss(0, 30, d), ss(flat, REACH - 4, d))
-      h += 0.35 * noise(x / 7, z / 7) * ss(flat, flat + 10, d)
+        low = 0.22 + res * 0.035,
+        road = bed(flat)
+      h = lerp(road - low, h + (h - road > 0 ? 2 : -1) * ss(0, 30, d), ss(flat, REACH - 4, d))
+      h = clear(h + 0.35 * noise(x / 7, z / 7) * ss(flat, flat + 10, d), flat, low)
     } else h += 0.35 * noise(x / 7, z / 7)
     for (const L of lakesBy(x, z)) {
       const dl = Math.hypot(x - L.x, z - L.z) / (L.r * (1 + 0.28 * noise(x / 90, z / 90)))
@@ -326,5 +426,5 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
   /** Between a lake and the road: kept open so the water shows. */
   const view = (x: number, z: number) => lakesBy(x, z).some((L) => Math.hypot(x - L.x, z - L.z) < L.r * 1.75) && near(x, z).d < 90
 
-  return { floor, view, near, height, color, forest, lakes, wet, bare, sea, real: real !== null }
+  return { floor, view, near, other, height, color, forest, lakes, wet, bare, sea, real: real !== null }
 }

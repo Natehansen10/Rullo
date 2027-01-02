@@ -6,13 +6,59 @@ Asked for by Nate on Dec 22, 2026: a virtual world to ride through, with a clean
 
 The rules are "The riding world" in `DESIGN.md`.
 
+## One camera, one road (Jan 1, 2027)
+
+Nate asked for a road that is always right, with no land poking through it, one camera angle that does not change, and a world that comes up clear and quick. This section is right where it differs from the ones below.
+
+**The camera** (`src/world/camera.ts`) stays close behind the rider: about 5 m back, at one height and one angle, with one lens. It had nine places and moved between them by the road, the light and the workout. Two reasons to leave are left, and the rider asks for both: **B** looks back for a few seconds, and a shared ride waits at its start line seen from the front. In a bend it turns a few degrees to see where the road goes. On a hill it tips, but less than the road does, so a climb still stands up.
+
+| All six roads, end to end | Before | Now |
+| --- | --- | --- |
+| Times the camera moved to another place | 38 to 130 a road | 0 |
+| How far it was from the rider | 1.4 to 10.9 m | 4.9 to 6.2 m |
+| Lens, degrees | 50 to 63 | 50 |
+
+**The road** (`src/world/weave.ts`, `path.ts`, `land.ts`)
+
+- **A recording goes over the same road twice** on an out and back, and never on quite the same line. The world drew both, one through the other. Now each stretch is there once, and the way back rides on the way there. So does every lap and every hill repeat.
+- **A turn on the spot** becomes a small loop that a bike can ride round. A wrong turn and straight back out is left out, and so is the scribble a GPS makes while its rider stands still. The road around it makes up for the distance, a little at a time, so the rider never jumps.
+- **A recording that no road can be made of** is drawn as its own line, the way it was before.
+- **The land lies under every road,** also where one passes close above another. The coarse land far off runs on under the detailed land, lower than its lowest place, so it cannot show through.
+- **Tight bends are round.** A piece of road had a corner every 4 m. It has more of them where it turns.
+- **Fences, poles and grass keep off** a road that comes by again. No wire ends in the air.
+- **Only the world is changed.** Distance, grade, speed and what the trainer gets come from the course as it was. Models of a course (the ride setup, the planner, the ride's picture) show its own line.
+
+| Spots of road with land over them, all six roads | Before | Now |
+| --- | --- | --- |
+| Near the rider, the worst | 2.4 m deep | None |
+| Far off, the worst | 61 m deep | None |
+
+Every road was ridden from end to end at 150 m a look, and the shapes on the graphics card were compared: 13.8 million spots.
+
+Riders load their own roads too, so 88 made-up ones were ridden the same way: laps, zigzags, crossings, a spiral, and 70 random rides with the errors a GPS makes. 84 had no land on the road at all. Four had some, 1 to 27 cm deep: zigzags and spirals with no room between the turns, and rides whose heights were off by up to 6 m from one lap to the next. Of 1,500 random rides put through `makeRoad` alone, none made the rider jump; about 4 in 100 still have a steep bump or a tight corner somewhere, nearly all of them with a poor GPS.
+
+**A clear picture** (`src/world/detail.ts`, `post.ts`, `stage.ts`)
+
+- **The blurry level is gone.** When something else kept the graphics card busy, the world was drawn at 1067 x 600 and stretched over a 1920 x 1080 screen, and that was remembered for 3 days. Now there are four levels. The lower two take one sample a pixel and spend the time on more pixels: 1920 x 1080 and 1520 x 855 on that screen. The last pass smooths the edges. They take about as long as the old lowest one and look far clearer. The way it smooths is that of FXAA, by Timothy Lottes, written anew.
+- **It finds its way back up.** A ride starts timing at the last ride's level and goes either way. In a ride it goes up a level when the graphics card has far more time than the picture takes for 10 seconds, and never to a level that was too slow.
+- **The crowd at the line,** 350 to 420 people, was drawn in full twice a picture, in sight or not. Now only the ones in sight are, and as plain shapes far off.
+- **Trees stand where the camera looks,** not where the road goes. Hills were bare when the rider looked back.
+- **Cloud needs a climb.** A road that only runs down a valley (Murdock Canal) had one too.
+- **No 3D in this browser?** Every page asked that first and stood still for the answer: 10 to 20 ms in a browser that is open already, 2.5 s in one that has just started. Now the world finds out when it opens. The rider gets Numbers, as before, and now is told why.
+
+It opens as fast as before, not faster.
+
+**Not checked:** a real ride on the Kickr. Timings are from a laptop whose graphics card was busy with another program the whole time, so they were only compared with the old world in the same minutes.
+
+**Undo:** revert the pull request. Nothing saved changes.
+
 ## Worth sharing (Dec 24, 2026)
 
 Nate asked for a world people record and send to a friend. He saw three directions as real frames and picked two: **Golden hour by day and Night lines after dark, by the time where the rider is.** A third, a screen-printed poster, is out. It is built in steps he can ride one at a time.
 
 | Step | What | State |
 | --- | --- | --- |
-| 1 | Day and night by the clock. The rider and bike, a camera that reacts to the road, rings and a trail of light at night, a sign and flags at each summit, the new layout, the fps readout | Built, ride test pending |
+| 1 | Day and night by the clock. The rider and bike, a camera that reacts to the road (until Jan 1, 2027), rings and a trail of light at night, a sign and flags at each summit, the new layout, the fps readout | Built, ride test pending |
 | 2 | The big moments: rain and cloud on a big climb, a sea of clouds at the top, a finish line with a crowd, confetti and, at night, fireworks | Built, ride test pending |
 | 3 | Your past rides as ghost riders on the road, and a shorter loading screen | Built, ride test pending |
 | 4 | Landmarks, and light that changes over the ride | Not started |
@@ -42,7 +88,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 
 **Decisions in step 2** (`src/world/weather.ts`, `party.ts`, `marks.ts`)
 
-- **The weather belongs to the hill, not to chance.** A course that climbs enough (110 m as drawn, about 210 real feet) gets a layer of cloud at a set height. Rain comes in under it while climbing, the rider goes through it, and the top stands above it. A flatter course stays clear, so the clouds mean something.
+- **The weather belongs to the hill, not to chance.** A course that climbs enough (110 m as drawn, about 210 real feet, from a low place to a high one after it) gets a layer of cloud at a set height. Rain comes in under it while climbing, the rider goes through it, and the top stands above it. A flatter course stays clear, so the clouds mean something.
 - **Every course has a finish.** A loop has it where the ride began. A course that ends somewhere else gets about a mile of flat road after the line, so the world rolls on.
 - **Finishing a workout sets off the confetti too,** wherever the rider is.
 - **Reduced motion:** no rain, confetti or fireworks. The tape still breaks and the camera stays behind the rider.
@@ -55,7 +101,6 @@ Nate asked for a world people record and send to a friend. He saw three directio
 - **One ring a turn of the pedals.** One a leg is 3 a second at 90 rpm, which is where flicker starts to be a problem for some people.
 - **The trail holds about 15 miles.** Past that the oldest half goes.
 - **The first world's three lights are gone** (golden, midday, dusk). A saved one reads as By the clock.
-- **The picture starts at 2560 x 1440 at most,** and steps down under 48 frames a second.
 
 **For other pages:** `dayOrNight()` and `onDaylight()` in `src/lib/daylight.ts`; `new World(canvas, road, 'day' | 'night')`; `stage.drop()` brings the camera down from the sky at the start of a ride.
 
@@ -64,7 +109,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 **Ride test**
 
 1. Press P. What do the lines say on the flat, in the rain, and at the summit?
-2. Ride Test Hills with a VO2 workout after dark. When the first hard interval ends, the camera should swing round to show your light on the road.
+2. Ride Test Hills with a VO2 workout after dark. When the first hard interval ends, press B to see your light on the road.
 3. Can you read power and target from the saddle the whole time?
 4. Ride over the finish line, and finish a workout. Is the party too much, too little or right?
 5. Press B whenever you like. Is 9 seconds of looking back right?
@@ -97,13 +142,13 @@ The rest of this file is the first world, as built on Dec 22. Where the two diff
 | What | Where |
 | --- | --- |
 | The screen: numbers, timeline, board, buttons | `src/components/RideWorld.tsx`, `src/styles/world.css` |
-| World or Numbers, whether this computer can draw it | `src/lib/rideView.ts` (`ww.rideView`, per rider and in a backup) |
+| World or Numbers | `src/lib/rideView.ts` (`ww.rideView`, per rider and in a backup) |
 | Day or night | `src/lib/daylight.ts` (`ww.worldLight`, per rider and in a backup) |
 | The rider and bike (`docs/rider-figure.md`) | `src/world/body.ts`, `figure/`; `rider.ts` is the plain one that stands in |
 | The camera, the summit | `src/world/camera.ts`, `marks.ts` |
 | The two looks, bloom and tone | `src/world/looks.ts`, `post.ts` |
 | Past rides on this course, and their ghosts | `src/lib/chase.ts`, `src/world/ghosts.ts` |
-| The road from a course | `src/world/path.ts` |
+| The road from a course, every stretch of it once | `src/world/path.ts`, `weave.ts` |
 | Land, plants, light, drawing | `src/world/land.ts`, `noise.ts`, `plants.ts`, `world.ts` |
 | From one reading a second to smooth movement | `src/world/follow.ts` |
 | The canvas, its frame loop, drawing size | `src/world/stage.ts` |
@@ -117,9 +162,9 @@ Nothing sent to the trainer changed: `ble.ts`, `ftms.ts`, `heartRate.ts`, `recor
 - **A new dependency: three.js** (MIT). It is a separate file (about 150 kB compressed) that loads the first time the world is shown. Nothing is fetched from anywhere else.
 - **The world plays about 1.6 readings behind the numbers.** The trainer reports about once a second. Playing slightly behind lets the road move smoothly and never past a reading that has arrived.
 - **It never rolls backward.** An auto-pause takes back a few feet of distance. The world holds its place and lets the ride catch up.
-- **It looks after slow computers.** There are five levels of detail (`src/world/detail.ts`). Behind the loading screen it draws real frames, times them, and keeps the most detail that fits. If the ride still runs under 50 frames a second for 6 seconds it goes one level down and stays there; it never goes back up mid ride, because a picture that keeps changing looks worse than a plainer one. The lower level is remembered on that computer for 3 days (`ww.world-detail`, about the computer, so not a rider's key). When the browser times the graphics card (`src/world/timer.ts`) and the card has time to spare, the level is left alone: the browser is holding the frames back, usually to save battery. Under 18 frames a second at the last level it says Numbers may be better. If it cannot draw at all, the Ride tab shows Numbers and says why.
+- **It looks after slow computers.** There are four levels of detail (`src/world/detail.ts`). Behind the loading screen it draws real frames, times them, and keeps the most detail that fits. If the ride still runs under 50 frames a second for 6 seconds it goes one level down, and that level is not tried again at the start of a ride for 3 days (`ww.world-detail`, about the computer, so not a rider's key). It goes up in a ride only when the graphics card has far more time than it needs, because a picture that keeps changing looks worse than a plainer one. When the browser times the graphics card (`src/world/timer.ts`) and the card has time to spare, the level is left alone: the browser is holding the frames back, usually to save battery. Under 18 frames a second at the last level it says Numbers may be better. If it cannot draw at all, the Ride tab shows Numbers and says why.
 - **No frame does a big job.** Grass ahead is planted a little every frame, and every shader is made ready before it is seen: what is in sight behind the loading screen (`World.warm`), the rest in the background just after (`World.warmNext`). Anything new in the world must be in the scene by then, and in `rare()` if it starts out of sight, or its first sight stops the picture.
-- **The loading screen waits for what is seen first, and for nothing else** (Dec 31, 2026). Shaders take longest, so all of them are asked for the moment the world is made (`World.rehearse`) and the graphics card works on them while the land is built. Land that is far off and out of the camera's sight is built in the first seconds of the ride. The level of detail is found in one step from how slow the first one was (`plainer` in `detail.ts`), not by trying them all. What it takes and how to measure it: `docs/loading.md`.
+- **The loading screen waits for what is seen first, and for nothing else** (Dec 31, 2026). Shaders take longest, so all of them are asked for the moment the world is made (`World.rehearse`) and the graphics card works on them while the land is built. Land that is far off and out of the camera's sight is built in the first seconds of the ride. The level of detail is found in one step from how slow the first one was (`fitting` in `detail.ts`), not by trying them all. What it takes and how to measure it: `docs/loading.md`.
 - **Something new on the road needs a stand-in in `kit`** (`world.ts`) if it has paint of its own. Its shader is then asked for with the others. Without one it still works, but the ride starts later.
 - **Nate's laptop is the one to make smooth:** Windows, Intel Core Ultra 7, Intel graphics, no Nvidia card. Before this work it read 34 and 25 fps, slowest 4 and 6 (Dec 24, 2026).
 - **Reduced motion** starts on Numbers. The rider can still choose World.

@@ -1081,7 +1081,7 @@ export default function App() {
     ),
     // On the world a notice stands where the trainer's control is: the rider can send it away.
     s.notice && <Notice title={s.notice} actions={s.phase === 'riding' && <Button onClick={() => ride.notify(null)}>Got it</Button>} />,
-    worldLost && <Notice title="The world stopped drawing">Your ride is not affected. These are the same live numbers. Reload the page after your ride to get the world back.</Notice>,
+    worldLost && <Notice title="The world can't be drawn right now">Your ride is not affected. These are the same live numbers. Reload the page after your ride to get the world back. If it stays away, turn on graphics acceleration in your browser's settings.</Notice>,
     s.pairing && (
       <PairingStep
         key={s.pairing}

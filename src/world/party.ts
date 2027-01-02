@@ -62,8 +62,8 @@ export class Party {
     this.group.position.set(o.x, o.y, o.z)
     const R = rng(Math.floor(s) + 3)
     this.shells.forEach((v, i) => {
-      // The first ones over the line, where the camera looks back; the rest over the road ahead.
-      const along = i < 10 ? -130 + R() * 110 : 230 + R() * 130
+      // Over the road ahead, and always as far ahead: the rider rolls on while they go off.
+      const along = 170 + i * 8 + R() * 130
       const side = (i % 2 ? 1 : -1) * (8 + R() * 52)
       this.path.at(s + along, q)
       v.set(q.x - q.dz * side - o.x, q.y - o.y + 26 + R() * 26, q.z + q.dx * side - o.z, time + 0.9 + i * SHELL_GAP + R() * 0.3)
