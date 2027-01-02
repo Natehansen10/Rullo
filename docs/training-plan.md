@@ -17,11 +17,12 @@ Only the answers, in `ww.plan` (a per-rider key in `RIDER_KEYS`, synced and back
 2. Every 4th week is lighter (60%).
 3. Two hard days a week at most, never back to back. None in the last 3 days. Short openers the day before the race.
 4. The longest free day is the long ride. In the race pace block it is ridden at race effort.
-5. Weeks start from what the rider rode in the last 4 weeks and grow about 8% a week, up to the time they have. No ride is longer than its day allows.
-6. An FTP test in the first days when the FTP is a guess, then no more often than every 4 weeks, in lighter weeks.
-7. A day is done when at least 60% of the planned time was ridden that day, whatever the workout. The plan is a guide.
-8. A missed hard ride moves to a later easy day in the same week when one fits. Nothing else is made up later. After an empty week the next one eases in (70%).
-9. Powers are shares of FTP, so a new FTP changes every ride ahead.
+5. Rides over 2 hours are only for the long day of a long race (up to 4 hours) or a half distance race (up to 3), when that day has the time. Each is at most a third longer than the longest so far. A 4 hour ride waits until the base weeks are over, and never comes two weeks in a row.
+6. Weeks start from what the rider rode in the last 4 weeks and grow about 8% a week, up to the time they have. No ride is longer than its day allows.
+7. An FTP test in the first days when the FTP is a guess, then no more often than every 4 weeks, in lighter weeks.
+8. A day is done when at least 60% of the planned time was ridden that day, whatever the workout. The plan is a guide.
+9. A missed hard ride moves to a later easy day in the same week when one fits. Nothing else is made up later. After an empty week the next one eases in (70%).
+10. Powers are shares of FTP, so a new FTP changes every ride ahead.
 
 Long rides go on the race's own road when Rullo has it, each from where the last ride on that road stopped ("race miles 27 to 54"). The miles ahead are an estimate at 66% of FTP. A race name that shares a word with a road picks that road; the rider can change it.
 
@@ -34,7 +35,7 @@ Long rides go on the race's own road when Rullo has it, each from where the last
 ## Limits
 
 - It is a plan made by rules, not a coach. It does not know about illness, injury, or runs and swims.
-- The longest workout in the app is 2 hours. For a full distance race that is short: long rides outside still matter.
+- The longest workout in the app is 4 hours. Long rides outside still matter for a full distance race.
 - It does not say how hard to ride the race itself. That is not started.
 - A ride counts only when it is saved in Rullo.
 
