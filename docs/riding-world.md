@@ -10,30 +10,36 @@ The rules are "The riding world" in `DESIGN.md`.
 
 Nate asked for a road that is always right, with no land poking through it, one camera angle that does not change, and a world that comes up clear and quick. This section is right where it differs from the ones below.
 
-**The camera** (`src/world/camera.ts`) stays close behind the rider: about 5 m back, at one height and one angle, with one lens. It had nine places and moved between them by the road, the light and the workout. Two reasons to leave are left, and the rider asks for both: **B** looks back for a few seconds, and a shared ride waits at its start line seen from the front. In a bend it turns a few degrees to see where the road goes. On a hill it tips, but less than the road does, so a climb still stands up.
+**The camera** (`src/world/camera.ts`) stays close behind the rider: 5.5 m off, at one height and one angle, with one lens. It had nine places and moved between them by the road, the light and the workout. Two reasons to leave are left, and the rider asks for both: **B** looks back for a few seconds, and a shared ride waits at its start line seen from the front. In a hairpin, and up or down a steep hill, it moves along the road until it is as far off as on a flat one. In a bend it turns a few degrees to see where the road goes. On a hill it tips, but less than the road does, so a climb still stands up.
 
-| All six roads, end to end | Before | Now |
+| All 16 roads, end to end | Before | Now |
 | --- | --- | --- |
-| Times the camera moved to another place | 38 to 130 a road | 0 |
-| How far it was from the rider | 1.4 to 10.9 m | 4.9 to 6.2 m |
+| Times the camera moved to another place (counted on six of them) | 38 to 130 a road | 0 |
+| How far it was from the rider | 1.4 to 10.9 m | 5.5 m |
 | Lens, degrees | 50 to 63 | 50 |
 
-**The road** (`src/world/weave.ts`, `path.ts`, `land.ts`)
+**The road** (`src/world/weave.ts`, `path.ts`, `land.ts`, `world.ts`, `marks.ts`)
 
 - **A recording goes over the same road twice** on an out and back, and never on quite the same line. The world drew both, one through the other. Now each stretch is there once, and the way back rides on the way there. So does every lap and every hill repeat.
 - **A turn on the spot** becomes a small loop that a bike can ride round. A wrong turn and straight back out is left out, and so is the scribble a GPS makes while its rider stands still. The road around it makes up for the distance, a little at a time, so the rider never jumps.
 - **A recording that no road can be made of** is drawn as its own line, the way it was before.
-- **The land lies under every road,** also where one passes close above another. The coarse land far off runs on under the detailed land, lower than its lowest place, so it cannot show through.
+- **Hairpins get room.** On three of the famous climbs the two arms of a hairpin were closer together than the road is wide, so the upper one hung over the lower one. They are moved apart: by up to 5 m on Sa Calobra, 7 m on the Stelvio and 11 m on Mont Ventoux. No other road that comes with Rullo moves.
+- **Crossings are at one height.** Where a ride crosses a road it was on before, the heights a bike computer saved for the two are often meters apart, so one road stood in the way of the other. Now the later one comes to the height of the earlier one, slowly, before and after. So does a stretch that runs onto another one from the side. Where they are more than 15 m apart as drawn it goes over, with walls and an underside.
+- **The land lies under every road,** also where one passes close above another, and in a steep bend. The ground is made of flat triangles, and one that lay across a steep bend rose over the road in it, so its corners stay lower there. The coarse land far off runs on under the detailed land, lower than its lowest place, so it cannot show through.
+- **A wall holds the road up** where the land beside it is lower: cut stone, and bare rock far down. Without it you looked in under the road. It goes well into the ground at every level of detail.
+- **Steep land has its grain on its face.** It was laid on from above, so it ran down the steep faces in stripes.
+- **Water keeps off.** Made-up land had lakes that could lie over a lower stretch of road, and the sea could lie over a coast road whose ride was saved some meters too low: the rider rode on open water. A lake is now only where all the road near it is higher, and the sea lies where the map has it.
 - **Tight bends are round.** A piece of road had a corner every 4 m. It has more of them where it turns.
-- **Fences, poles and grass keep off** a road that comes by again. No wire ends in the air.
+- **Both wheels stand on the road** (`tipAt` in `path.ts`), for the rider, a friend and the past rides. The bike was tipped as steep as the ride is, but a hairpin is drawn shorter than it is ridden, so steeper: the front wheel was up to 16 cm deep in it. Now it is under 1 cm.
+- **Nothing stands on a road** that comes by again: no fence, pole, grass, mile sign, barrier or spectator. No wire ends in the air. Where another road leaves no room for the towers of the finish arch, it stands a few meters before the line or after it. Anything new beside the road asks `land.toRoad` first.
 - **Only the world is changed.** Distance, grade, speed and what the trainer gets come from the course as it was. Models of a course (the ride setup, the planner, the ride's picture) show its own line.
 
-| Spots of road with land over them, all six roads | Before | Now |
+| Road with land over it, all 16 roads | Before | Now |
 | --- | --- | --- |
-| Near the rider, the worst | 2.4 m deep | None |
-| Far off, the worst | 61 m deep | None |
+| Near the rider | 13 roads, up to 15 m deep | None |
+| Far off | All 16, up to 61 m deep | None |
 
-Every road was ridden from end to end at 150 m a look, and the shapes on the graphics card were compared: 13.8 million spots.
+Every road was ridden from end to end at 150 m a look, and the shapes on the graphics card were compared: 34 million spots. A second check looked from the camera to the rider and to their lane ahead, 185,603 times: nothing was in the way.
 
 Riders load their own roads too, so 88 made-up ones were ridden the same way: laps, zigzags, crossings, a spiral, and 70 random rides with the errors a GPS makes. 84 had no land on the road at all. Four had some, 1 to 27 cm deep: zigzags and spirals with no room between the turns, and rides whose heights were off by up to 6 m from one lap to the next. Of 1,500 random rides put through `makeRoad` alone, none made the rider jump; about 4 in 100 still have a steep bump or a tight corner somewhere, nearly all of them with a poor GPS.
 

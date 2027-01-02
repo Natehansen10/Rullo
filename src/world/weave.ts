@@ -39,6 +39,10 @@ const REACH_M = 24
 /** Stretches closer than this touch, so they need one height, meters. Further apart in height than this, one goes over the other. */
 const TOUCH_M = 9.5
 const OVER_M = 15
+/** Closer than this the edge of one, with its bank, lies over the lane of the other, meters. */
+const LIES_M = 9
+/** Where one crosses another it is level with it this far to either side of its middle, meters. */
+const ACROSS_M = 7
 /** What two arms of hairpins need from middle to middle, meters, over how many points the road gives way to get it, and how far it goes at most. */
 const ROOM_M = 11.5
 const GIVE = 8
@@ -672,8 +676,9 @@ function pairs(x: Line, z: Line, twin: Line): Pair[] {
   let open: { from: number; on: number[]; off: number[] }[] = []
   const shut = (q: (typeof open)[number]) => {
     const [a, b] = [q.off[0], q.off[q.off.length - 1]]
-    const mid = q.off.length >> 1
-    const [j, k] = [q.from + mid, q.on[mid]]
+    // Where they are closest: further on one of them may have gone round its next bend already.
+    const close = q.off.reduce((m, d, i) => (Math.abs(d) < Math.abs(q.off[m]) ? i : m), 0)
+    const [j, k] = [q.from + close, q.on[close]]
     const [[ax, az], [bx, bz]] = [right(x, z, j), right(x, z, k)]
     // Apart at both ends, on the same side, and not so far over on the other one that it is no mistake of the GPS.
     if (a * b <= 0 || Math.min(Math.abs(a), Math.abs(b)) < 5 || q.off.some((d) => d * Math.sign(a) < -ROOM_M)) return
@@ -763,8 +768,8 @@ function part(x: Line, z: Line, twin: Line, loop: boolean): boolean {
   }
   return true
 }
-/** For every point that lies on no other, the closest stretch that was there before it: which point of that, or -1, and how far off. */
-function beside(x: Line, z: Line, twin: Line, loop: boolean): { by: Line; off: Line } {
+/** For every point after `from` that lies on no other, the closest stretch that was there before it: which point of that, or -1, and how far off. */
+function beside(x: Line, z: Line, twin: Line, loop: boolean, from = 0): { by: Line; off: Line } {
   const n = x.length
   const by = new Float64Array(n).fill(-1)
   const off = new Float64Array(n).fill(1e9)
@@ -772,7 +777,7 @@ function beside(x: Line, z: Line, twin: Line, loop: boolean): { by: Line; off: L
   const squares = new Squares(x, z)
   for (let j = 0, next = 0; j < n; j++) {
     for (; next < j && s[j] - s[next] > APART_M; next++) if (twin[next] < 0) squares.add(next)
-    if (twin[j] >= 0) continue
+    if (twin[j] >= 0 || j < from) continue
     let [best, least] = [-1, REACH_M]
     for (const k of squares.near(j)) {
       const d = Math.hypot(x[k] - x[j], z[k] - z[j])
@@ -783,8 +788,30 @@ function beside(x: Line, z: Line, twin: Line, loop: boolean): { by: Line; off: L
   return { by, off }
 }
 
-/** Brings stretches that meet to one height, the later one to that of the earlier one. The road rises or drops to it slowly, before and after. */
-function level(e: Line, twin: Line, by: Line, off: Line, loop: boolean): void {
+/** Where the ride after `from` crosses road that is there already: the point just before, how far on to the next one that is, and the place on the other. Not where a loop closes. */
+function crossings(x: Line, z: Line, twin: Line, loop: boolean, from: number): [number, number, number][] {
+  const n = x.length
+  const squares = new Squares(x, z)
+  const out: [number, number, number][] = []
+  for (let j = 6; j < n - 1; j++) {
+    if (twin[j - 6] < 0) squares.add(j - 6)
+    if ((twin[j] >= 0 && twin[j + 1] >= 0) || j < from) continue
+    const [ax, az] = [x[j + 1] - x[j], z[j + 1] - z[j]]
+    for (const q of squares.near(j)) {
+      if (loop && n - 1 - j + q < 12) continue
+      const [bx, bz] = [x[q + 1] - x[q], z[q + 1] - z[q]]
+      const [dx, dz] = [x[q] - x[j], z[q] - z[j]]
+      const turn = ax * bz - az * bx
+      const t = (dx * bz - dz * bx) / turn
+      const u = (dx * az - dz * ax) / turn
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) out.push([j, t, q + u])
+    }
+  }
+  return out
+}
+
+/** Brings stretches that meet to one height, the later one to that of the earlier one. The road rises or drops to it slowly, before and after. Up to `from` that is done. */
+function level(x: Line, z: Line, e: Line, twin: Line, by: Line, off: Line, loop: boolean, from = 0): void {
   const n = e.length
   const own = e.slice()
   const on = Float64Array.from(twin, (t, j) => (t >= 0 ? t : off[j] < TOUCH_M ? by[j] : -1))
@@ -795,35 +822,84 @@ function level(e: Line, twin: Line, by: Line, off: Line, loop: boolean): void {
     if (most > OVER_M) for (let j = a; j < b; j++) if (twin[j] < 0) on[j] = -1
   }
   if (loop && on[n - 1] < 0) on[n - 1] = 0
-  /** The next point that lies on another, for each. */
+  /** For the points that go across another one: which crossing that is. */
+  const meets = crossings(x, z, twin, loop, from)
+  const across = new Int32Array(n).fill(-1)
+  meets.forEach(([j, , f], c) => {
+    for (const way of [-1, 1])
+      for (let k = way < 0 ? j : j + 1, g = f; k >= from && k < n && Math.abs(k - j) < 14 && twin[k] < 0; k += way) {
+        const [at, far] = foot(x, z, x[k], z[k], g - 3, Math.min(g + 3, k - 5))
+        if (far > ACROSS_M) break
+        on[k] = g = at
+        across[k] = c
+      }
+  })
+  /** The next point that there is no way round, for each. */
   const firm = new Int32Array(n + 1).fill(n)
-  for (let j = n - 1; j >= 0; j--) firm[j] = twin[j] >= 0 ? j : firm[j + 1]
+  for (let j = n - 1; j >= 0; j--) firm[j] = twin[j] >= 0 || across[j] >= 0 ? j : firm[j + 1]
+  /** The crossings where it goes over or under the other one. */
+  const over = new Map<number, boolean>()
   const long = (d: number) => Math.max(24, 14 * Math.abs(d))
 
   /** The last point that had to go to another height, and how far. */
-  let last = -1
+  let last = from - 1
   let was = 0
-  for (let j = 0; j <= n; j++) {
+  for (let j = from; j <= n; j++) {
     if (j < n && on[j] < 0) continue
     const gap = j - last
-    const out = j < n ? Math.min(gap, long(was)) : long(was)
+    const c = j < n ? across[j] : -1
+    if (c >= 0) {
+      const [at, t, f] = meets[c]
+      const left = (k: number) => (last < 0 ? 0 : was * (1 - ss(0, long(was), k - last)))
+      if (!over.has(c)) over.set(c, Math.abs(lerp(own[at], own[at + 1], t) + left(at + t) - curve(e, f)) > OVER_M)
+      if (over.get(c)) {
+        // It stays as high as it is there, also when it has to go to another height soon after.
+        const stay = left(j)
+        for (let k = last + 1; k <= j; k++) e[k] = own[k] + left(k)
+        last = j
+        was = stay
+        continue
+      }
+    }
+    // It rises after the place it goes to. In a small loop that is only just behind it, so until then it stays as it was.
+    const room = j < n ? Math.max(1, j - on[j] - 3) : 1e9
+    const tight = room < Math.min(gap, 12)
+    const out = j < n && !tight ? Math.min(gap, long(was)) : long(was)
     for (let k = last + 1; k < j; k++) e[k] = own[k] + (last < 0 ? 0 : was * (1 - ss(0, out, k - last)))
     if (j === n) break
     let move = curve(e, on[j], loop && on[j] === 0) - own[j]
-    const most = gap * 0.4
-    if (twin[j] >= 0) move = last < 0 ? move : clamp(move, was - 2.5 * most, was + 2.5 * most)
-    else {
-      // Two that only touch, and that it cannot reach without a wall: the land makes room there instead.
+    const most = Math.min(gap, room)
+    if (twin[j] < 0 && c < 0) {
+      // Two that only touch, and that it cannot reach without a wall: the land makes room there instead. Where one would lie on the other it gets as close to it as it can.
       const k = firm[j]
-      const then = k < n && k - j < 60 ? curve(e, twin[k]) - own[k] : move
-      if ((last >= 0 && Math.abs(move - was) > most) || Math.abs(then - move) > (k - j) * 0.4) continue
+      const then = k < n && k - j < 60 ? curve(e, on[k]) - own[k] : move
+      if (off[j] >= LIES_M && ((last >= 0 && Math.abs(move - was) > gap * 0.4) || Math.abs(then - move) > (k - j) * 0.4)) continue
+      move = clamp(move, then - (k - j), then + (k - j))
     }
-    const into = Math.min(last < 0 ? 1e9 : gap, long(move), j === n - 1 && on[j] === 0 ? 1e9 : Math.max(1, j - on[j] - 3))
-    for (let k = Math.max(last + 1, Math.ceil(j - into)); k < j; k++) e[k] += move * (1 - ss(0, into, j - k))
+    move = clamp(move, was - most, was + most)
+    const into = Math.min(last < 0 ? 1e9 : gap, long(move), j === n - 1 && on[j] === 0 ? 1e9 : room)
+    for (let k = Math.max(last + 1, Math.ceil(j - into)); k < j; k++) e[k] += (tight ? move - (e[k] - own[k]) : move) * (1 - ss(0, into, j - k))
     e[j] = own[j] + move
     last = j
     was = move
   }
+}
+
+/** The same with more road after it, up to the end of x: at one height with what it meets, like the rest. */
+export function extend(w: Woven, x: Line, z: Line, e: Line): Woven {
+  const from = w.e.length
+  const grow = (a: Line, v: number) => {
+    const o = new Float64Array(x.length).fill(v)
+    o.set(a)
+    return o
+  }
+  const twin = grow(w.twin, -1)
+  const more = beside(x, z, twin, false, from)
+  more.by.set(w.by)
+  more.off.set(w.off)
+  const high = e.slice()
+  level(x, z, high, twin, more.by, more.off, false, from)
+  return { ...w, x, z, e: sound(high) ? high : e, twin, ...more }
 }
 
 /** Nothing in it jumps, and every number is one. */
@@ -837,7 +913,7 @@ export function weave(course: { x: Line; z: Line; e: Line }, loop: boolean): Wov
   const twin = lay(x, z, runs, bends, loop)
   let { by, off } = beside(x, z, twin, loop)
   if (off.some((d) => d < ROOM_M) && part(x, z, twin, loop)) ({ by, off } = beside(x, z, twin, loop))
-  level(e, twin, by, off, loop)
+  level(x, z, e, twin, by, off, loop)
   const last = runs[runs.length - 1]
   const end = last && last.to === x.length - 1 ? { at: last.on[last.on.length - 1], dir: last.dir } : null
   return sound(x, z, e) ? { x, z, e, twin, by, off, end } : null

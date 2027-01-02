@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import type { Cyclist } from './body'
 import { Crank } from './figure/habits'
 import { clamp } from './noise'
-import { newPoint, type Road } from './path'
+import { newPoint, tipAt, type Road } from './path'
 
 /** What the world is told about the friend. */
 export interface FriendNow {
@@ -152,7 +152,7 @@ export class Friend {
     const slope = (this.path.ele(s + 1) - this.path.ele(s - 1)) / 2
     const g = this.cyclist.group
     g.position.set(x, q.y + 0.05, z)
-    g.rotation.set(Math.atan(slope), Math.atan2(-q.dx, -q.dz), -lean, 'YXZ')
+    g.rotation.set(tipAt(this.path, s, LANE), Math.atan2(-q.dx, -q.dz), -lean, 'YXZ')
     const fast = dt > 0 ? Math.max(0, v + (this.rel - before) / dt) : v
     const grade = (this.path.height(s + 45) - this.path.height(s - 10)) / 55
     this.cyclist.ride({ dt, v: fast, grade, drawn: slope, ahead: 0, lean, rpm, effort: EASY }, this.crank.step(dt, rpm, this.cyclist.hold), s, clamp(this.rpm / 60, 0, 1), time)

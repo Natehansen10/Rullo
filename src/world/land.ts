@@ -199,6 +199,13 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     return Math.min(gap, path.loop ? n - 1 - gap : gap) > APART ? N.d : N.next
   }
 
+  /** How far off road of any stretch is. Where two cross, `near` may give the other one of them: fine for the land, but nothing may stand there. */
+  function toRoad(x: number, z: number): number {
+    let d = near(x, z).d
+    for (let a = 0; a < N.pieces; a++) d = Math.min(d, P.d[a])
+    return d
+  }
+
   /** What the road asks of the land at the place asked about last, `flat` meters to each side: its own height there, and further out the middle of all the road around. */
   function bed(flat: number): number {
     // Between two stretches the middle is reached half way, or the land would have a step there.
@@ -296,7 +303,13 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
       cx = p.x - p.dz * off,
       cz = p.z + p.dx * off
     if (near(cx, cz).d < r * 0.75) continue
-    lakes.push({ x: cx, z: cz, r, level: lo - 2.4 })
+    // Not where another stretch of the road goes by lower down: it would lie under water.
+    const level = lo - 2.4
+    const out = (r * 1.75 + 12) ** 2
+    let drowned = false
+    for (let i = 0; i < n && !drowned; i += 2) drowned = PE[i] < level + 1 && (PX[i] - cx) ** 2 + (PZ[i] - cz) ** 2 < out
+    if (drowned) continue
+    lakes.push({ x: cx, z: cz, r, level })
     s += 2600
   }
 
@@ -365,7 +378,7 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     const pull = lerp(lerp(pullNode(i, j), pullNode(i + 1, j), u), lerp(pullNode(i, j + 1), pullNode(i + 1, j + 1), u), v)
     // The map has a height every 100 feet or so: small bumps of our own in between. Never far down under the sea.
     const there = g.at(x, z)
-    const h = path.lift(g.sea && there < 0 ? Math.max(there, -8) - 0.6 : there) + pull + 1.6 * noise(x / 38, z / 38) + 0.35 * noise(x / 7, z / 7)
+    const h = path.lift(g.sea !== null && there < g.sea ? Math.max(there, g.sea - 8) - 0.6 : there) + pull + 1.6 * noise(x / 38, z / 38) + 0.35 * noise(x / 7, z / 7)
     const r = near(x, z)
     if (r.d >= REACH) return h
     const flat = 5.2 + res * 1.42,
@@ -377,10 +390,10 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
   const bare = (x: number, z: number, h: number): boolean => {
     if (!real) return false
     const e = path.unlift(h)
-    return (real.sea && e < 1.5) || e + 90 * noise(x / 60, z / 60) > trees
+    return (real.sea !== null && e < real.sea + 1.5) || e + 90 * noise(x / 60, z / 60) > trees
   }
   /** Where the sea is drawn, or null. */
-  const sea = real?.sea ? path.lift(0) : null
+  const sea = real && real.sea !== null ? path.lift(real.sea) : null
 
   /** Ground height. res is the mesh spacing, so a coarse mesh keeps clear of the road. */
   function height(x: number, z: number, res = 4): number {
@@ -457,7 +470,7 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
     if (real) {
       mix3(o, 0.2, 0.18, 0.165, ss(trees - 150, trees + 350, up) * 0.85)
       mix3(o, 0.86, 0.88, 0.93, ss(trees + 250, trees + 700, up + 200 * noise(x / 900, z / 900)) * ss(0.62, 0.3, slope))
-      if (real.sea) mix3(o, 0.42, 0.36, 0.25, 1 - ss(1, 4, path.unlift(h)))
+      if (real.sea !== null) mix3(o, 0.42, 0.36, 0.25, 1 - ss(1, 4, path.unlift(h) - real.sea))
     }
     for (const L of lakesBy(x, z))
       if (Math.abs(x - L.x) < L.r * 2 && Math.abs(z - L.z) < L.r * 2)
@@ -474,5 +487,5 @@ export function makeLand(path: Road, deep = 0, real: RealGround | null = null) {
   /** Between a lake and the road: kept open so the water shows. */
   const view = (x: number, z: number) => lakesBy(x, z).some((L) => Math.hypot(x - L.x, z - L.z) < L.r * 1.75) && near(x, z).d < 90
 
-  return { floor, view, near, other, height, drawn, color, forest, lakes, wet, bare, sea, real: real !== null }
+  return { floor, view, near, other, toRoad, height, drawn, color, forest, lakes, wet, bare, sea, real: real !== null }
 }

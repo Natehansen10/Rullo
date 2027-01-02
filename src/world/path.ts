@@ -9,7 +9,7 @@
  */
 import { STEP_M, segmentAt, type Course } from '../lib/course'
 import { clamp, lerp } from './noise'
-import { curve, untangle, weave, type Woven } from './weave'
+import { curve, extend, untangle, weave, type Woven } from './weave'
 
 export { STEP_M }
 
@@ -67,6 +67,15 @@ const RUN_IN = 40
 const CLOSE_OVER = 40
 
 export const newPoint = (): RoadPoint => ({ x: 0, y: 0, z: 0, dx: 1, dz: 0 })
+
+const BACK = newPoint()
+const FORE = newPoint()
+/** How a bike tips at s, this far right of the middle of the road, radians: both wheels on the road as it is drawn there. In a hairpin that is steeper than the ride is. */
+export function tipAt(path: Road, s: number, side: number): number {
+  const a = path.at(s - 0.5, BACK)
+  const b = path.at(s + 0.5, FORE)
+  return Math.atan((b.y - a.y) / Math.max(0.3, Math.hypot(b.x - a.x - (b.dz - a.dz) * side, b.z - a.z + (b.dx - a.dx) * side)))
+}
 
 /** In a loop the last point is the first one again. Otherwise the line is taken to go straight on past its ends. */
 function smooth(src: Float64Array, half: number, loop: boolean): Float64Array {
@@ -281,14 +290,7 @@ export function makeRoad(course: Course | null, clean = false): Road {
     if (woven) ({ x, z, e } = woven)
   }
   if (!loop) [x, z, e] = runOut(x, z, e, first + ce.length + RUN_OUT)
-  if (woven && woven.twin.length < e.length) {
-    const fill = (a: Float64Array, v: number) => {
-      const o = new Float64Array(e.length).fill(v)
-      o.set(a)
-      return o
-    }
-    woven = { ...woven, twin: fill(woven.twin, -1), by: fill(woven.by, -1), off: fill(woven.off, 1e9) }
-  }
+  if (woven && woven.e.length < e.length) ({ x, z, e } = woven = extend(woven, x, z, e))
   const start = first * STEP_M
   if (!course) return make(x, z, e, { loop, start, finish: null, woven, fromRide: (m) => m })
   const finish = start + (ce.length - 1) * STEP_M

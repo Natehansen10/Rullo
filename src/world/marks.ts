@@ -107,7 +107,14 @@ function stand(g: THREE.Group, q: RoadPoint) {
   return g
 }
 
-type Ground = (x: number, z: number) => number
+/** How high the land is there, or null where there is road: another stretch can go by close to these places. */
+type Ground = (x: number, z: number) => number | null
+/** The place closest to s, 40 m off at most, with no other road on any of these spots: meters to the right of the road, and back along it. */
+const room = (path: Road, ground: Ground, s: number, spots: [number, number][]): number | undefined =>
+  Array.from({ length: 41 }, (_, i) => s + (i % 2 ? -2 : 2) * Math.ceil(i / 2)).find((at) => {
+    const q = path.at(at)
+    return spots.every(([x, z]) => ground(q.x - q.dz * x - q.dx * z, q.z + q.dx * x - q.dz * z) !== null)
+  })
 
 const SKIN: RGB = [0.62, 0.36, 0.24]
 const TROUSERS: RGB = [0.1, 0.1, 0.13]
@@ -150,14 +157,16 @@ function crowd(path: Road, ground: Ground, mat: THREE.Material, from: number, to
     path.at(s, q)
     const x = q.x - q.dz * d * side,
       z = q.z + q.dx * d * side,
+      y = ground(x, z),
       up = R() < 0.4
     const h = 0.9 + R() * 0.18
     const at = new THREE.Matrix4().compose(
-      new THREE.Vector3(x - o.x, ground(x, z) - o.y, z - o.z),
+      new THREE.Vector3(x - o.x, (y ?? 0) - o.y, z - o.z),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(q.x - x, q.z - z) + (R() - 0.5)),
       new THREE.Vector3(h, h, h),
     )
-    all.push({ s, up, at, shirt: new THREE.Color(...SHIRTS[Math.floor(R() * SHIRTS.length)]) })
+    const shirt = new THREE.Color(...SHIRTS[Math.floor(R() * SHIRTS.length)])
+    if (y !== null) all.push({ s, up, at, shirt })
   }
   const add = (shape: THREE.BufferGeometry, who: typeof all, close: boolean) => {
     const m = new THREE.InstancedMesh(shape, mat, who.length)
@@ -202,8 +211,9 @@ function bunting(a: number[], b: number[], n: number, sag: number, size = 0.3): 
 }
 
 /** The top of a climb: a stone cairn, a board with the height, flags over the road, a few people who walked up. */
-export function summit(path: Road, s: number, ground: Ground, mat: MakeMat): THREE.Group {
+export function summit(path: Road, top: number, ground: Ground, mat: MakeMat): THREE.Group {
   const g = new THREE.Group(),
+    s = room(path, ground, top, [[-6.9, -3], [6.9, -3], [9, 0], [-10.2, 4.5], [-6.6, 3.3]]) ?? top,
     q = path.at(s),
     G = new THREE.Group(),
     R = rng(5),
@@ -242,7 +252,7 @@ export function summit(path: Road, s: number, ground: Ground, mat: MakeMat): THR
     x.font = `700 118px ${FONT}`
     x.fillText('SUMMIT', w / 2, 180)
     x.font = `800 210px ${FONT}`
-    x.fillText(`${Math.round(path.height(s) * FT).toLocaleString('en-US')} ft`, w / 2, 400)
+    x.fillText(`${Math.round(path.height(top) * FT).toLocaleString('en-US')} ft`, w / 2, 400)
   })
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), mat({ map: face }, 'thing', 0.45))
   // Before the gate. Behind it a trunk would stand in front of the number all the way up.
@@ -271,24 +281,28 @@ export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat, 
     q = path.at(s),
     solid = mat({ vertexColors: true, side: THREE.DoubleSide }, 'thing')
   const parts: THREE.BufferGeometry[] = [],
+    arch = [box(12, 0.09, 0.09, 0, 4.25, 0.42, INK), box(12, 0.09, 0.09, 0, 5.9, 0.42, INK), box(12, 1.7, 0.55, 0, 5.07, 0, INK)],
     boards: number[] = [],
     words: number[] = [],
     flags: number[][] = []
+  /** Nothing of it stands on another road. */
+  const free = (p: RoadPoint, off: number) => ground(p.x - p.dz * off, p.z + p.dx * off) !== null
   for (const side of [-1, 1]) {
     // A truss tower.
     const X = 5.4 * side
-    for (const [dx, dz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) parts.push(bar([X + dx, -0.6, dz], [X + dx, 5.9, dz], 0.045, INK))
+    for (const [dx, dz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) arch.push(bar([X + dx, -0.6, dz], [X + dx, 5.9, dz], 0.045, INK))
     for (let i = 0; i < 7; i++) {
       const y = i * 0.8,
         f = i % 2 ? 1 : -1
-      for (const z of [-0.35, 0.35]) parts.push(bar([X - 0.35 * f, y, z], [X + 0.35 * f, y + 0.8, z], 0.028, INK))
-      for (const x of [-0.35, 0.35]) parts.push(bar([X + x, y, -0.35 * f], [X + x, y + 0.8, 0.35 * f], 0.028, INK))
+      for (const z of [-0.35, 0.35]) arch.push(bar([X - 0.35 * f, y, z], [X + 0.35 * f, y + 0.8, z], 0.028, INK))
+      for (const x of [-0.35, 0.35]) arch.push(bar([X + x, y, -0.35 * f], [X + x, y + 0.8, 0.35 * f], 0.028, INK))
     }
     // Barriers, 60 m before the line and 20 after.
     for (let k = -30; k < 10; k++) {
       const a = path.at(s + k * 2),
         b = path.at(s + k * 2 + 1.9),
         off = 4.35 * side
+      if (!free(a, 5.1 * side) || !free(b, 5.1 * side)) continue
       const loc = (p: RoadPoint, y: number) => {
         const dx = p.x - p.dz * off - q.x,
           dz = p.z + p.dx * off - q.z
@@ -314,16 +328,24 @@ export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat, 
         dz = z - q.z,
         lx = dx * -q.dz + dz * q.dx,
         lz = -(dx * q.dx + dz * q.dz),
-        y = ground(x, z) - q.y
+        land = ground(x, z)
+      if (land === null) continue
+      const y = land - q.y
       parts.push(bar([lx, y - 0.5, lz], [lx, y + 5.4, lz], 0.035, INK))
       flags.push([lx + 0.53 * side, y + 3.4, lz, k])
     }
   }
-  parts.push(box(12, 0.09, 0.09, 0, 4.25, 0.42, INK), box(12, 0.09, 0.09, 0, 5.9, 0.42, INK), box(12, 1.7, 0.55, 0, 5.07, 0, INK))
-  const m = new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))), solid)
-  m.castShadow = m.receiveShadow = true
-  m.frustumCulled = false
-  G.add(m)
+  const over = new THREE.Group()
+  for (const [to, all] of [[G, parts], [over, arch]] as const) {
+    if (!all.length) continue
+    const m = new THREE.Mesh(mergeGeometries(all.map((p) => (p.index ? p.toNonIndexed() : p))), solid)
+    m.castShadow = m.receiveShadow = true
+    m.frustumCulled = false
+    to.add(m)
+  }
+  // The arch is at the line, or where another road takes the room for its towers a few meters before it or after.
+  const at = room(path, ground, s, [[-5.4, 0], [5.4, 0]])
+  if (at !== undefined) g.add(stand(over, path.at(at)))
   const face = board(2048, 290, (x, w, h) => {
     x.fillStyle = PAPER
     x.fillRect(0, 0, w, h)
@@ -343,7 +365,7 @@ export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat, 
     const b = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.7), mat({ map: face }, 'thing', 0.28))
     b.position.set(0, 5.07, z)
     b.rotation.y = turn
-    G.add(b)
+    over.add(b)
   }
   const pg = new THREE.BufferGeometry()
   pg.setAttribute('position', new THREE.Float32BufferAttribute(boards, 3))
@@ -359,7 +381,7 @@ export function finishLine(path: Road, s: number, ground: Ground, mat: MakeMat, 
   const fence = new THREE.Mesh(pg, mat({ map: hoard, side: THREE.DoubleSide }, 'thing', 0.12))
   fence.frustumCulled = false
   fence.receiveShadow = true
-  G.add(fence)
+  if (boards.length) G.add(fence)
   const cloth = [GREEN, css(196, 62, 38)].map((bg, i) => {
     const t: THREE.CanvasTexture = board(256, 1024, (x, w, h) => {
       x.fillStyle = bg

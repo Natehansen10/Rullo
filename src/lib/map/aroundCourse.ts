@@ -18,8 +18,8 @@ const MADE_UP = new Set(['test-hills'])
 export interface RealGround {
   /** Meters above the sea, by meters east and south of the course's start. The road's own heights decide what 0 is. */
   at(x: number, z: number): number
-  /** The sea is near. */
-  sea: boolean
+  /** How high the sea lies, in the same heights. Null: there is none near. */
+  sea: number | null
   lat: number
 }
 
@@ -76,6 +76,7 @@ async function bring(c: Course): Promise<RealGround> {
   }
   // The sea floor is in the heights too. Land below the sea is in a few places on Earth, and never this deep.
   for (const p of road) for (const [x, y] of [[-4000, 0], [4000, 0], [0, -4000], [0, 4000]]) if (far.at(around(p).from(x, y)) < -12) sea = true
+  // Never over the road.
   if (c.ele.reduce((a, b) => Math.min(a, b), 1e9) - shift < 0.5) sea = false
   return {
     at(x, z) {
@@ -83,7 +84,8 @@ async function bring(c: Course): Promise<RealGround> {
       const h = near.soft(p)
       return (Number.isNaN(h) ? read(far, p) : h) + shift
     },
-    sea,
+    // A course from a bike computer can lie meters too low, and the sea with it. Else the road would be under water.
+    sea: sea ? shift : null,
     lat: c.origin.lat,
   }
 }

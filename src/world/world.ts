@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { clamp, lerp, ss, noise, fbm, ridged, rng } from './noise'
 import { makeLand, type Land, type Rgb } from './land'
-import { newPoint, STEP_M, type Road, type RoadPoint } from './path'
+import { newPoint, STEP_M, tipAt, type Road, type RoadPoint } from './path'
 import { spruce, aspen, tuft, flowers, rock } from './plants'
 import type { RealGround } from '../lib/map/aroundCourse'
 import type { Daylight } from '../lib/daylight'
@@ -310,7 +310,7 @@ export class World {
       this.me.mesh.visible = false
       this.scene.add(this.friend.group, this.me.mesh)
     }
-    const ground = (x: number, z: number) => this.land.height(x, z, 4)
+    const ground = (x: number, z: number) => (this.land.toRoad(x, z) < 4.7 ? null : this.land.height(x, z, 4))
     const make = (o: THREE.MeshLambertMaterialParameters, kind: Kind, glow = 0) =>
       this.mat(glow && style === 'night' && o.map ? { ...o, emissiveMap: o.map, emissive: C(glow, glow, glow) } : o, {}, o.map ? 'board' : kind)
     const apart = (a: number, b: number) => {
@@ -1028,13 +1028,35 @@ export class World {
     })
     // Beside a lower stretch, and in a steep bend, the land is lower than the edge of the road. There a wall holds it up.
     const corners = new Map<number, number>()
-    for (const i of [0, w - 1]) {
-      const deep = rows.map((_, r) => {
+    const sides = [0, w - 1].map((i) =>
+      rows.map((s, r) => {
         const [x, y, z] = P.slice((r * w + i) * 3, (r * w + i) * 3 + 3),
           [near, mid, far] = [4, 8, 16].map((res) => o.y + y - land.drawn(o.x + x, o.z + z, res, corners))
+        // Never on another road: there it is a bridge.
+        if (land.other(o.x + x, o.z + z, s / STEP_M) < 4.6) return near > 1 ? -1 : 0
         // The land far off always lies a little lower.
         return near > 0.02 || mid > 0.1 || far > 0.4 ? Math.max(near, mid, far) : 0
+      }),
+    )
+    /** From here to the next row it goes over another road. */
+    const bridge = (r: number) => r < rows.length - 1 && sides.some((deep) => deep[r] < 0 || deep[r + 1] < 0)
+    const open = rows.some((_, r) => bridge(r))
+    // From the road below there is its underside to see.
+    if (open) {
+      const first = P.length / 3
+      rows.forEach((_, r) => {
+        for (const i of [0, w - 1]) {
+          const e = r * w + i
+          P.push(P[e * 3], P[e * 3 + 1], P[e * 3 + 2])
+          N.push(0, -1, 0)
+          UV.push(WALL + 0.6, UV[e * 2 + 1])
+        }
+        const a = first + r * 2
+        if (here(r) && bridge(r)) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
       })
+    }
+    for (const i of [0, w - 1]) {
+      const deep = sides[i ? 1 : 0]
       if (!deep.some((d) => d > 0)) continue
       const side = Math.sign(cols[i]),
         first = P.length / 3
@@ -1048,10 +1070,10 @@ export class World {
           N.push(-q.dz * side, 0, q.dx * side)
           UV.push(side * (WALL + d), UV[e * 2 + 1])
         }
-        if (!here(r) || !(deep[r] + deep[r + 1])) return
+        if (!here(r) || deep[r] < 0 || deep[r + 1] < 0 || !(deep[r] + deep[r + 1])) return
         const a = first + r * 2
-        if (side > 0) I.push(a + 1, a + 3, a, a + 3, a + 2, a)
-        else I.push(a, a + 3, a + 1, a, a + 2, a + 3)
+        if (side > 0 || open) I.push(a + 1, a + 3, a, a + 3, a + 2, a)
+        if (side < 0 || open) I.push(a, a + 3, a + 1, a, a + 2, a + 3)
       })
     }
     const geo = new THREE.BufferGeometry()
@@ -1147,8 +1169,9 @@ export class World {
     const missing = want.filter((m) => !this.signs.has(m))
     if (!missing.length) return 0
     const q = path.at(path.fromRide(missing[0] * MILE_M)),
+      free = (off: number) => this.land.toRoad(q.x - q.dz * off, q.z + q.dx * off) > 4.4,
       // On the right, unless there is road there.
-      off = this.land.near(q.x - q.dz * 5.6, q.z + q.dx * 5.6).d < 4.4 ? -5.6 : 5.6,
+      off = free(5.6) || !free(-5.6) ? 5.6 : -5.6,
       x = q.x - q.dz * off,
       z = q.z + q.dx * off,
       o = this.sign(missing[0], new THREE.Vector3(x, this.land.height(x, z, 4), z), q)
@@ -1227,7 +1250,7 @@ export class World {
       path.at(s, q)
       const x = q.x - q.dz * off * side,
         z = q.z + q.dx * off * side
-      if (land.near(x, z).d < 4.2) continue
+      if (land.toRoad(x, z) < 4.2) continue
       const h = land.height(x, z, 4)
       if (land.wet(x, z, h)) continue
       const thick = 0.55 + 0.75 * ss(-0.35, 0.3, noise(x / 5, z / 5)),
@@ -1594,11 +1617,15 @@ export class World {
     // The camera rides the same road, so it follows bends and hills instead of cutting across them.
     const along = -D.r * Math.cos(D.turn),
       right = RIDE_SIDE + D.r * Math.sin(D.turn),
-      fall = this.director.falling
-    this.path.at(s + along, q)
-    // Where the road is drawn a little shorter than it is, it stays further back along it. So it is always as far from the rider.
-    this.path.at(s + along * clamp(Math.abs(along) / (Math.hypot(q.x - P.x, q.z - P.z) || 1), 0.7, 1.6), q)
-    const eye = this.V.set(q.x - q.dz * right, q.y + D.up, q.z + q.dx * right)
+      fall = this.director.falling,
+      eye = this.V
+    // In a hairpin, or down a steep hill, the same stretch of road brings it nearer or further. So it moves along the
+    // road until it is as far from the rider as on a straight, flat one.
+    for (let i = 0, k = 1; i < 6; i++) {
+      this.path.at(s + along * k, q)
+      eye.set(q.x - q.dz * right, q.y + D.up, q.z + q.dx * right)
+      k = clamp((k * Math.hypot(D.r, D.up)) / (Math.hypot(eye.x - x, eye.y - P.y, eye.z - z) || 1), 0.6, 3)
+    }
     eye.y = Math.max(eye.y, this.land.height(eye.x, eye.z, 4) + 0.7)
     // It aims by the rider, so they keep their place in the picture in every bend. Then it turns a few degrees further,
     // to see where the road goes, and tips with the hill, but less: a climb still stands up in front of the rider.
@@ -1615,7 +1642,10 @@ export class World {
       dz = (z - eye.z) / l,
       c = Math.cos(D.turn + D.yaw + this.aim.into),
       n = Math.sin(D.turn + D.yaw + this.aim.into)
-    this.look.set(dx * c - dz * n, D.pitch + this.aim.tilt, dz * c + dx * n)
+    // However steep it gets, the rider stays at about one height in the picture. Not while the camera looks somewhere else.
+    const chest = (P.y + 1 - eye.y) / l,
+      free = (1 - front) * 9
+    this.look.set(dx * c - dz * n, clamp(D.pitch + this.aim.tilt, chest + 0.03 - free, chest + 0.13 + free), dz * c + dx * n)
     if (fall > 0) {
       eye.x -= P.dx * 150 * fall
       eye.z -= P.dz * 150 * fall
@@ -1643,7 +1673,7 @@ export class World {
   /** Puts the rider on the road at s, tipped with the hill and leaned into the bend. */
   private seat(s: number) {
     const q = this.path.at(s, this.spare),
-      pitch = Math.atan((this.path.ele(s + 1) - this.path.ele(s - 1)) / 2),
+      pitch = tipAt(this.path, s, RIDE_SIDE),
       g = this.rider.group
     g.position.set(q.x - q.dz * RIDE_SIDE, q.y + 0.05, q.z + q.dx * RIDE_SIDE)
     g.rotation.set(pitch, Math.atan2(-q.dx, -q.dz), -this.lean, 'YXZ')

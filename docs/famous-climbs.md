@@ -38,4 +38,4 @@ Add a line to `ROADS`, run the script with its id, compare it with published fig
 
 ## Checked
 
-The built app with the fake trainer: the road list, the course page, and the 3D world with its real land on all ten, and the first half minute of Alpe d'Huez from the steep part. **Not checked:** a ride on the Kickr, and frame rate on Nate's laptop. Between tight hairpins the land stands up as steep rock walls, because the world draws heights 1.7 times as tall.
+The built app with the fake trainer: the road list, the course page, and the 3D world with its real land on all ten, and the first half minute of Alpe d'Huez from the steep part. **Not checked:** a ride on the Kickr, and frame rate on Nate's laptop. Between tight hairpins the upper road stands on a tall stone wall, because the world draws heights 1.7 times as tall. Where two arms were closer than the road is wide (Sa Calobra, Ventoux, Stelvio), the world draws them a little further apart (`docs/riding-world.md`).
