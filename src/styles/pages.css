@@ -210,6 +210,9 @@ a.pg-ghost { display: inline-flex; align-items: center; text-decoration: none; }
 .pg-week-days [data-on] { color: var(--ww-fg); }
 .pg-week-days [data-on] i { border-color: var(--ww-accent); background: var(--ww-accent); }
 .pg-week-days [data-today] i { outline: 2px solid var(--ww-fg); outline-offset: 2px; }
+.pg-week-plan { color: inherit; text-decoration: none; }
+.pg-week-plan:hover { background: color-mix(in srgb, var(--pg-ink) 88%, transparent); }
+.pg-week-days [data-off] i { border-color: transparent; background: radial-gradient(circle, var(--ww-fg-subtle) 3.5px, transparent 4px); }
 .pg-week-nums { display: flex; justify-content: space-between; gap: 20px; }
 .pg-week-nums span { display: flex; flex-direction: column; font-size: 13px; color: var(--ww-fg-muted); }
 .pg-week-nums b { font-size: 26px; font-weight: 700; font-stretch: 112%; line-height: 1.1; color: var(--ww-fg); font-variant-numeric: tabular-nums; }

@@ -46,6 +46,8 @@ const RIDER_KEYS = [
   'ww.ftpSuggestionDismissedW',
   // The heart rate sensor that connected last (`pairing.ts`): worn by one rider. The trainer's is shared on purpose.
   'ww.hrDeviceId',
+  // The training plan (planSetup.ts).
+  'ww.plan',
   // Interval sounds on or off.
   'ww.intervalSounds',
   // Light, Dark or Match my computer (`theme.ts`). The script in index.html reads this key too.

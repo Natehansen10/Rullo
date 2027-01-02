@@ -54,6 +54,19 @@
   --ww-table-day-2: #a17a86;
   --ww-table-day-3: #b98f86;
   --ww-table-day-4: #4a3a36;
+  /* The season as mountains on the Plan page (src/lib/seasonRange.ts): its sky above the picture, mist, and land from far to near, then the light and the shade on the slopes. Used nowhere else. The same in both themes. */
+  --ww-season-day-sky: #4b4253;
+  --ww-season-day-mist: #ceac98;
+  --ww-season-day-mid: #685648;
+  --ww-season-day-land: #342d22;
+  --ww-season-day-foot: #1a1814;
+  --ww-season-night-sky: #070b16;
+  --ww-season-night-mist: #1a2a4e;
+  --ww-season-night-mid: #0c1428;
+  --ww-season-night-land: #07090f;
+  --ww-season-night-foot: #07090f;
+  --ww-season-sun: #ecbe96;
+  --ww-season-shade: #0e0c10;
   /* How steep a planned road is: flat or down, 3%, 6%, 9% and up. On the land and the profile of the planner only. */
   --ww-steep-0: #f7f2e6;
   --ww-steep-1: #f2c14e;

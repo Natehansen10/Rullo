@@ -1,6 +1,8 @@
 import { Children, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './components/Button'
 import { ElevationProfile } from './components/ElevationProfile'
+import type { PlanDay } from './lib/trainingPlan'
+import { savedPlan } from './lib/planSetup'
 import { PageGuard } from './components/Guards'
 import { HomePage } from './components/HomePage'
 import { RideWorld } from './components/RideWorld'
@@ -73,6 +75,8 @@ const OPEN_ROUTES: readonly Route[] = ['login', 'signup', 'reset', 'welcome', 'p
 const LandingPage = lazy(() => import('./landing/LandingPage'))
 /** The road planner. Its own file, so the app starts without it. */
 const PlanPage = lazy(() => import('./components/PlanPage'))
+/** The training plan, its own download for the same reason. */
+const TrainingPage = lazy(() => import('./components/TrainingPage'))
 
 // The app puts each screen where it was left (see scrollOnArrival), once its lists are drawn.
 window.history.scrollRestoration = 'manual'
@@ -140,6 +144,7 @@ const TABS = [
   { id: 'home', label: 'Home', href: href('home') },
   { id: 'ride', label: 'Ride', href: href('ride') },
   { id: 'workout', label: 'Workout', href: href('workout') },
+  { id: 'training', label: 'Plan', href: href('training') },
   { id: 'profile', label: 'Profile', href: href('profile') },
 ] as const
 
@@ -797,7 +802,7 @@ export default function App() {
   /** A summary opened from Home's history. */
   const historySummary = route === 'summary' && !finished
   /** The page opens on a picture that runs up behind the top bar. */
-  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with'
+  const overPicture = route === 'home' || route === 'summary' || route === 'workout' || route === 'profile' || route === 'with' || route === 'training'
   /** One primary per screen: where the page has its own (Home, Workout, the builder), the top bar's buttons are secondary. */
   const pagePrimary =
     route === 'home' ||
@@ -805,6 +810,7 @@ export default function App() {
     route === 'workout' ||
     route === 'builder' ||
     route === 'with' ||
+    route === 'training' ||
     // Signing in has its own primary.
     (route === 'profile' && (profileSection === 'account' || profileSection === 'overview')) ||
     // The watch card is a pop-up with its own primary (Connect); the page under it is inert.
@@ -867,6 +873,14 @@ export default function App() {
   const goRiding = () => {
     takeDrop()
     go('ride')
+  }
+
+  /** Today's ride from the training plan. A long one goes on the race's own road, from where the last ride on it stopped. Any other goes on the road that is picked. */
+  const ridePlanned = async (day: PlanDay) => {
+    const road = savedPlan()?.courseId
+    if (day.kind === 'long' && road && s.courses.some((c) => c.id === road)) await ride.stageCourse(road)
+    confirm(day.workoutId)
+    goRiding()
   }
 
   /** Out of the ride setup: a rider on their own waits under the arch too, until Start. */
@@ -1300,6 +1314,7 @@ export default function App() {
             riderName={me.asked ? riderName : null}
             onSetup={() => go('workout')}
             onChange={() => goStart('road')}
+            onRidePlanned={(day) => void ridePlanned(day)}
             onRide={() => {
               // Nothing picked yet: pick it now, one decision at a time.
               if (s.canChooseCourse && waiting && !s.course && !s.workout) go('start')
@@ -1309,6 +1324,12 @@ export default function App() {
             onDeleted={onRideDeleted}
           />
         </main>
+      ) : route === 'training' ? (
+        <PageGuard>
+          <Suspense fallback={null}>
+            <TrainingPage s={s} onRide={(day) => void ridePlanned(day)} onBackToRide={goRiding} onOpen={(id) => pushTo(workoutHref(id))} />
+          </Suspense>
+        </PageGuard>
       ) : route === 'summary' && summaryId !== null ? (
         <main>
           <RideSummaryPage

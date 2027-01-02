@@ -17,7 +17,9 @@ import { BACKUP_NUDGE_RIDES, ridesSinceBackup } from '../lib/backup'
 import { coversFor, heroCover } from '../lib/covers'
 import { FEET_PER_METER, METERS_PER_MILE } from '../lib/physics'
 import type { RideSnapshot, WorkoutOption } from '../lib/ride'
-import { sumDays, trainingDays } from '../lib/training'
+import { addDays, sumDays, trainingDays } from '../lib/training'
+import { countdown, nextDay, planDayAt, whenIs, type PlanDay, type PlanWeek } from '../lib/trainingPlan'
+import { usePlanOf, useSavedPlan } from '../hooks/usePlan'
 import { Button } from './Button'
 import { useAccount, useSync } from '../hooks/useAccount'
 import { TrainingChart } from './TrainingChart'
@@ -33,6 +35,8 @@ interface HomePageProps {
   onSetup: () => void
   /** To the Ride tab, or to setting up a ride when nothing is picked. */
   onRide: () => void
+  /** Today's ride from the training plan, to the Ride tab. */
+  onRidePlanned: (day: PlanDay) => void
   /** To pick another road and workout. */
   onChange: () => void
   /** To one workout's page on the Workout tab. */
@@ -67,6 +71,7 @@ const DAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 /** Cards on a shelf. The Workout tab has the rest. */
 const SHELF = 8
 const QUICK_S = 1200
+const NO_RIDES: RideSummary[] = []
 
 /** What the picture says over the next ride, and what its one button does. */
 function nextRide(s: RideSnapshot): { eyebrow: string | null; button: string; change: boolean } {
@@ -108,13 +113,46 @@ function Week({ rides, today }: { rides: RideSummary[] | null; today: number }) 
   )
 }
 
+/** This week of the training plan, in place of the last 7 days: Monday to Sunday, a ring for a ride to come, filled once ridden, a small dot for rest. */
+function PlannedWeek({ week, rides, today }: { week: PlanWeek; rides: RideSummary[] | null; today: number }) {
+  const planned = week.days.filter((d) => d.workoutId && !d.movedTo)
+  const done = planned.filter((d) => d.done).length
+  const left = planned.filter((d) => !d.done && !d.missed).length
+  const end = addDays(week.start, 7)
+  const ridden = (rides ?? []).filter((r) => r.startedAt >= week.start && r.startedAt < end).reduce((a, r) => a + r.movingMs, 0) / 3600000
+  return (
+    <a className="pg-week pg-week-plan" href={href('training')} aria-label={`This week of your plan: ${done} done, ${left} to go. Open the plan`}>
+      <span className="pg-eyebrow">This week</span>
+      <div className="pg-week-days" aria-hidden>
+        {week.days.map((d) => (
+          <span key={d.key} data-on={d.done || undefined} data-today={d.start === today || undefined} data-off={!d.done && (d.kind === 'rest' || !!d.movedTo || d.missed) || undefined}>
+            <i />
+            {DAY[new Date(d.start).getDay()]}
+          </span>
+        ))}
+      </div>
+      <div className="pg-week-nums">
+        <span>
+          <b>{done}</b>done
+        </span>
+        <span>
+          <b>{left}</b>to go
+        </span>
+        <span>
+          <b>{ridden.toFixed(1)}</b>of {(week.minutes / 60).toFixed(1)} h
+        </span>
+      </div>
+    </a>
+  )
+}
+
 /**
  * Home: the picture is the screen. The next ride fills the window, drawn in
  * the riding world, with its workout along the foot. Under it: shelves of
  * workouts, the last rides, the training of the last weeks and every ride. Read-only: nothing
  * here changes a ride in progress.
  */
-export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDeleted }: HomePageProps) {
+export function HomePage({ s, riderName, onSetup, onRide, onRidePlanned, onChange, onOpen, onDeleted }: HomePageProps) {
   const signedIn = !!useAccount().user
   const { version: synced } = useSync()
   /** Null until the first rides are read. Newest first; may be the top of the list only while `complete` is false. */
@@ -200,6 +238,17 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
   const picked = workout ? s.workouts.find((w) => w.id === workout.workout.id) : null
   /** Nothing is picked: the button starts the picking. */
   const unset = next.change && !course && !workout
+  /** The training plan says what today's ride is, until the rider picks something else. */
+  const plan = usePlanOf(useSavedPlan(), s.workouts, complete ? rides : failed ? NO_RIDES : null, today)
+  const inPlan = plan && planDayAt(plan, today)
+  const due = inPlan && unset && !inPlan.day.done && !inPlan.day.movedTo && inPlan.day.workoutId ? inPlan.day : null
+  const planned = due ? s.workouts.find((w) => w.id === due.workoutId) : undefined
+  const road = due?.kind === 'long' ? s.courses.find((c) => c.id === plan?.setup.courseId) : undefined
+  const toGo = plan && inPlan ? countdown(plan, today) : null
+  /** A day with nothing left to ride says so, and what comes next. */
+  const quiet = !inPlan || !unset || planned ? null : inPlan.day.kind === 'race' ? 'Race day' : inPlan.day.done ? 'Done for today' : 'Rest day'
+  const after = plan && quiet && inPlan?.day.kind !== 'race' ? nextDay(plan, today) : undefined
+  const afterName = after && (after.kind === 'race' ? plan?.setup.name || 'Race day' : shortName(s.workouts.find((w) => w.id === after.workoutId)?.name ?? 'Ride'))
   /** The newest ride that set a best: the one card that says so. */
   const newestBest = rides?.find((r) => prs.has(r.id))?.id ?? null
 
@@ -227,8 +276,8 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
         <div className="pg-veil" data-light={light} aria-hidden />
         <div className="pg-hero-in">
           <div className="pg-hero-copy">
-            <span className="pg-eyebrow">{next.eyebrow ?? (riderName ? `Ready when you are, ${riderName}` : 'Ready when you are')}</span>
-            <h1 data-next-title>{waiting ? 'Unfinished ride' : workout ? shortName(workout.workout.name) : unset ? (complete && rides?.length === 0 ? 'Your first ride' : 'Your next ride') : 'Free ride'}</h1>
+            <span className="pg-eyebrow">{next.eyebrow ?? (unset && toGo ? (planned ? `Today · ${toGo}` : toGo) : null) ?? (riderName ? `Ready when you are, ${riderName}` : 'Ready when you are')}</span>
+            <h1 data-next-title>{waiting ? 'Unfinished ride' : workout ? shortName(workout.workout.name) : planned ? shortName(planned.name) : quiet ? quiet : unset ? (complete && rides?.length === 0 ? 'Your first ride' : 'Your next ride') : 'Free ride'}</h1>
             <p className="pg-facts">
               {started ? (
                 <>
@@ -241,17 +290,19 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
                 <>
                   {workout && <span>{workout.workout.rampTest ? 'Ramp test' : `${Math.round(workout.totalS / 60)} min`}</span>}
                   {picked && levelOf(picked) && <span>{levelOf(picked)}</span>}
-                  <span>{unset ? 'Pick a road and a workout' : (course?.name ?? 'Flat road')}</span>
+                  {due && planned && <span>{due.minutes} min</span>}
+                  {planned && levelOf(planned) && <span>{levelOf(planned)}</span>}
+                  <span>{planned ? (road ? road.name : 'From your plan') : after ? `Next: ${afterName}, ${whenIs(after, today)}` : unset ? 'Pick a road and a workout' : (course?.name ?? 'Flat road')}</span>
                   {course && <span>{(course.lengthM / METERS_PER_MILE).toFixed(1)} mi</span>}
                   {course && <span>{Math.round(course.ascentM * FEET_PER_METER).toLocaleString()} ft</span>}
                 </>
               )}
             </p>
             <div className="pg-actions">
-              <button type="button" className="pg-cta" onClick={onRide}>
+              <button type="button" className="pg-cta" onClick={due ? () => onRidePlanned(due) : onRide}>
                 {next.button}
               </button>
-              {next.change && !unset && (
+              {next.change && (!unset || planned) && (
                 <button type="button" className="pg-ghost" onClick={onChange}>
                   Change
                 </button>
@@ -261,8 +312,9 @@ export function HomePage({ s, riderName, onSetup, onRide, onChange, onOpen, onDe
               </a>
             </div>
           </div>
-          {!failed && <Week rides={complete ? rides : null} today={today} />}
+          {inPlan ? <PlannedWeek week={inPlan.week} rides={rides} today={today} /> : !failed && <Week rides={complete ? rides : null} today={today} />}
         </div>
+        {!workout && planned && <Skyline intervals={planned.intervals} ftpW={s.profile.ftpW} totalS={Math.max(1, planned.durationS)} />}
         {workout && <Skyline intervals={workout.intervals} ftpW={s.profile.ftpW} totalS={workout.totalS} />}
       </section>
 
