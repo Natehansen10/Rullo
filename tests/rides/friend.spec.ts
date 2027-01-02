@@ -16,7 +16,12 @@ class Room {
     this.pages.push(page)
     await page.exposeFunction('__say', (topic: string, data: unknown) => {
       this.said.push(JSON.stringify(data))
-      for (const p of this.pages) if (p !== page) this.busy.push(p.evaluate(([t, d]) => (window as never as Heard).__hear?.(t as string, d), [topic, data]))
+      for (const p of this.pages) {
+        if (p === page) continue
+        const heard = p.evaluate(([t, d]) => (window as never as Heard).__hear?.(t as string, d), [topic, data])
+        // Said while the other page is loading another: nobody is there to hear it, as on the internet.
+        this.busy.push(heard.catch((e: Error) => { if (!/because of a navigation/.test(e.message)) throw e }))
+      }
     })
     await page.addInitScript(() => {
       const Tabs = window.BroadcastChannel
