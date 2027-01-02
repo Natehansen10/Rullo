@@ -60,7 +60,7 @@ It opens as fast as before, not faster.
 
 ## Worth sharing (Dec 24, 2026)
 
-Nate asked for a world people record and send to a friend. He saw three directions as real frames and picked two: **Golden hour by day and Night lines after dark, by the time where the rider is.** A third, a screen-printed poster, is out. It is built in steps he can ride one at a time.
+Nate asked for a world people record and send to a friend. He saw three directions as real frames and picked two: **Golden hour by day and Night lines after dark, by the time where the rider is.** A third, a screen-printed poster, is out. Night lines gave way to a full moon on Jan 2, 2027 (see below). It is built in steps he can ride one at a time.
 
 | Step | What | State |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ Nate asked for a world people record and send to a friend. He saw three directio
 | 3 | Your past rides as ghost riders on the road, and a shorter loading screen | Built, ride test pending |
 | 4 | Landmarks, and light that changes over the ride | Not started |
 
-![Night: the road behind after a hard interval](images/riding-world-night.jpg)
+![Night: a full moon over the road (the finish and past rides below were shot in the older night look)](images/riding-world-night.jpg)
 
 ![Day: the top of the climb](images/riding-world-day.jpg)
 
@@ -104,7 +104,11 @@ Nate asked for a world people record and send to a friend. He saw three directio
 
 - **No location is asked for.** The time zone and the date give the sun's height to within about half an hour. Night starts a little after sunset (4 degrees under). Past the arctic circle or far from the middle of a time zone it will be off; the rider can pick Day or Night.
 - **The light never changes mid ride on its own.** Changing it rebuilds the land, which would put a loading screen in front of a rider.
-- **No rings.** Each turn of the pedals used to send a ring of light over the land at night. Nate did not like the flashing and had it taken out on Jan 2, 2027, with the one big wave at the finish. The land is now lit in the zone's color by a light that holds still (`NIGHT_GLSL` in `src/world/looks.ts`), at about the brightness the rings averaged. The night pictures in `public/covers/night` were shot before that and still show rings.
+- **Night is a full moon** (Jan 2, 2027). Nate did not like the rings of light that left the rider with each turn of the pedals, so they were taken out, and then he asked for a night ride that is amazing. He saw three as films (northern lights, full moon, dusk to dawn) and picked the moon. Night now uses the same land, grass and water as day, with a light of its own: `NIGHT`, `NIGHT_STORM` and `NIGHT_ABOVE`, `moonlit` and the lamp in `src/world/looks.ts`, the moon in `NIGHT_SKY`. The moon stands 11 degrees up and ahead where the ride begins, and stays there as the road turns. Cloud veils it on a climb; on top it lights the sea of clouds.
+- **Lit windows** far off are `src/world/villages.ts`: one draw call, up to 64 points for each 1,300 m of road, always in the same places, never closer to the road than 170 m.
+- **The trail follows the wheel.** It gets a point once a second. Its end used to jump to the rider each time; now it is led along in every frame (`lead` in `world.ts`).
+- **What it costs:** in software, at the plainest level, no difference from the night before it, or from day, that stands out from the noise (about 390 ms a frame either way). Not measured on a graphics card.
+- **Pictures:** `public/covers/night`, `public/riders/night` and `public/fitness/night` were shot again in this light. The shared link's card and film (`public/brand`) still show the old night.
 - **The trail holds about 15 miles.** Past that the oldest half goes.
 - **The first world's three lights are gone** (golden, midday, dusk). A saved one reads as By the clock.
 

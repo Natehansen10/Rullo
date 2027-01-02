@@ -140,7 +140,7 @@ export function rain(uniforms: U, night: boolean): THREE.LineSegments {
         vec3 fall=vec3(-2.2,-15.,1.), b=vec3(40.,20.,40.), c=cameraPosition; vec3 p=mod(position+fall*uTime-c,b)-b*.5+c+fall*e*.022; float d=length(p-c);
         float on=step(fract(position.x*7.31),uRain);
         vA=on*(1.-e*.7)*(1.-.85*smoothstep(.8,.97,dot(normalize(p-c),uSun)))*(1.-smoothstep(6.,20.,d))*smoothstep(1.,3.,d); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-      fragmentShader: `varying float vA; uniform vec3 uGlow,uZone; void main(){ gl_FragColor=vec4(${night ? 'vec3(.16,.26,.42)+uZone*.25' : 'vec3(.75,.82,.9)+uGlow*.4'},vA*${night ? '.3' : '.42'}); }`,
+      fragmentShader: `varying float vA; uniform vec3 uGlow; void main(){ gl_FragColor=vec4(${night ? 'vec3(.2,.28,.42)' : 'vec3(.75,.82,.9)+uGlow*.4'},vA*${night ? '.3' : '.42'}); }`,
     }),
   )
   m.frustumCulled = false
@@ -182,7 +182,7 @@ export function deck(uniforms: U, style: Daylight, room: number): THREE.Mesh {
           float l=max(dot(n,uSun)*.8+.2,0.), high=smoothstep(5.,60.,h/${size}); vec3 c;
           ${
             style === 'night'
-              ? `c=mix(vec3(.004,.009,.022),vec3(.05,.09,.17),pow(l,1.3))*(.45+.75*high); c=finish(c,vec3(0.,0.,.42+.4*high),c*.8,1.,vRel,vW);`
+              ? `c=mix(vec3(.014,.026,.06),vec3(.27,.36,.53),pow(l,.9))*(.5+.6*high); c+=uGlow*pow(max(dot(v,uSun),0.),6.)*.3*(.4+l);`
               : `c=mix(uShade*.62,vec3(1.,.62,.4)*1.25,pow(l,.8))*(.7+.3*high); c+=uGlow*pow(max(dot(v,uSun),0.),6.)*.42*(.4+l);`
           }
           c=haze(c,vec3(vRel.x*2.4,vRel.y,vRel.z*2.4)); gl_FragColor=vec4(fogged(c,v,length(vRel)),1.); }`,

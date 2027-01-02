@@ -146,7 +146,7 @@ export function coat(which: Coat, air: Air, look: Look, close = false): THREE.Me
   const [pars, begin] = [rules(), lights()]
   // Hair ends in single strands: how solid a pixel is becomes how many of its samples are drawn.
   const m = new THREE.MeshStandardMaterial({ alphaToCoverage: which === 'hair' })
-  m.defines = { ...m.defines, PAINTS: listOf(paints), ...(on && { [on]: '' }), ...(close && { CLOSE: '' }), ...(dark && { NIGHT: '', OWN_LIGHT: '' }) }
+  m.defines = { ...m.defines, PAINTS: listOf(paints), ...(on && { [on]: '' }), ...(close && { CLOSE: '' }), ...(dark && { NIGHT: '' }) }
   airy(
     m,
     air,
@@ -155,14 +155,14 @@ export function coat(which: Coat, air: Air, look: Look, close = false): THREE.Me
       vert: 'move(transformed, position, normal);',
       fPars: [PLACES, head, LINES, tools, ...files, light, dark ? night : day, paint].join('\n'),
       color: 'paint(diffuseColor);',
-      emit: `{
+      emit: dark ? '' : `{
         vec3 sun = vec3(1.);
         #if NUM_DIR_LIGHTS > 0
         sun = directionalLights[0].color;
         #endif
         daylight(outgoingLight, diffuseColor.rgb, normal, reflectedLight.directDiffuse, reflectedLight.indirectDiffuse, sun);
       }`,
-      ink: 'S = moonlight(D, normal); totalEmissiveRadiance = gGlow*.5;',
+      ink: 'outgoingLight = moonlight(D, normal) + outgoingLight*.1 + gGlow*.5;',
       own: look,
     },
     'rider',
