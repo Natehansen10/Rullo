@@ -9,7 +9,7 @@ import type { Shapes } from './figure/load'
 import { GLSL_NOISE, GLSL_SKY } from './glsl'
 import { lookGlsl } from './looks'
 import { clamp } from './noise'
-import { newPoint, type Road } from './path'
+import { newPoint, tipAt, type Road } from './path'
 import { Rider } from './rider'
 
 type U = Record<string, THREE.IUniform>
@@ -175,7 +175,7 @@ class Ghost {
     const g = this.rider.group
     this.phase += ((dt * cadence * Math.PI * 2) / 60) * clamp(this.v / 2, 0, 1)
     g.position.set(x, q.y + 0.05, z)
-    g.rotation.set(Math.atan((this.path.ele(at + 1) - this.path.ele(at - 1)) / 2), Math.atan2(-q.dx, -q.dz), 0, 'YXZ')
+    g.rotation.set(tipAt(this.path, at, this.lane), Math.atan2(-q.dx, -q.dz), 0, 'YXZ')
     this.rider.pose(this.phase, at, clamp(this.v / 4, 0, 1), time, clamp((this.v - 2) / 5, 0, 1))
     this.tag.position.set(x, q.y + 1.85, z)
 

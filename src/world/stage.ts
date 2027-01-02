@@ -17,7 +17,7 @@ import { bring, roadShapes, type Shapes } from './figure/load'
 import type { Dress } from './figure/look'
 import type { FriendNow } from './friend'
 import type { GhostLook } from './ghosts'
-import { DETAILS, FRAME_BUDGET_MS, LAST_DETAIL, plainer, rememberDetail, rememberedDetail } from './detail'
+import { DETAILS, fitting, LAST_DETAIL, rememberDetail, rememberedDetail } from './detail'
 import { Follower } from './follow'
 import { makeRoad, type Road } from './path'
 import * as THREE from 'three'
@@ -36,6 +36,9 @@ const AWAY_FRAME_MS = 3000
 /** Under this many frames a second for PATIENCE_S, the picture gets plainer, once, and stays so. */
 const SLOW_FPS = 50
 const PATIENCE_S = 6
+/** When a better picture should take the graphics card no more than this share of what it may, for so long, the ride gets it. Well under, so a wood or a hill does not take it away again. */
+const ROOM = 0.7
+const ROOM_S = 10
 /** A graphics card that needs less than this is not what is slow: a browser saving battery holds itself to 30 a second. */
 const EASY_MS = 12
 /** Still under this at the coarsest: say so. */
@@ -140,7 +143,10 @@ class Stage {
   private lastM = 0
   private v = 0
 
-  private level = rememberedDetail()
+  private readonly known = rememberedDetail()
+  private level = this.known.level
+  /** The plainest level that was too slow in a ride on this page, or -1. It is not tried again. */
+  private fell = -1
   /** The level was picked by timing real frames. Once per page. */
   private tuned = false
   private cpu = 0
@@ -150,6 +156,7 @@ class Stage {
   private frames = 0
   private framesS = 0
   private slowFor = 0
+  private roomFor = 0
   private toldSlow = false
 
   /** Put the world on the page and start drawing. `rideM`: where the ride is, meters as the ride counts them. */
@@ -308,7 +315,7 @@ class Stage {
       this.canvas = canvas
       // Asked for when the road was picked. Not here yet: a moment more, then the land is made up. The ride goes on meanwhile.
       const coming = Promise.all([landInTime(course, LAND_WAIT_MS), riderInTime()])
-      const way = makeRoad(course)
+      const way = makeRoad(course, true)
       const [real, shapes] = await coming
       if (job !== this.job || !this.host) return
       this.road = way
@@ -371,9 +378,17 @@ class Stage {
     }
   }
 
-  /** Draws real frames behind the loading screen and picks the most detail this computer has time for. From how slow one level is it works out which one to try next. */
+  /**
+   * Draws real frames behind the loading screen and picks the most detail this computer has time for. It begins where the
+   * last ride was and goes either way: something else may have kept the graphics card busy that time. From how slow one
+   * level is it works out which one to try next.
+   */
   private async tune(world: World, s: number, go: () => boolean): Promise<void> {
     if (this.tuned) return
+    let thin = false
+    // The plainest level that is too slow, and the best one that is not, as far as it knows.
+    let slow = this.known.slow
+    let fits = LAST_DETAIL + 1
     for (;;) {
       let cost = Infinity
       for (let i = 0; i < 4; i++) {
@@ -385,15 +400,24 @@ class Stage {
         await breathe()
         if (!go()) return
         // Far too slow is plain to see at once.
-        if (cost > FRAME_BUDGET_MS * 3 && cost < Infinity) break
+        if (cost > DETAILS[this.level].most * 3 && cost < Infinity) break
       }
-      if (cost <= FRAME_BUDGET_MS || this.level >= LAST_DETAIL) break
-      this.level = plainer(this.level, cost, world.window)
+      const at = this.level
+      if (cost <= DETAILS[at].most) fits = at
+      else slow = at
+      this.level = Math.min(fits, Math.max(slow + 1, fitting(at, cost)))
+      // The grass is planted for the plainer one.
+      thin ||= this.level < at
       world.setDetail(DETAILS[this.level])
+      if (this.level === fits) break
     }
     this.tuned = true
+    if (thin) {
+      world.mow()
+      if (!(await world.fill(s, go, true))) return
+    }
     // A computer that is still painting faces is slower than it will be: the next ride times it again.
-    if (this.level !== rememberedDetail() && !world.painting) rememberDetail(this.level)
+    if (this.level !== this.known.level && !world.painting) rememberDetail(this.level, this.known.slow)
   }
 
   private fail(err: unknown): void {
@@ -422,7 +446,7 @@ class Stage {
     if (this.raf || !this.host || !this.ready) return
     this.lastFrame = performance.now()
     this.timed = 0
-    this.frames = this.framesS = this.slowFor = 0
+    this.frames = this.framesS = this.slowFor = this.roomFor = 0
     this.land()
     this.raf = requestAnimationFrame(this.loop)
   }
@@ -472,7 +496,10 @@ class Stage {
     if (this.nextWarm && now > this.nextWarm) this.nextWarm = world.warmNext() ? now + WARM_EVERY_MS : 0
   }
 
-  /** Slow for a while: one level down, for good. It never goes back up during a ride, so the picture does not swing. */
+  /**
+   * Slow for a while: one level down. It goes up in a ride only when the graphics card has far more time than the picture
+   * takes, as when another program that kept it busy is done, and never to a level that was too slow. So the picture does not swing.
+   */
   private pace(dt: number): void {
     this.frames++
     this.framesS += dt
@@ -482,19 +509,29 @@ class Stage {
     const gpu = this.world?.timer.ms ?? null
     if (fps >= SLOW_FPS || (gpu !== null && gpu < EASY_MS)) {
       this.slowFor = 0
+      const to = gpu === null || fps < SLOW_FPS ? this.level : Math.max(this.fell + 1, fitting(this.level, gpu, ROOM))
+      this.roomFor = to < this.level ? this.roomFor + 2 : 0
+      if (this.roomFor >= ROOM_S) this.change(to)
       return
     }
+    this.roomFor = 0
     this.slowFor += 2
     if (this.slowFor < PATIENCE_S) return
     this.slowFor = 0
     if (this.level < LAST_DETAIL) {
-      this.level++
-      rememberDetail(this.level)
-      this.world?.setDetail(DETAILS[this.level])
+      this.fell = this.level
+      this.change(this.level + 1)
     } else if (fps < TOO_SLOW_FPS && !this.toldSlow) {
       this.toldSlow = true
       this.events?.slow()
     }
+  }
+
+  private change(level: number): void {
+    this.level = level
+    this.roomFor = 0
+    rememberDetail(level, this.fell)
+    this.world?.setDetail(DETAILS[level])
   }
 
   private dispose(): void {

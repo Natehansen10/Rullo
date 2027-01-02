@@ -50,7 +50,7 @@ Nate's laptop, the production build, Edge without a window, the middle of three 
 2. Shaders take the graphics card longest. All of them are asked for the moment the world is made, before there is any land (`World.rehearse`).
 3. The land the camera sees is built, near to far. The rest follows in the first seconds of the ride (`fill` with `hurry`).
 4. One picture is drawn as soon as the shaders are ready, while land is still being built. The card does part of its work only then (`World.wake`).
-5. The level of detail comes from how slow one level was, not from trying them all (`plainer` in `detail.ts`).
+5. The level of detail comes from how slow one level was, not from trying them all (`fitting` in `detail.ts`). It starts from the last ride's level and goes either way.
 6. The loading screen waits at most 0.4 seconds more for the riders' faces. After that they come when they come: from behind nobody can tell.
 
 The land itself is the same, tree for tree and blade for blade: the old code and the new were run side by side on six places.

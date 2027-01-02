@@ -14,7 +14,7 @@ import type { CourseLive, RideSnapshot, WorkoutLive } from '../lib/ride'
 import { heroCover } from '../lib/covers'
 import { DAYLIGHT_CHOICES, DAYLIGHT_LABEL, daylightChoice, dayOrNight, onDaylight, setDaylightChoice, type Daylight } from '../lib/daylight'
 import { ghostsOn, RIDE_VIEW_LABEL, RIDE_VIEWS, setGhostsOn, type RideView } from '../lib/rideView'
-import { targetPct, ZONES, type Target } from '../lib/workout'
+import { ZONES } from '../lib/workout'
 import type { stage as Stage, StageStats } from '../world/stage'
 import { remoteAvailable } from '../lib/remote'
 import { PHONE_ICON, PhoneEcho, PhonePanel } from './PhoneRemote'
@@ -27,9 +27,6 @@ import { WorkoutStrip } from './WorkoutStrip'
 const EMPTY = '--'
 /** The controls step aside after this long without the mouse or a key, once the rider is riding. */
 const QUIET_AFTER_MS = 4000
-/** At night, a step this hard (share of FTP) followed by one this much easier ends with a look back at the light it left. */
-const HARD_STEP = 0.88
-const EASIER_BY = 0.2
 
 /** The light of the ride that is on. The sun setting mid ride does not rebuild the world under the rider. */
 let rideLight: Daylight | null = null
@@ -214,20 +211,8 @@ export function RideWorld(p: RideWorldProps) {
     [],
   )
 
-  // The end of a hard step at night: a few seconds to see it, while the legs rest.
-  const w = s.workout
-  const stepRef = useRef(w?.index ?? 0)
-  useEffect(() => {
-    const before = w?.intervals[stepRef.current]
-    const now = w?.intervals[w.index]
-    const next = w?.index === stepRef.current + 1
-    stepRef.current = w?.index ?? 0
-    const share = (t: Target) => targetPct(t, s.profile.ftpW) / 100
-    if (next && before && now && light === 'night' && share(before.to) >= HARD_STEP && share(now.from) <= share(before.to) - EASIER_BY) stageRef.current?.lookBack()
-  }, [w, w?.index, light, s.profile.ftpW])
-
   // The last interval is ridden.
-  const done = w ? w.done : null
+  const done = s.workout ? s.workout.done : null
   const doneRef = useRef(done)
   useEffect(() => {
     if (done && doneRef.current === false && ride.getSnapshot().phase === 'riding') stageRef.current?.cheer()

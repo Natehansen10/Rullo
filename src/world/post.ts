@@ -25,7 +25,7 @@ export class Post {
   constructor(private readonly r: THREE.WebGLRenderer, look: Daylight) {
     const rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o })
     // Half the memory of half floats, which is what slows a graphics chip that shares the computer's memory.
-    this.full = rt({ type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples: 4, depthBuffer: true })
+    this.full = rt({ type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples: 4, depthBuffer: true, resolveDepthBuffer: false })
     this.small = [rt(), rt(), rt(), rt()]
     this.rays = rt()
     const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
@@ -45,7 +45,7 @@ export class Post {
       { t: { value: null }, sun: { value: this.sun } },
     )
     this.last = mat(
-      `varying vec2 vUv; uniform sampler2D t,b1,b2,rays; uniform float ex,bloom,shafts,time,sharp; uniform vec2 px; uniform vec4 part;
+      `varying vec2 vUv; uniform sampler2D t,b1,b2,rays; uniform float ex,bloom,shafts,time,sharp,steps; uniform vec2 px; uniform vec4 part;
       float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
       vec3 aces(vec3 v){ mat3 a=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); v=a*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(b*v,0.,1.); }
       vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); }
@@ -55,7 +55,17 @@ export class Post {
         vec3 a=tm(texture2D(t,vUv+vec2(px.x,0.)).rgb), b=tm(texture2D(t,vUv-vec2(px.x,0.)).rgb), c=tm(texture2D(t,vUv+vec2(0.,px.y)).rgb), d=tm(texture2D(t,vUv-vec2(0.,px.y)).rgb);
         vec3 lo=min(e,min(min(a,b),min(c,d))), hi=max(e,max(max(a,b),max(c,d)));
         vec3 o=clamp(e+(e*4.-a-b-c-d)*sharp,lo,hi); return o/max(1.-max(o.r,max(o.g,o.b)),1e-3); }
-      void main(){ vec3 c=crisp();
+      float lum(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
+      vec3 look(vec2 o){ return tm(texture2D(t,vUv+o*px).rgb); }
+      /* Drawn with one sample a pixel, an edge comes in steps. Where the brightness jumps this mixes along the edge, never across it. The way is that of FXAA (for consoles), by Timothy Lottes, written anew. Sharpened in the same go. */
+      vec3 even(){ vec3 e=look(vec2(0.)), a=look(vec2(-.5,-.5)), b=look(vec2(.5,-.5)), c=look(vec2(-.5,.5)), d=look(vec2(.5,.5)), o=e;
+        float la=lum(a), lb=lum(b), lc=lum(c), ld=lum(d), le=lum(e), lo=min(le,min(min(la,lb),min(lc,ld))), hi=max(le,max(max(la,lb),max(lc,ld)));
+        if(hi-lo>max(.015,hi*.1)){ vec2 w=vec2(la+lb-lc-ld,lb+ld-la-lc); w/=max(length(w),1e-5);
+          vec3 n=(look(w*.5)+look(-w*.5))*.5; vec2 f=clamp(w/max(min(abs(w.x),abs(w.y))*8.,1e-3),-2.,2.)*2.;
+          vec3 m=n*.5+(look(f)+look(-f))*.25; float l=lum(m); o=l<lo||l>hi?n:m; }
+        o=clamp(o+(o-(a+b+c+d)*.25)*sharp*2.,min(e,min(min(a,b),min(c,d))),max(e,max(max(a,b),max(c,d))));
+        return o/max(1.-max(o.r,max(o.g,o.b)),1e-3); }
+      void main(){ vec3 c=steps>0.?even():crisp();
         c+=(texture2D(b1,vUv).rgb*.6+texture2D(b2,vUv).rgb*.7)*bloom;
         if(shafts>0.) c+=texture2D(rays,vUv).rgb*shafts;
         vec2 q=part.xy+vUv*part.zw-.5; c*=1.-dot(q,q)*.55; c=srgb(aces(c*ex/.6)); c+=(h(gl_FragCoord.xy+fract(time)*91.)-.5)*.012;
@@ -69,6 +79,7 @@ export class Post {
         shafts: { value: 0 },
         time: { value: 0 },
         sharp: { value: 0 },
+        steps: { value: 0 },
         px: { value: new THREE.Vector2() },
         part: { value: this.part },
         rays: { value: null },
@@ -87,6 +98,7 @@ export class Post {
     }
     this.full.setSize(w, h)
     this.last.uniforms.px.value.set(1 / w, 1 / h)
+    this.last.uniforms.steps.value = samples > 0 ? 0 : 1
     this.last.uniforms.sharp.value = up > 1.05 ? Math.min(0.3, (up - 1) * 0.5) : 0
     this.rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2))
     this.small.forEach((t, i) => t.setSize(Math.max(2, w >> (i < 2 ? 2 : 4)), Math.max(2, h >> (i < 2 ? 2 : 4))))

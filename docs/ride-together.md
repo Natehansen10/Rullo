@@ -9,7 +9,7 @@ Asked for by Nate: link up with another rider and ride together, live. He chose 
 1. **Ride with a friend**, on a workout's page (or Free ride), opens a panel with the link to send. A rider still called "Rider 1" is asked for a name first, and keeps it.
 2. The friend's link (`/with/#<code>`, which goes on to `#/with/<code>`; it has its own preview card, `docs/link-card.md`) opens **Ride with Nate**: the workout, the road, their name, Join. On a browser that cannot reach a trainer it says to open the link on the computer by the trainer.
 3. **The start line.** Both riders stand under an arch, seen from the front. Each connects a trainer there. The host presses Start, and 3, 2, 1 starts both rides. A guest cannot start; they can always leave.
-4. **The ride.** The friend is the second solid rider, on the right and looking the way they made their rider, half a bike ahead (more on a climb, where the camera is at the side). Their power, zone and cadence take the place of the past rides, which are off in a shared ride.
+4. **The ride.** The friend is the second solid rider, on the right and looking the way they made their rider, half a bike ahead. Their power, zone and cadence take the place of the past rides, which are off in a shared ride.
 5. **Ride on alone**, in View settings, leaves the room. Ending the ride does too.
 
 The Numbers screen has one row for all of this, and the top bar's Start starts both.
