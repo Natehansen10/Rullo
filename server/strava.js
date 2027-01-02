@@ -182,6 +182,19 @@ export function plain(text, max = 200) {
     .slice(0, max)
 }
 
+/** The rider's own note, as the browser sent it: percent-encoded in a header. Line breaks stay. */
+export function noteFrom(header, max = 500) {
+  try {
+    return decodeURIComponent(header ?? '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+      .trim()
+      .slice(0, max)
+  } catch {
+    return ''
+  }
+}
+
 /** An upload as Strava reports it, cut down to what the app needs. */
 export function uploadReply(body) {
   if (!body) return null

@@ -12,7 +12,7 @@ const PARTS: { film: FilmName; tab: string; title: string; text: string; grade: 
   { film: 'climb', tab: 'Real hills', title: 'Real hills, real resistance.', text: 'When the road climbs, your trainer gets harder. When it levels out, it eases off.', grade: 0.058, to: 0.35 },
   { film: 'summit', tab: 'Your course', title: 'Upload your own course.', text: 'Load a GPX file of any route. Rullo builds the road, the hills and the scenery.', grade: 0.024, to: 0.55 },
   { film: 'friend', tab: 'A friend', title: 'Ride live with a friend.', text: 'Send a link. They ride beside you, from their own trainer.', grade: 0.004, to: 0.8 },
-  { film: 'finish', tab: 'Strava', title: 'Rides go straight to Strava.', text: 'Connect once. Every ride uploads by itself when you finish.', grade: 0, to: 1 },
+  { film: 'finish', tab: 'Strava', title: 'Rides go straight to Strava.', text: 'Look your ride over, then post it with one press. Or let every ride post itself.', grade: 0, to: 1 },
 ]
 /** Seconds a part lasts when nobody is riding. */
 const PART_S = 10

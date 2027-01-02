@@ -84,6 +84,8 @@
   --ww-keep-bounce: #8d6a4c;
   --ww-keep-shade: #3a2433;
   --ww-keep-flag: #f0ece4;
+  /* Connected, and a switch that is on, on that sky. */
+  --ww-keep-on: #1b7a43;
 
   /* Power zones: workout blocks and zone codes. Z2 is gray-blue so it never reads as the accent. */
   --ww-z1: #8c9096;

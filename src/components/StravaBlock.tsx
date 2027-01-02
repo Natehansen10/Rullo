@@ -90,9 +90,9 @@ export function StravaBlock({ canLeave, endedRideId }: StravaBlockProps) {
         {st.athlete && (
           <div className="border-t border-line">
             {row(
-              'Upload when a ride ends',
-              'Each ride of 2 minutes or more goes to Strava on its own. Off, or for a shorter ride, press Upload to Strava.',
-              <SegmentedControl label="Upload when a ride ends" options={AUTO_OPTIONS} value={auto ? 'on' : 'off'} onChange={onAuto} format={(v) => (v === 'on' ? 'On' : 'Off')} />,
+              'Post every ride by itself',
+              'Each ride of 2 minutes or more goes to Strava when it ends, under its own name. Off, you look it over first and press Post to Strava.',
+              <SegmentedControl label="Post every ride by itself" options={AUTO_OPTIONS} value={auto ? 'on' : 'off'} onChange={onAuto} format={(v) => (v === 'on' ? 'On' : 'Off')} />,
             )}
           </div>
         )}

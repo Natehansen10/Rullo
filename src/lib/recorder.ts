@@ -53,6 +53,11 @@ export interface StravaMark {
   duplicate?: boolean
   /** Not there yet: it goes on its own when Strava can be reached (sendWaiting in App.tsx). */
   waiting?: boolean
+  /** The rider pressed Post to Strava, so a waiting ride goes even with automatic posting off. */
+  asked?: boolean
+  /** What the rider called the ride for Strava, and their note, kept until it is there. */
+  name?: string
+  note?: string
   at: number
 }
 
