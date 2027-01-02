@@ -1,0 +1,46 @@
+<!doctype html><html lang=en><meta charset=utf8><meta name=viewport content="width=device-width"><title>Watch mode test</title><link rel=stylesheet href=/watch-test/watch.css>
+<style>main{max-width:760px;margin:0 auto;padding:8vh 24px}h1{font:italic 64px/1 DM;margin-bottom:14px}p,li{color:var(--muted);font-size:18px;line-height:1.5}ol{padding-left:22px;margin:22px 0 30px}li{margin:8px 0}li b{color:var(--fg)}
+.row{display:flex;gap:14px;flex-wrap:wrap}button{font:650 17px Archivo;padding:15px 24px;border-radius:6px;border:1px solid var(--line);background:#2e2c28;color:var(--fg);cursor:pointer}button.p{background:var(--accent);color:var(--ink);border-color:transparent}button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+label{display:flex;gap:10px;margin:24px 0;font-size:17px;cursor:pointer}#note{margin-top:26px;min-height:3em}</style>
+<main><h1>Watch mode test</h1><p>A pretend ride, with a change every 30 seconds. No trainer needed.</p>
+<ol><li>Press a button below. A small window opens: <b>drag it where you want it</b>.</li><li>Start a movie in another tab and make it <b>full screen</b>.</li><li>Is the small window <b>still on top of the movie</b>?</li></ol>
+<div class=row><button class=p data-k=2>Open House lights</button><button data-k=1>Open The card</button></div>
+<label><input type=checkbox id=voice checked> Voice and beeps before each change</label><p id=note role=status></p></main>
+<script type=module>
+import{make,at}from'/watch-test/watch.js'
+const note=document.getElementById('note'),voice=document.getElementById('voice')
+const iv=[];for(let i=0;i<60;i++)for(const w of[150,250,125,280])iv.push({d:30,w})
+let win,ac
+const beep=(hz,s)=>{if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=hz;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.14,t+.01);g.gain.setValueAtTime(.14,t+s-.04);g.gain.linearRampToValueAtTime(0,t+s);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+s+.02)}
+const say=t=>{if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=1.05;speechSynthesis.speak(u)}
+if(!window.documentPictureInPicture)note.textContent='This browser has no floating window. Open this page in Chrome or Edge on a computer.'
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=async()=>{
+  const k=+b.dataset.k
+  ac??=new AudioContext();ac.resume()
+  win?.close()
+  try{win=await documentPictureInPicture.requestWindow(k===2?{width:Math.round(screen.width*.78),height:118}:{width:470,height:268})}catch(e){note.textContent='The window did not open: '+e.message;return}
+  const me=win,d=me.document
+  const l=d.createElement('link');l.rel='stylesheet';l.href=location.origin+'/watch-test/watch.css';d.head.append(l);d.title='Rullo'
+  d.body.style.cssText='height:100vh;overflow:hidden'
+  const m=make(d,k);d.body.append(m.el)
+  const t0=Date.now()-8000,trace=[];let last=-1,power=150,said=''
+  for(let i=-60;i<8;i++)trace.push([i,150+Math.sin(i*1.7)*5])
+  const tick=()=>{
+    const t=(Date.now()-t0)/1000,a=at(iv,t),sec=Math.floor(t)
+    if(sec!==last){last=sec
+      // every fourth step the pretend rider fades for a few seconds, so the lights come up
+      const fade=a.i%4===1&&a.left<20&&a.left>12?-36:0
+      power+=(iv[a.i].w+fade-power)*.6;trace.push([t,power+Math.sin(sec*1.7)*4]);if(trace.length>400)trace.shift()
+      const left=Math.ceil(a.left),n=iv[a.i+1],key=a.i+':'+left
+      if(voice.checked&&key!==said){said=key
+        if(left===10)say(`Next, ${n.w} watts for 30 seconds`)
+        else if(left<=3&&left>0){say(String(left));beep(660,.09)}
+        else if(left===30)beep(880,.35)}
+    }
+    m.draw({iv,t,power:Math.round(trace.at(-1)[1]),hr:Math.round(128+power*.08),trace,span:150})
+  }
+  tick();const id=me.setInterval(tick,250)
+  note.textContent='It is open. Drag it to the foot of the screen, then start your movie.'
+  me.addEventListener('pagehide',()=>{me.clearInterval(id);if(win===me){win=null;note.textContent='Closed.'}})
+}
+</script></html>
